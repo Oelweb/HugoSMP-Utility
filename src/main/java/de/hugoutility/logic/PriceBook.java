@@ -159,6 +159,13 @@ public final class PriceBook {
                 .max(Comparator.comparingDouble(o -> o.unit)).orElse(null);
     }
 
+    /** The preferred price if there is one, otherwise the last median or else the best order ever seen; 0 = unknown. */
+    public static double known(Entry e, double preferred) {
+        if (preferred > 0) return preferred;
+        if (!e.history.isEmpty() && e.history.getLast().median > 0) return e.history.getLast().median;
+        return e.orders.stream().mapToDouble(o -> o.unit).max().orElse(0);
+    }
+
     /**
      * Price that satisfies an alert, or -1. ABOVE compares the cheapest AH price and the best order,
      * otherwise every single overpriced listing would count.

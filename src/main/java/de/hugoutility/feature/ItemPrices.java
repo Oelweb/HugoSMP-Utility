@@ -93,18 +93,31 @@ public final class ItemPrices {
     public static double value(ItemStack stack) {
         if (stack.isEmpty()) return 0;
         List<ItemStack> inside = contents(stack).toList();
-        double sum = inside.stream().mapToDouble(ItemPrices::value).sum() * stack.getCount();
-        PriceBook.Entry e = Config.prices.items.get(inside.isEmpty() ? key(stack) : id(stack));
-        if (e == null) return sum;
+        return inside.stream().mapToDouble(ItemPrices::value).sum() * stack.getCount() + unit(stack, !inside.isEmpty()) * stack.getCount();
+    }
+
+    /** @param box price without the contents */
+    private static double unit(ItemStack stack, boolean box) {
+        double exact = box ? 0 : unit(entry(stack));
+        // An enchanted item is worth at least as much as the plain one.
+        return exact > 0 ? exact : unit(Config.prices.items.get(id(stack)));
+    }
+
+    private static double unit(PriceBook.Entry e) {
+        if (e == null) return 0;
         long now = System.currentTimeMillis();
         PriceBook.Order order = PriceBook.bestOrder(e, now, window());
-        double unit = switch (Modules.VALUE_BASIS.value) {
+        return PriceBook.known(e, switch (Modules.VALUE_BASIS.value) {
             case "Best order" -> order == null ? 0 : order.unit;
             case "AH lowest price" -> PriceBook.low(e, now, window());
             default -> PriceBook.median(e, now, window());
-        };
-        // Without a fresh price the last known median counts.
-        if (unit < 0) unit = e.history.isEmpty() ? 0 : e.history.getLast().median;
-        return sum + Math.max(0, unit) * stack.getCount();
+        });
+    }
+
+    /** Items without any price, also inside shulkers; an empty box does not matter. */
+    public static Stream<ItemStack> unpriced(ItemStack stack) {
+        List<ItemStack> inside = contents(stack).toList();
+        if (!inside.isEmpty()) return inside.stream().flatMap(ItemPrices::unpriced);
+        return stack.isEmpty() || unit(stack, false) > 0 ? Stream.empty() : Stream.of(stack);
     }
 }

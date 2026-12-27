@@ -169,6 +169,19 @@ class LogicTest {
     }
 
     @Test
+    void fallsBackToOlderPrices() {
+        PriceBook book = new PriceBook();
+        book.addOrder("a", "a", "A", new LoreParser.Order(50, 5), 0);
+        book.addOrder("a", "a", "A", new LoreParser.Order(70, 5), 0);
+        PriceBook.Entry e = book.items.get("a");
+        assertEquals(70, PriceBook.known(e, -1));
+        assertEquals(90, PriceBook.known(e, 90));
+        book.addListing("a", "a", "A", new LoreParser.Listing(100, 100, "x"), 1, 0);
+        assertEquals(100, PriceBook.known(e, 0));
+        assertEquals(0, PriceBook.known(new PriceBook.Entry(), -1));
+    }
+
+    @Test
     void recognizesEnderChests() {
         for (String title : List.of("Ender Chest", "Endertruhe", "§5ᴇɴᴅᴇʀᴄʜᴇѕᴛ".replace('ѕ', 's'), "Ender-Chest (Seite 1)", "ENDERCHEST #2")) assertTrue(LoreParser.enderChest(title), title);
         for (String title : List.of("Chest", "Truhe", "Shulker Box", "Ender")) assertFalse(LoreParser.enderChest(title), title);

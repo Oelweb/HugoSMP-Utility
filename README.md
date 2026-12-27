@@ -52,7 +52,7 @@ Every alert also writes a chat line. Open the chat and click it to search for th
 The mod only knows prices you have seen yourself in `/ah` or `/order`, and it only reports while you browse there.
 
 ## Ender chest value
-The title row of your ender chest shows what everything in it is worth, shulkers with contents included. A **+** means that some items have no known price yet.
+The title row of your ender chest shows what everything in it is worth, shulkers with contents included. A **+** means that some items have no known price yet; click the value to search the next one in the AH.
 How it is calculated (median, lowest price, best order) is set in the **Inventory value** module; the module itself can stay off.
 
 ## Shopping list
