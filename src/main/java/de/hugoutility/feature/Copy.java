@@ -1,5 +1,7 @@
 package de.hugoutility.feature;
 
+import static de.hugoutility.core.Lang.t;
+
 import de.hugoutility.core.Modules;
 import de.hugoutility.logic.Money;
 import java.util.HashMap;
@@ -17,7 +19,7 @@ import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 
-/** Block- und Itemnamen kopieren oder direkt suchen. */
+/** Copy block and item names or search for them directly. */
 public final class Copy {
     private static final Map<String, Language> LANGUAGES = new HashMap<>();
 
@@ -25,12 +27,12 @@ public final class Copy {
 
     private static String translate(String key) {
         String code = switch (Modules.COPY_LANG.value) {
-            case "Deutsch" -> "de_de";
-            case "Englisch" -> "en_us";
+            case "German" -> "de_de";
+            case "English" -> "en_us";
             default -> null;
         };
         if (code == null) return Language.getInstance().getOrDefault(key);
-        // en_us als Basis, falls eine Übersetzung fehlt.
+        // en_us as a base in case a translation is missing.
         return LANGUAGES.computeIfAbsent(code, c -> ClientLanguage.loadFrom(
                 Minecraft.getInstance().getResourceManager(), List.of("en_us", c), false)).getOrDefault(key);
     }
@@ -38,7 +40,7 @@ public final class Copy {
     private static String lookedAtBlock() {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || !(mc.hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) {
-            Toasts.info("Kein Block im Blick");
+            Toasts.info(t("No block in sight"));
             return null;
         }
         return translate(mc.level.getBlockState(hit.getBlockPos()).getBlock().getDescriptionId());
@@ -46,7 +48,7 @@ public final class Copy {
 
     private static void clipboard(String text, String shown) {
         Minecraft.getInstance().keyboardHandler.setClipboard(text);
-        Toasts.info("Kopiert: " + shown);
+        Toasts.info(t("Copied: %s", shown));
     }
 
     public static void block() {
@@ -63,10 +65,10 @@ public final class Copy {
         Minecraft mc = Minecraft.getInstance();
         String all = stack.getTooltipLines(Item.TooltipContext.of(mc.level), mc.player, TooltipFlag.NORMAL).stream()
                 .map(Component::getString).collect(Collectors.joining("\n"));
-        clipboard(all, name + " mit Beschreibung");
+        clipboard(all, t("%s with description", name));
     }
 
-    /** Bei umbenannten Items (z. B. Server-Items) der angezeigte Name, sonst der Name in der gewählten Sprache. */
+    /** For renamed items (e.g. server items) the shown name, otherwise the name in the chosen language. */
     public static String itemName(ItemStack stack) {
         return stack.has(DataComponents.CUSTOM_NAME) ? Money.clean(stack.getHoverName().getString()) : translate(stack.getItem().getDescriptionId());
     }
@@ -84,7 +86,7 @@ public final class Copy {
         return command + " " + translate(stack.getItem().getDescriptionId());
     }
 
-    /** Schickt einen Befehl so, als hätte man ihn selbst eingetippt. */
+    /** Sends a command as if you had typed it yourself. */
     public static void send(String command) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player != null) mc.player.connection.sendCommand(command);

@@ -5,7 +5,7 @@ import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.item.ItemStack;
 
-/** Einkaufsliste: zählt, was schon im Inventar (und in Shulkern darin) liegt. */
+/** Shopping list: counts what is already in the inventory (and in shulkers inside it). */
 public final class Shopping {
     private Shopping() {}
 

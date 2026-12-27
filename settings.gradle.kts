@@ -19,7 +19,7 @@ rootProject.name = "HugoUtility"
 
 stonecutter.create(rootProject) {
     versions("26.4.1", "26.4", "26.3", "26.2", "26.1.2")
-    // Letzte obfuskierte Version: braucht das Remap-Loom.
+    // Last obfuscated version: needs the remap Loom.
     versions("1.21.11").buildscript("build-remap.gradle.kts")
     vcsVersion = "26.4.1"
 }

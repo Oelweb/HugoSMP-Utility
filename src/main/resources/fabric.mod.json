@@ -3,7 +3,7 @@
   "id": "hugoutility",
   "version": "${version}",
   "name": "HugoUtility",
-  "description": "Utility-Mod für HugoSMP: Live-Auktionshaus, Preise, Block Copy, HUD und mehr. Inoffiziell, nicht von HugoSMP.",
+  "description": "Utility mod for HugoSMP: live auction house, price alerts, block copy, HUD and more. Unofficial, not made by HugoSMP.",
   "authors": ["HugoUtility"],
   "license": "All-Rights-Reserved",
   "icon": "assets/hugoutility/icon.png",

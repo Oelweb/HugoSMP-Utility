@@ -7,8 +7,8 @@ import net.minecraft.world.item.Items;
 
 public final class Module {
     public enum Category {
-        SEARCH("Suchen", Items.SPYGLASS), TRADE("Handel", Items.EMERALD), MONEY("Geld", Items.GOLD_INGOT),
-        HUD("HUD", Items.PAINTING), CHAT("Chat", Items.WRITABLE_BOOK), COMFORT("Komfort", Items.FEATHER);
+        SEARCH("Search", Items.SPYGLASS), TRADE("Trade", Items.EMERALD), MONEY("Money", Items.GOLD_INGOT),
+        HUD("HUD", Items.PAINTING), CHAT("Chat", Items.WRITABLE_BOOK), COMFORT("Comfort", Items.FEATHER);
 
         public final String title;
         public final Item icon;
@@ -37,7 +37,7 @@ public final class Module {
         this.description = description;
     }
 
-    /** Erste Taste des Moduls für die Anzeige auf der Karte oder null. */
+    /** First key of the module, shown on its card, or null. */
     public Setting.Key hotkey() {
         for (Setting<?> s : settings) if (s instanceof Setting.Key k) return k;
         return null;

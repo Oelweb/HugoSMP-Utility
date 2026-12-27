@@ -8,7 +8,7 @@ import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
-/** Button im Escape-Menü. */
+/** Button in the pause menu. */
 public final class PauseButton {
     private static final int WIDTH = 204, HEIGHT = 20;
 
@@ -17,7 +17,7 @@ public final class PauseButton {
     public static void onScreen(Screen screen) {
         if (!(screen instanceof PauseScreen)) return;
         List<AbstractWidget> widgets = Compat.widgets(screen);
-        // Bei F3 + Esc hat das Pausenmenü absichtlich keine Buttons (nur den Titel).
+        // With F3 + Esc the pause menu has no buttons on purpose (only the title).
         List<Button> buttons = widgets.stream().filter(Button.class::isInstance).map(Button.class::cast).toList();
         if (buttons.isEmpty()) return;
         int below = buttons.stream().mapToInt(b -> b.getY() + b.getHeight()).max().orElse(0) + 4;

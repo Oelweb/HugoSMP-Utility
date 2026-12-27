@@ -19,7 +19,7 @@ public final class Lookup {
         else Compat.openNextTick(new ChatScreen("/" + command + " ", false));
     }
 
-    /** Nur sichtbare Spieler nahe am Fadenkreuz, nie durch Wände. */
+    /** Only visible players near the crosshair, never through walls. */
     private static Player lookedAt() {
         Minecraft mc = Minecraft.getInstance();
         Vec3 eye = mc.player.getEyePosition(), look = mc.player.getViewVector(1);

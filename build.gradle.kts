@@ -31,7 +31,7 @@ tasks.processResources {
 
 tasks.test { useJUnitPlatform() }
 
-// Fertige Jars aller Versionen landen gesammelt in build/libs.
+// Finished jars of all versions are collected in build/libs.
 tasks.register<Copy>("collectJar") {
     from(tasks.named("jar"))
     into(rootProject.layout.buildDirectory.dir("libs"))

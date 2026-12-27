@@ -10,7 +10,7 @@ public final class Zoom {
 
     private Zoom() {}
 
-    /** Weicher Übergang, unabhängig von der Bildrate. Wird pro Bild beim Berechnen des Sichtfelds aufgerufen. */
+    /** Smooth transition, independent of the frame rate. Called once per frame when the field of view is computed. */
     public static float factor() {
         long now = System.nanoTime();
         float seconds = Math.min(0.1f, (now - last) / 1e9f);

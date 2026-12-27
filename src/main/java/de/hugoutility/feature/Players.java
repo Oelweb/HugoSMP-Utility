@@ -1,5 +1,7 @@
 package de.hugoutility.feature;
 
+import static de.hugoutility.core.Lang.t;
+
 import de.hugoutility.core.Config;
 import de.hugoutility.core.Modules;
 import de.hugoutility.core.PlayerTag;
@@ -9,7 +11,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
 
-/** Eigene Markierungen und Notizen neben Spielernamen. Sieht nur man selbst. */
+/** Your own tags and notes next to player names. Only you can see them. */
 public final class Players {
     private Players() {}
 
@@ -23,7 +25,7 @@ public final class Players {
     }
 
     private static MutableComponent symbol(Config.Player p) {
-        String note = p.tag.title + (p.note.isEmpty() ? "" : ": " + p.note);
+        String note = t(p.tag.title) + (p.note.isEmpty() ? "" : ": " + p.note);
         return Component.literal(p.tag.symbol + " ")
                 .withStyle(s -> s.withColor(p.tag.color & 0xFFFFFF).withHoverEvent(new HoverEvent.ShowText(Component.literal(note))));
     }
@@ -37,7 +39,7 @@ public final class Players {
         return out.append(Component.literal(" " + note).withColor(0xA0A0A0));
     }
 
-    /** shortcut: nur Servermeldungen (so schicken Chat-Plugins ihre Nachrichten); signierten Vanilla-Chat ergänzen, falls HugoSMP den nutzt. */
+    /** shortcut: system messages only (that is how chat plugins send theirs); add signed vanilla chat if HugoSMP uses it. */
     public static Component chat(Component message, boolean overlay) {
         if (overlay || !Modules.PLAYERS.on || !Modules.PLAYERS_CHAT.value || Config.players.isEmpty()) return message;
         Config.Player p = get(ChatRules.sender(message.getString()));

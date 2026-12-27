@@ -17,7 +17,7 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.world.item.ItemStack;
 
-/** Verteilt Tastendrücke an die Module. */
+/** Hands key presses to the modules. */
 public final class Keys {
     private Keys() {}
 
@@ -25,12 +25,12 @@ public final class Keys {
         return m.on && matches(k, e);
     }
 
-    /** Tasten ohne STRG gehen auch beim Sprinten mit gehaltener STRG-Taste; Kombinationen werden zuerst geprüft. */
+    /** Keys without CTRL also work while sprinting with CTRL held; combinations are checked first. */
     public static boolean matches(Setting.Key k, KeyEvent e) {
         return k.bound() && (!k.ctrl() || e.hasControlDown()) && k.key().equals(InputConstants.getKey(e));
     }
 
-    /** @return true, wenn die Taste verbraucht ist */
+    /** @return true if the key was used */
     public static boolean press(KeyEvent e) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return false;

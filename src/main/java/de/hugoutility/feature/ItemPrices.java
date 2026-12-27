@@ -1,5 +1,7 @@
 package de.hugoutility.feature;
 
+import static de.hugoutility.core.Lang.t;
+
 import de.hugoutility.compat.Compat;
 import de.hugoutility.core.Config;
 import de.hugoutility.core.Modules;
@@ -20,7 +22,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 
-/** Ordnet Items ihrem Preis zu. */
+/** Matches items with their price. */
 public final class ItemPrices {
     private ItemPrices() {}
 
@@ -28,14 +30,14 @@ public final class ItemPrices {
         return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
     }
 
-    /** Verzauberungen, Trankart und Shulker-Inhalt ändern den Preis, also gehören sie zum Schlüssel. */
+    /** Enchantments, potion type and shulker contents change the price, so they belong to the key. */
     public static String key(ItemStack stack) {
         StringBuilder key = new StringBuilder(id(stack));
         String ench = enchantments(stack).map(s -> s.replace(' ', '=')).collect(Collectors.joining(","));
         if (!ench.isEmpty()) key.append('|').append(ench);
         var potion = stack.get(DataComponents.POTION_CONTENTS);
         if (potion != null && potion.potion().isPresent()) key.append('|').append(potion.potion().get().getRegisteredName());
-        if (contents(stack).findAny().isPresent()) key.append("|gefüllt");
+        if (contents(stack).findAny().isPresent()) key.append("|gefüllt"); // Stays German so that saved prices remain valid.
         if (stack.is(Items.SPAWNER) || stack.is(Items.PLAYER_HEAD)) key.append('|').append(Money.clean(stack.getHoverName().getString()));
         return key.toString();
     }
@@ -52,11 +54,11 @@ public final class ItemPrices {
         String name = stack.is(Items.SPAWNER) || stack.is(Items.PLAYER_HEAD) || stack.has(DataComponents.POTION_CONTENTS)
                 ? Money.clean(stack.getHoverName().getString()) : stack.getItemName().getString();
         String ench = enchantments(stack).collect(Collectors.joining(", "));
-        if (contents(stack).findAny().isPresent()) name += " (gefüllt)";
+        if (contents(stack).findAny().isPresent()) name += t(" (filled)");
         return ench.isEmpty() ? name : name + " [" + ench + "]";
     }
 
-    /** Alle Minecraft-Items: ID → Name in der Spielsprache. */
+    /** All Minecraft items: ID → name in the game language. */
     public static Map<String, String> catalog() {
         Map<String, String> out = new LinkedHashMap<>();
         BuiltInRegistries.ITEM.forEach(i -> out.put(BuiltInRegistries.ITEM.getKey(i).toString(), Language.getInstance().getOrDefault(i.getDescriptionId())));
@@ -87,7 +89,7 @@ public final class ItemPrices {
         return Math.round(Modules.MARKET_AGE.value) * 60_000L;
     }
 
-    /** Wert des ganzen Stapels inklusive Inhalt; unbekannte Items zählen 0. */
+    /** Value of the whole stack including contents; unknown items count as 0. */
     public static double value(ItemStack stack) {
         if (stack.isEmpty()) return 0;
         List<ItemStack> inside = contents(stack).toList();
@@ -97,11 +99,11 @@ public final class ItemPrices {
         long now = System.currentTimeMillis();
         PriceBook.Order order = PriceBook.bestOrder(e, now, window());
         double unit = switch (Modules.VALUE_BASIS.value) {
-            case "Beste Order" -> order == null ? 0 : order.unit;
-            case "AH-Tiefpreis" -> PriceBook.low(e, now, window());
+            case "Best order" -> order == null ? 0 : order.unit;
+            case "AH lowest price" -> PriceBook.low(e, now, window());
             default -> PriceBook.median(e, now, window());
         };
-        // Ohne frischen Preis zählt der letzte bekannte Median.
+        // Without a fresh price the last known median counts.
         if (unit < 0) unit = e.history.isEmpty() ? 0 : e.history.getLast().median;
         return sum + Math.max(0, unit) * stack.getCount();
     }

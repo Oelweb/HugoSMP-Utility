@@ -1,5 +1,7 @@
 package de.hugoutility.core;
 
+import static de.hugoutility.core.Lang.t;
+
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
@@ -9,6 +11,7 @@ import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import com.google.gson.reflect.TypeToken;
 import de.hugoutility.HugoUtility;
+import de.hugoutility.feature.Toasts;
 import de.hugoutility.logic.Money;
 import de.hugoutility.logic.PriceBook;
 import de.hugoutility.logic.PriceRule;
@@ -24,10 +27,10 @@ import java.util.TreeMap;
 import net.fabricmc.loader.api.FabricLoader;
 
 public final class Config {
-    /** Gesuchtes Item. */
+    /** Item being looked for. */
     public static class Wanted {
         public String key, name;
-        /** Jede Variante zählt, z. B. mit und ohne Verzauberung. */
+        /** Every variant counts, e.g. with and without enchantments. */
         public boolean any;
 
         public boolean is(String stackKey) {
@@ -36,19 +39,19 @@ public final class Config {
     }
 
     public static final class Alert extends Wanted {
-        /** Wunschpreis; heißt noch max, damit alte Alarme gültig bleiben. */
+        /** Target price; still called max so that old alerts stay valid. */
         public double max;
         public PriceRule rule = PriceRule.BELOW;
-        /** Schon gemeldet, solange der Preis über der Grenze bleibt (nur bei ABOVE). */
+        /** Already reported while the price stays above the limit (ABOVE only). */
         public transient boolean reported;
-        /** Letzter Ping, damit ANY nicht bei jedem weiteren Angebot klingelt. */
+        /** Last ping, so that ANY does not ring for every further listing. */
         public transient long pinged;
-        /** Letzte Chat-Zeile; eine AH-Seite mit vielen Treffern soll den Chat nicht fluten. */
+        /** Last chat line; an AH page with many matches should not flood the chat. */
         public transient long chatted;
         public String sound = "Pling";
     }
 
-    /** Eintrag der Einkaufsliste; max 0 = egal. */
+    /** Shopping list entry; max 0 = any price. */
     public static final class Want extends Wanted {
         public long amount;
         public double max;
@@ -74,11 +77,11 @@ public final class Config {
     private static final Path SETTINGS = DIR.resolve("hugoutility.json");
     private static final Path PRICES = DIR.resolve("hugoutility-prices.json");
 
-    /** Widget-ID → x-Anteil, y-Anteil, Größe. */
+    /** Widget ID → x fraction, y fraction, scale. */
     public static Map<String, double[]> hud = new TreeMap<>();
     public static List<Alert> alerts = new ArrayList<>();
     public static List<Want> wants = new ArrayList<>();
-    /** Name in Kleinbuchstaben → Markierung. */
+    /** Lower-case name → tag. */
     public static Map<String, Player> players = new TreeMap<>();
     public static List<Profile> profiles = new ArrayList<>();
     public static Map<String, Day> days = new TreeMap<>();
@@ -89,7 +92,7 @@ public final class Config {
     public static void load() {
         read(SETTINGS, json -> {
             JsonObject o = json.getAsJsonObject();
-            // Bis 1.0 war fast alles an. Einstellungen bleiben, aber die neuen Standard-Schalter gelten.
+            // Up to 1.0 almost everything was on. Settings are kept, but the new default switches apply.
             boolean old = !o.has("version");
             JsonObject modules = o.getAsJsonObject("modules");
             if (old) {
@@ -106,6 +109,10 @@ public final class Config {
             if (o.has("general")) loadSettings(Modules.GENERAL, o.getAsJsonObject("general"));
             if (o.has("hud")) hud = GSON.fromJson(o.get("hud"), new TypeToken<TreeMap<String, double[]>>() {}.getType());
             if (o.has("alerts")) alerts = GSON.fromJson(o.get("alerts"), new TypeToken<ArrayList<Alert>>() {}.getType());
+            for (Alert a : alerts) {
+                String known = Lang.option(Toasts.SOUNDS, a.sound);
+                if (known != null) a.sound = known;
+            }
             if (o.has("wants")) wants = GSON.fromJson(o.get("wants"), new TypeToken<ArrayList<Want>>() {}.getType());
             if (o.has("players")) players = GSON.fromJson(o.get("players"), new TypeToken<TreeMap<String, Player>>() {}.getType());
             players.values().removeIf(p -> p.tag == null);
@@ -125,9 +132,9 @@ public final class Config {
         return json;
     }
 
-    // ---- Eigene Profile ----
+    // ---- Custom profiles ----
 
-    /** Alle Schalter und Einstellungen der Module, ohne Favoriten. */
+    /** All module switches and settings, without favorites. */
     public static JsonObject snapshot() {
         JsonObject modules = new JsonObject();
         for (Module m : Modules.ALL) {
@@ -154,7 +161,7 @@ public final class Config {
         return ShareCode.pack(o.toString());
     }
 
-    /** @return null, wenn der Code ungültig ist */
+    /** @return null if the code is invalid */
     public static Profile importProfile(String code) {
         String json = ShareCode.unpack(code);
         if (json == null) return null;
@@ -170,8 +177,8 @@ public final class Config {
     }
 
     /**
-     * Texte (Befehle, vertraute Spieler) bleiben beim Teilen und beim Einfügen draußen: Sonst könnte ein fremdes Profil
-     * z. B. "/pay" auf eine Taste legen.
+     * Texts (commands, trusted players) are left out when sharing and importing: otherwise a stranger's profile
+     * could put something like "/pay" on a key.
      */
     private static JsonObject withoutTexts(JsonObject modules) {
         JsonObject out = new JsonObject();
@@ -187,10 +194,10 @@ public final class Config {
         return out;
     }
 
-    /** Kürzt den Namen und hängt bei Doppelten eine Zahl an. */
+    /** Shortens the name and appends a number to duplicates. */
     public static String profileName(String wanted) {
         String base = Money.clean(wanted);
-        base = base.isEmpty() ? "Profil" : base.substring(0, Math.min(20, base.length()));
+        base = base.isEmpty() ? t("Profile") : base.substring(0, Math.min(20, base.length()));
         String name = base;
         for (int i = 2; exists(name); i++) name = base + " " + i;
         return name;
@@ -210,11 +217,11 @@ public final class Config {
             JsonElement json = GSON.fromJson(Files.readString(file), JsonElement.class);
             if (json != null && !json.isJsonNull()) reader.read(json);
         } catch (IOException | JsonParseException | IllegalStateException | NullPointerException | UnsupportedOperationException | IllegalArgumentException e) {
-            HugoUtility.LOG.error("{} ist beschädigt, Kopie liegt daneben als .bak", file, e);
+            HugoUtility.LOG.error("{} is damaged, a copy is next to it as .bak", file, e);
             try {
                 Files.copy(file, file.resolveSibling(file.getFileName() + ".bak"), StandardCopyOption.REPLACE_EXISTING);
             } catch (IOException copy) {
-                HugoUtility.LOG.error("Sicherungskopie fehlgeschlagen", copy);
+                HugoUtility.LOG.error("Backup failed", copy);
             }
         }
     }
@@ -245,14 +252,14 @@ public final class Config {
         write(PRICES, COMPACT.toJson(prices));
     }
 
-    /** Erst daneben schreiben, dann ersetzen: Ein Absturz mittendrin zerstört so nie die alte Datei. */
+    /** Write next to it first, then replace: a crash halfway never destroys the old file. */
     private static void write(Path file, String content) {
         try {
             Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
             Files.writeString(tmp, content);
             Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
-            HugoUtility.LOG.error("Konnte {} nicht speichern", file, e);
+            HugoUtility.LOG.error("Could not save {}", file, e);
         }
     }
 }

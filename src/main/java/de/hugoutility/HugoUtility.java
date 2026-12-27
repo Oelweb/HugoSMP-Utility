@@ -2,6 +2,7 @@ package de.hugoutility;
 
 import de.hugoutility.compat.Compat;
 import de.hugoutility.core.Config;
+import de.hugoutility.core.Lang;
 import de.hugoutility.core.Modules;
 import de.hugoutility.feature.Chat;
 import de.hugoutility.feature.Containers;
@@ -45,6 +46,7 @@ public final class HugoUtility implements ClientModInitializer {
             Updater.onScreen(screen);
         });
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+            Lang.update();
             if (mc.player == null) return;
             ticks++;
             Compat.tick();

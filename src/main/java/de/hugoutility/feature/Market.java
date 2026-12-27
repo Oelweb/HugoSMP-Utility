@@ -1,5 +1,7 @@
 package de.hugoutility.feature;
 
+import static de.hugoutility.core.Lang.t;
+
 import de.hugoutility.compat.Compat;
 import de.hugoutility.core.Config;
 import de.hugoutility.core.Modules;
@@ -31,7 +33,7 @@ import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
-/** Erkennt /ah, /order und /sell, liest Preise mit und warnt vor Fehlklicks. */
+/** Recognizes /ah, /order and /sell, records prices and warns about misclicks. */
 public final class Market {
     public enum Context { NONE, AH, ORDER, SELL }
 
@@ -61,7 +63,7 @@ public final class Market {
         ItemTooltipCallback.EVENT.register((stack, ctx, flag, lines) -> tooltip(stack, lines));
     }
 
-    /** Merkt sich den Befehl, falls der Fenstertitel nichts verrät. */
+    /** Remembers the command in case the screen title gives nothing away. */
     public static void onCommand(String command) {
         String name = command.strip().split("\\s+")[0].toLowerCase(Locale.ROOT);
         commandContext = switch (name) {
@@ -78,7 +80,7 @@ public final class Market {
     }
 
     public static void onScreen(Screen screen) {
-        if (screen == current) return; // Nur Fenstergröße geändert.
+        if (screen == current) return; // Only the window size changed.
         if (!(screen instanceof AbstractContainerScreen<?>) || screen instanceof InventoryScreen || screen instanceof CreativeModeInventoryScreen) {
             context = Context.NONE;
             current = screen;
@@ -128,11 +130,12 @@ public final class Market {
             if (a.rule == PriceRule.ABOVE || !a.is(key) || !a.rule.matches(p.unit(), a.max, Modules.MARKET_ABOUT.value)) continue;
             if (a.rule == PriceRule.ANY && now - a.pinged < ANY_PAUSE) continue;
             a.pinged = now;
-            ping(a, (a.rule == PriceRule.ANY ? "Wieder da: " : "Preis-Alarm: ") + name + " für " + Money.format(p.unit()) + "/Stück", "ah", now);
+            ping(a, a.rule == PriceRule.ANY ? t("Back in stock: %s for %s each", name, Money.format(p.unit()))
+                    : t("Price alert: %s for %s each", name, Money.format(p.unit())), "ah", now);
         }
     }
 
-    /** Meldung mit Ton, dazu eine Chat-Zeile: Ein Klick darauf sucht das Item. */
+    /** Toast with sound plus a chat line: clicking it searches for the item. */
     private static void ping(Config.Alert a, String text, String command, long now) {
         Toasts.alarm(text, a.sound);
         if (!Modules.MARKET_CHAT.value || now - a.chatted < CHAT_PAUSE) return;
@@ -140,11 +143,11 @@ public final class Market {
         String search = "/" + Copy.searchCommand(command, ItemPrices.icon(a.key.split("\\|")[0]));
         Compat.chat(Component.literal("[HugoUtility] ").withStyle(ChatFormatting.RED)
                 .append(Component.literal(text + " ").withStyle(ChatFormatting.WHITE))
-                .append(Component.literal("[Öffnen]").withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD))
-                .withStyle(s -> s.withClickEvent(new ClickEvent.RunCommand(search)).withHoverEvent(new HoverEvent.ShowText(Component.literal("Klick: " + search)))));
+                .append(Component.literal(t("[Open]")).withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD))
+                .withStyle(s -> s.withClickEvent(new ClickEvent.RunCommand(search)).withHoverEvent(new HoverEvent.ShowText(Component.literal(t("Click: %s", search))))));
     }
 
-    /** „Über“ erst prüfen, wenn die ganze Seite gelesen ist, sonst fehlt vielleicht das günstigste Angebot. */
+    /** Check "above" only after the whole page has been read, otherwise the cheapest listing might be missing. */
     private static void checkRisen(long now) {
         if (!Modules.MARKET.on || !Modules.MARKET_ALERTS.value) return;
         for (Config.Alert a : Config.alerts) {
@@ -153,13 +156,13 @@ public final class Market {
             double price = PriceBook.reached(e, a.rule, a.max, 0, now, ItemPrices.window());
             if (price > 0 && !a.reported) {
                 PriceBook.Order o = PriceBook.bestOrder(e, now, ItemPrices.window());
-                ping(a, "Preis-Alarm: " + a.name + " ist auf " + Money.format(price) + "/Stück gestiegen", o != null && o.unit == price ? "order" : "ah", now);
+                ping(a, t("Price alert: %s rose to %s each", a.name, Money.format(price)), o != null && o.unit == price ? "order" : "ah", now);
             }
             a.reported = price > 0;
         }
     }
 
-    /** Rahmenfarbe für ein Angebot oder 0. */
+    /** Outline color for a listing or 0. */
     static int highlight(AbstractContainerScreen<?> screen, ItemStack stack, List<Config.Want> open) {
         if (!list || screen != current || stack.isEmpty()) return 0;
         List<String> lore = ItemPrices.lore(stack);
@@ -178,7 +181,7 @@ public final class Market {
     }
 
     private static void tooltip(ItemStack stack, List<Component> lines) {
-        // Der Kreativ-Suchindex ruft Tooltips aus einem anderen Thread ab.
+        // The creative search index requests tooltips from another thread.
         if (!Modules.TOOLTIP.on && !Modules.SELL_HELP.on || stack.isEmpty() || !Minecraft.getInstance().isSameThread()) return;
         long now = System.currentTimeMillis(), window = ItemPrices.window();
         PriceBook.Entry e = ItemPrices.entry(stack);
@@ -187,27 +190,27 @@ public final class Market {
         double median = e == null ? -1 : PriceBook.median(e, now, window);
         List<Component> add = new ArrayList<>();
         if (Modules.TOOLTIP.on) {
-            if (here != null && stack.getCount() > 1) add.add(line("Stückpreis: ", Money.format(here.unit()), ChatFormatting.GREEN));
+            if (here != null && stack.getCount() > 1) add.add(line(t("Unit price: "), Money.format(here.unit()), ChatFormatting.GREEN));
             if (here != null && median > 0 && PriceBook.samples(e, now, window) >= 3) {
                 long percent = Math.round((here.unit() / median - 1) * 100);
-                add.add(line("Zum Median: ", (percent > 0 ? "+" : "") + percent + " %", percent > 0 ? ChatFormatting.RED : ChatFormatting.GREEN));
-                if (PriceBook.isDeal(here.unit(), median)) add.add(Component.literal("★ Guter Deal").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
+                add.add(line(t("vs. median: "), (percent > 0 ? "+" : "") + percent + " %", percent > 0 ? ChatFormatting.RED : ChatFormatting.GREEN));
+                if (PriceBook.isDeal(here.unit(), median)) add.add(Component.literal(t("★ Good deal")).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
             }
             if (e != null) {
                 double low = PriceBook.low(e, now, window);
                 if (low > 0) {
-                    add.add(line("AH: ", Money.format(low) + "/Stück · " + age(now - PriceBook.lastSeen(e)), ChatFormatting.GREEN));
+                    add.add(line("AH: ", t("%s each", Money.format(low)) + " · " + age(now - PriceBook.lastSeen(e)), ChatFormatting.GREEN));
                     if (Modules.TOOLTIP_STACK.value && stack.getCount() > 1 && here == null) {
                         add.add(line("Stack: ", Money.format(low * stack.getCount()), ChatFormatting.GREEN));
                     }
                 }
                 PriceBook.Order o = PriceBook.bestOrder(e, now, window);
-                if (o != null && Modules.TOOLTIP_ORDER.value) add.add(line("Order: ", Money.format(o.unit) + "/Stück", ChatFormatting.LIGHT_PURPLE));
+                if (o != null && Modules.TOOLTIP_ORDER.value) add.add(line("Order: ", t("%s each", Money.format(o.unit)), ChatFormatting.LIGHT_PURPLE));
             }
         }
         if (here == null && Modules.SELL_HELP.on) {
             double total = SellHelp.total(stack);
-            if (total >= 1) add.add(line("Verkaufen für: ", Money.format(total) + (stack.getCount() > 1 ? " (" + stack.getCount() + "x)" : ""), ChatFormatting.YELLOW));
+            if (total >= 1) add.add(line(t("Sell for: "), Money.format(total) + (stack.getCount() > 1 ? " (" + stack.getCount() + "x)" : ""), ChatFormatting.YELLOW));
         }
         lines.addAll(add);
     }
@@ -218,10 +221,10 @@ public final class Market {
 
     public static String age(long ms) {
         long min = ms / 60_000;
-        return min < 1 ? "gerade eben" : min < 60 ? "vor " + min + " Min" : "vor " + min / 60 + " Std";
+        return min < 1 ? t("just now") : min < 60 ? t("%s min ago", min) : t("%s h ago", min / 60);
     }
 
-    /** @return false hält den Klick auf */
+    /** @return false stops the click */
     public static boolean allowClick(AbstractContainerScreen<?> screen, Slot slot) {
         if (!Modules.GUARD.on || context != Context.AH || slot == null || !slot.hasItem()
                 || slot.container == Minecraft.getInstance().player.getInventory()) return true;
@@ -231,7 +234,7 @@ public final class Market {
             double median = trustedMedian(stack);
             if (p == null || median <= 0 || p.unit() <= median * Modules.GUARD_HIGH.value / 100) return true;
             return confirmed("buy" + slot.index + p.total(),
-                    "Teuer! " + Money.format(p.unit()) + "/Stück, üblich sind " + Money.format(median) + ". Nochmal klicken zum Kaufen.");
+                    t("Expensive! %s each, usually %s. Click again to buy.", Money.format(p.unit()), Money.format(median)));
         }
         String button = Money.clean(stack.getHoverName().getString()).toLowerCase(Locale.ROOT);
         if (!CONFIRM.matcher(button).find() || !SELLING.matcher(title + " " + button).find()) return true;
@@ -248,7 +251,7 @@ public final class Market {
         return true;
     }
 
-    /** /ah sell <Preis> mit dem Item in der Hand. */
+    /** /ah sell <price> with the item in hand. */
     static boolean allowSellCommand(String[] args) {
         if (!Modules.GUARD.on || args.length < 3 || !args[1].equalsIgnoreCase("sell")) return true;
         OptionalDouble total = Money.parse(args[2]);
@@ -259,17 +262,17 @@ public final class Market {
 
     private static boolean allowSale(double unit, double median) {
         if (unit >= median * Modules.GUARD_LOW.value / 100) return true;
-        return confirmed("sell" + unit, "Zu billig? " + Money.format(unit) + "/Stück, üblich sind " + Money.format(median) + ". Nochmal zum Bestätigen.");
+        return confirmed("sell" + unit, t("Too cheap? %s each, usually %s. Again to confirm.", Money.format(unit), Money.format(median)));
     }
 
-    /** Erst ab drei Angeboten ist der Median aussagekräftig genug für eine Warnung. */
+    /** The median is only meaningful enough for a warning with three or more listings. */
     private static double trustedMedian(ItemStack stack) {
         PriceBook.Entry e = ItemPrices.entry(stack);
         long now = System.currentTimeMillis(), window = ItemPrices.window();
         return e == null || PriceBook.samples(e, now, window) < 3 ? -1 : PriceBook.median(e, now, window);
     }
 
-    /** Beim ersten Mal warnen, innerhalb von 6 Sekunden nochmal = bestätigt. */
+    /** Warn the first time; again within 6 seconds = confirmed. */
     public static boolean confirmed(String action, String message) {
         long now = System.currentTimeMillis();
         if (action.equals(warned) && now - warnedAt < 6000) {

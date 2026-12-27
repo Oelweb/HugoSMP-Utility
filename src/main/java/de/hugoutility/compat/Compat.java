@@ -20,7 +20,7 @@ import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemContainerContents;
 
-/** Alle API-Unterschiede zwischen 1.21.11 und 26.4.1, die nicht direkt mit Zeichnen zu tun haben. */
+/** All API differences between 1.21.11 and 26.4.1 that are not directly about drawing. */
 public final class Compat {
     private Compat() {}
 
@@ -44,7 +44,7 @@ public final class Compat {
 
     private static Screen next;
 
-    /** Für Tasten, die ein Fenster mit Textfeld öffnen: Sonst landet der gedrückte Buchstabe gleich im Feld. */
+    /** For keys that open a screen with a text field: otherwise the pressed letter ends up in the field. */
     public static void openNextTick(Screen screen) {
         next = screen;
     }
@@ -63,7 +63,7 @@ public final class Compat {
         /*return InputConstants.isKeyDown(Minecraft.getInstance().getWindow(), key);*/
     }
 
-    /** Zeile im eigenen Chat, die sonst niemand sieht. */
+    /** Line in your own chat that nobody else sees. */
     public static void chat(Component line) {
         //? if >=26.1 {
         Minecraft.getInstance().player.sendSystemMessage(line);

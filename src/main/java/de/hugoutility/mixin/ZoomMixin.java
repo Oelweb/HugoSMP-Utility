@@ -18,7 +18,7 @@ abstract class ZoomMixin {
 abstract class ZoomMixin {
     @ModifyReturnValue(method = "getFov", at = @At("RETURN"))
     private float hugoutility$zoom(float fov, net.minecraft.client.Camera camera, float delta, boolean useFovSetting) {
-        // false = Hand, die soll nicht mitzoomen
+        // false = hand, which should not zoom along
         return useFovSetting ? fov / Zoom.factor() : fov;
     }
 }

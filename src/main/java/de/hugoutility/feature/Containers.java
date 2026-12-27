@@ -1,5 +1,7 @@
 package de.hugoutility.feature;
 
+import static de.hugoutility.core.Lang.t;
+
 import com.mojang.blaze3d.platform.InputConstants;
 import de.hugoutility.compat.Compat;
 import de.hugoutility.compat.Draw;
@@ -18,7 +20,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
-/** Anzeigen über Inventaren und Kisten. */
+/** Overlays on inventories and chests. */
 public final class Containers {
     private static int mouseX, mouseY;
     private static long valuedAt, markedAt;
@@ -89,10 +91,10 @@ public final class Containers {
                 else other += ItemPrices.value(s.getItem());
             }
         }
-        // In Markt- und Sell-Menüs wäre ein "Kistenwert" irreführend.
+        // In market and sell menus a "chest value" would be misleading.
         boolean chest = other > 0 && Market.context() == Market.Context.NONE;
         if (own <= 0 && !chest) return;
-        String text = (own > 0 ? "Inventar " + Money.format(own) : "") + (own > 0 && chest ? "  ·  " : "") + (chest ? "Kiste " + Money.format(other) : "");
+        String text = (own > 0 ? t("Inventory %s", Money.format(own)) : "") + (own > 0 && chest ? "  ·  " : "") + (chest ? t("Chest %s", Money.format(other)) : "");
         ContainerScreenAccessor pos = (ContainerScreenAccessor) screen;
         int x = pos.hugoutility$left(), y = pos.hugoutility$top() + pos.hugoutility$height() + 3;
         if (y + 13 > d.screenHeight()) y = Math.max(0, pos.hugoutility$top() - 15);
@@ -102,7 +104,7 @@ public final class Containers {
     }
 
     private static void drawShulker(ItemStack stack, Draw d) {
-        // Mit Lücken, damit die Vorschau wie im Shulker aussieht.
+        // Keep the gaps so that the preview looks like the shulker itself.
         List<ItemStack> items = Compat.contents(stack.get(DataComponents.CONTAINER)).limit(54).toList();
         int rows = Math.max(3, (items.size() + 8) / 9), w = 9 * 18 + 8, h = rows * 18 + 8;
         int x = Math.clamp(mouseX + 8, 0, Math.max(0, d.screenWidth() - w));

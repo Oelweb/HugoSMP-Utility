@@ -1,5 +1,7 @@
 package de.hugoutility.feature;
 
+import static de.hugoutility.core.Lang.t;
+
 import de.hugoutility.core.Modules;
 import de.hugoutility.core.PlayerTag;
 import de.hugoutility.logic.ChatRules;
@@ -11,7 +13,7 @@ import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
-/** Chat-Filter, Chat-Alarm und Schutz vor falschen Zahlungen. */
+/** Chat filter, chat alerts and protection against wrong payments. */
 public final class Chat {
     private static final ChatRules RULES = new ChatRules();
     private static String lastAlert = "";
@@ -42,7 +44,7 @@ public final class Chat {
         if (self.equalsIgnoreCase(ChatRules.sender(text))) return;
         boolean named = Modules.ALERT_NAME.value && ChatRules.body(text).toLowerCase(Locale.ROOT).contains(self.toLowerCase(Locale.ROOT));
         if (!named && !ChatRules.containsAny(text, ChatRules.words(Modules.ALERT_WORDS.value))) return;
-        // Actionbar-Texte schickt der Server mehrfach pro Sekunde.
+        // The server sends action bar texts several times per second.
         if (text.equals(lastAlert) && now - lastAlertAt < 5000) return;
         lastAlert = text;
         lastAlertAt = now;
@@ -55,19 +57,19 @@ public final class Chat {
         String name = args[0].toLowerCase(Locale.ROOT);
         if (name.equals("ah") && !Market.allowSellCommand(args)) return false;
         if (args.length >= 2 && Players.is(args[1], PlayerTag.SCAMMER) && (name.equals("pay") || name.equals("tpaccept") || name.equals("tpa"))) {
-            return Market.confirmed(command, args[1] + " hast du als Scammer markiert! Nochmal senden zum Bestätigen.");
+            return Market.confirmed(command, t("You marked %s as a scammer! Send again to confirm.", args[1]));
         }
         if (!Modules.PAY_GUARD.on) return true;
         if (name.equals("pay") && args.length >= 3) {
             OptionalDouble amount = Money.parse(args[2]);
-            // Unlesbare Grenze: lieber einmal zu oft fragen.
+            // Unreadable limit: better to ask once too often.
             double limit = Money.parse(Modules.PAY_LIMIT.value).orElse(0);
             if (amount.isPresent() && amount.getAsDouble() >= limit && !trusted(args[1])) {
-                return Market.confirmed(command, Money.format(amount.getAsDouble()) + " an " + args[1] + "? Nochmal senden zum Bestätigen.");
+                return Market.confirmed(command, t("%s to %s? Send again to confirm.", Money.format(amount.getAsDouble()), args[1]));
             }
         }
         if (name.equals("tpaccept") && Modules.TPA_ASK.value && (args.length < 2 || !trusted(args[1]))) {
-            return Market.confirmed(command, "TPA von " + (args.length < 2 ? "jemandem" : args[1]) + " annehmen? Nochmal senden zum Bestätigen.");
+            return Market.confirmed(command, t("Accept TPA from %s? Send again to confirm.", args.length < 2 ? t("someone") : args[1]));
         }
         return true;
     }

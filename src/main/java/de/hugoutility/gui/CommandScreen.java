@@ -1,5 +1,7 @@
 package de.hugoutility.gui;
 
+import static de.hugoutility.core.Lang.t;
+
 import com.mojang.blaze3d.platform.InputConstants;
 import de.hugoutility.compat.BaseScreen;
 import de.hugoutility.compat.Compat;
@@ -13,7 +15,7 @@ import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 
-/** Befehle als Rad: Maus in eine Richtung bewegen und klicken. */
+/** Commands as a wheel: move the mouse in a direction and click. */
 public final class CommandScreen extends BaseScreen {
     private static final int MAX = 12, W = 72, H = 18, DEAD_ZONE = 22;
     private final List<String> commands = Arrays.stream(Modules.COMMANDS_LIST.value.split(","))
@@ -22,12 +24,12 @@ public final class CommandScreen extends BaseScreen {
     private int selected = -1;
 
     public CommandScreen() {
-        super("Befehle");
+        super("Commands");
     }
 
     @Override
     protected boolean popIn() {
-        return false; // Die Befehle fliegen selbst aus der Mitte heraus.
+        return false; // The commands fly out of the center themselves.
     }
 
     private int radiusX() {
@@ -72,7 +74,7 @@ public final class CommandScreen extends BaseScreen {
             Theme.button(d, -W / 2, -H / 2, W, H, "/" + commands.get(i).replace("?", "…"), hover, hover);
             d.pop();
         }
-        if (commands.isEmpty()) d.centered("Keine Befehle eingetragen", cx, cy + 34, Theme.MUTED);
+        if (commands.isEmpty()) d.centered(t("No commands entered"), cx, cy + 34, Theme.MUTED);
     }
 
     @Override

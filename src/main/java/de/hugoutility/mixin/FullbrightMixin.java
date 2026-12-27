@@ -5,7 +5,7 @@ import de.hugoutility.core.Modules;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-/** Ersetzt nur beim Berechnen der Lichtkarte den Gamma-Wert; options.txt bleibt unberührt. */
+/** Only replaces the gamma value while the light map is computed; options.txt stays untouched. */
 //? if >=26.1 {
 @Mixin(net.minecraft.client.renderer.LightmapRenderStateExtractor.class)
 abstract class FullbrightMixin {

@@ -1,5 +1,7 @@
 package de.hugoutility.feature;
 
+import static de.hugoutility.core.Lang.t;
+
 import com.mojang.blaze3d.platform.InputConstants;
 import de.hugoutility.HugoUtility;
 import de.hugoutility.compat.Compat;
@@ -20,15 +22,15 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 
 /**
- * Sucht auf GitHub nach einer neuen Version und legt sie neben das laufende Jar, das Windows sperrt.
- * Fabric nimmt beim nächsten Start die neuere, danach räumt {@link #cleanUp} die alte weg.
+ * Looks for a new version on GitHub and puts it next to the running jar, which Windows locks.
+ * Fabric picks the newer one on the next start, then {@link #cleanUp} removes the old one.
  */
 public final class Updater {
     private enum State { IDLE, SEARCHING, CURRENT, AVAILABLE, LOADING, READY, FAILED }
 
     private static final int W = 176, H = 22;
     private static final ModContainer MOD = FabricLoader.getInstance().getModContainer("hugoutility").orElseThrow();
-    /** z. B. "1.4.0" und "26.4.1" aus "1.4.0+26.4.1". */
+    /** e.g. "1.4.0" and "26.4.1" from "1.4.0+26.4.1". */
     private static final String[] VERSION = MOD.getMetadata().getVersion().getFriendlyString().split("\\+", 2);
 
     private static volatile State state = State.IDLE;
@@ -43,14 +45,14 @@ public final class Updater {
         return VERSION[0];
     }
 
-    /** Eigenes Jar oder null in der Entwicklungsumgebung. */
+    /** Our own jar, or null in the development environment. */
     private static Path jar() {
         if (MOD.getOrigin().getKind() != ModOrigin.Kind.PATH) return null;
         Path p = MOD.getOrigin().getPaths().getFirst();
         return p.toString().endsWith(".jar") ? p : null;
     }
 
-    /** Löscht ältere HugoUtility-Jars für dieselbe Minecraft-Version neben dem laufenden. */
+    /** Deletes older HugoUtility jars for the same Minecraft version next to the running one. */
     public static void cleanUp() {
         Path own = jar();
         if (own == null) return;
@@ -60,7 +62,7 @@ public final class Updater {
                 if (v.matches("\\d{1,5}(\\.\\d{1,5}){1,3}") && Release.newer(version(), v) && !Files.isSameFile(p, own)) Files.delete(p);
             }
         } catch (IOException e) {
-            HugoUtility.LOG.warn("Alte Version konnte nicht gelöscht werden", e);
+            HugoUtility.LOG.warn("Could not delete the old version", e);
         }
     }
 
@@ -82,14 +84,14 @@ public final class Updater {
                 return;
             }
             release = r;
-            if (Modules.UPDATES.value.equals("Automatisch")) load(r);
+            if (Modules.UPDATES.value.equals("Automatic")) load(r);
             else finish(State.AVAILABLE);
         });
     }
 
     private static void load(Release r) throws IOException, InterruptedException {
         Path own = jar();
-        if (own == null) throw new IOException("Läuft nicht aus einem Jar");
+        if (own == null) throw new IOException("Not running from a jar");
         progress = 0;
         set(State.LOADING);
         r.download(own.toAbsolutePath().getParent(), p -> progress = p);
@@ -113,7 +115,7 @@ public final class Updater {
             try {
                 job.run();
             } catch (IOException | InterruptedException | RuntimeException e) {
-                HugoUtility.LOG.warn("Update fehlgeschlagen", e);
+                HugoUtility.LOG.warn("Update failed", e);
                 set(State.FAILED);
             }
         });
@@ -122,18 +124,18 @@ public final class Updater {
     public static String text() {
         return switch (state) {
             case IDLE -> "Version " + version();
-            case SEARCHING -> "Suche nach Updates…";
-            case CURRENT -> "Version " + version() + " ist aktuell";
-            case AVAILABLE -> "Version " + release.version() + " ist da";
-            case LOADING -> "Lade " + release.version() + "… " + Math.round(progress * 100) + " %";
-            case READY -> release.version() + " kommt beim Neustart";
-            case FAILED -> "Update hat nicht geklappt";
+            case SEARCHING -> t("Searching for updates…");
+            case CURRENT -> t("Version %s is up to date", version());
+            case AVAILABLE -> t("Version %s is available", release.version());
+            case LOADING -> t("Loading %s… %s %%", release.version(), Math.round(progress * 100));
+            case READY -> t("%s ready after restart", release.version());
+            case FAILED -> t("Update did not work");
         };
     }
 
-    /** Beschriftung für den Button oder null, wenn gerade nichts zu tun ist. */
+    /** Button label, or null if there is nothing to do right now. */
     public static String action() {
-        return state == State.AVAILABLE ? "Jetzt laden" : busy() || state == State.READY ? null : "Suchen";
+        return state == State.AVAILABLE ? t("Load now") : busy() || state == State.READY ? null : t("Search");
     }
 
     public static void act() {
@@ -142,7 +144,7 @@ public final class Updater {
         else search();
     }
 
-    /** Ladebalken; beim Suchen läuft ein Stück hin und her. */
+    /** Progress bar; while searching a piece moves back and forth. */
     public static void bar(Draw d, int x, int y, int w) {
         if (!busy() && state != State.READY) return;
         d.fill(x, y, w, 3, Theme.BLACK);
@@ -155,10 +157,10 @@ public final class Updater {
         }
     }
 
-    /** Kleine Karte oben links auf dem Titelbildschirm. */
+    /** Small card at the top left of the title screen. */
     public static void onScreen(Screen screen) {
         if (!(screen instanceof TitleScreen)) return;
-        if (!startSearched && !Modules.UPDATES.value.equals("Aus")) search();
+        if (!startSearched && !Modules.UPDATES.value.equals("Off")) search();
         startSearched = true;
         Compat.afterDraw(screen, (d, mx, my) -> {
             Theme.update();
@@ -168,7 +170,7 @@ public final class Updater {
             d.fill(4, 4, W, H, Theme.BLACK);
             d.fill(5, 5, W - 2, H - 2, over ? Theme.HOVER : Theme.CARD);
             Theme.logo(d, 6, 6, 16);
-            d.clipped(text() + (state == State.AVAILABLE ? " · laden" : ""), 26, 9, W - 28, over ? Theme.accentLight : Theme.TEXT);
+            d.clipped(text() + (state == State.AVAILABLE ? t(" · load") : ""), 26, 9, W - 28, over ? Theme.accentLight : Theme.TEXT);
             bar(d, 26, 20, W - 28);
         });
         ScreenMouseEvents.allowMouseClick(screen).register((s, e) -> {

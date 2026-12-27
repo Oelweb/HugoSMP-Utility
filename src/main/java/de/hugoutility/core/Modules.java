@@ -7,7 +7,7 @@ import java.util.List;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 
-/** Liste aller Module mit ihren Einstellungen. Standardmäßig ist nur das Nötigste an. */
+/** All modules with their settings. Only the essentials are on by default. */
 public final class Modules {
     public static final List<Module> ALL = new ArrayList<>();
 
@@ -19,133 +19,134 @@ public final class Modules {
         return m;
     }
 
-    // Suchen
-    public static final Module COPY = module(SEARCH, "copy", "Name kopieren", Items.NAME_TAG, true, "Block oder Item kopieren",
-            "Block anschauen oder Maus auf ein Item halten und Taste drücken: Der Name liegt in der Zwischenablage. Mit Umschalt wird beim Item die ganze Beschreibung kopiert.");
-    public static final Setting.Key COPY_KEY = COPY.key("key", "Taste", "ctrl+key.keyboard.c");
-    public static final Setting.Choice COPY_LANG = COPY.choice("language", "Sprache", "Spielsprache", "Deutsch", "Englisch");
+    // Search
+    public static final Module COPY = module(SEARCH, "copy", "Copy name", Items.NAME_TAG, true, "Copy a block or item",
+            "Look at a block or hold the mouse over an item and press the key: its name is in the clipboard. With Shift the whole item description is copied.");
+    public static final Setting.Key COPY_KEY = COPY.key("key", "Key", "ctrl+key.keyboard.c");
+    public static final Setting.Choice COPY_LANG = COPY.choice("language", "Language", "Game language", "German", "English");
 
-    public static final Module QUICK_SEARCH = module(SEARCH, "quick_search", "Quick Search", Items.SPYGLASS, true, "Direkt im AH suchen",
-            "Sucht den angeschauten Block oder das Item unter der Maus direkt im Auktionshaus oder bei den Orders.");
-    public static final Setting.Key SEARCH_AH = QUICK_SEARCH.key("ah", "Im AH suchen", "ctrl+key.keyboard.f");
-    public static final Setting.Key SEARCH_ORDER = QUICK_SEARCH.key("order", "Orders suchen", "ctrl+key.keyboard.g");
+    public static final Module QUICK_SEARCH = module(SEARCH, "quick_search", "Quick Search", Items.SPYGLASS, true, "Search the AH directly",
+            "Searches the block you look at or the item under the mouse in the auction house or at the orders.");
+    public static final Setting.Key SEARCH_AH = QUICK_SEARCH.key("ah", "Search the AH", "ctrl+key.keyboard.f");
+    public static final Setting.Key SEARCH_ORDER = QUICK_SEARCH.key("order", "Search orders", "ctrl+key.keyboard.g");
 
-    // Handel
-    public static final Module MARKET = module(TRADE, "market", "Marktfenster", Items.EMERALD, true, "AH, Orders, Flips, Alarme",
-            "Alle Preise in einem Fenster. Die Mod liest sie mit, sobald du /ah oder /order öffnest und blätterst.");
-    public static final Setting.Key MARKET_KEY = MARKET.key("key", "Fenster öffnen", "key.keyboard.k");
-    public static final Setting.Num MARKET_AGE = MARKET.num("age", "Preise gelten", 60, 10, 720, 10, " Min");
-    public static final Setting.Num MARKET_ABOUT = MARKET.num("about", "„ca.“ heißt ±", 10, 5, 50, 5, " %");
-    public static final Setting.Bool MARKET_ALERTS = MARKET.bool("alerts", "Preis-Alarme melden", true);
-    public static final Setting.Bool MARKET_CHAT = MARKET.bool("chat", "Alarme zum Anklicken im Chat", true);
-    public static final Setting.Bool ORDERS_OWNED = MARKET.bool("owned", "Orders: nur was ich dabeihabe", false);
+    // Trade
+    public static final Module MARKET = module(TRADE, "market", "Market window", Items.EMERALD, true, "AH, orders, flips, alerts",
+            "All prices in one window. The mod records them as soon as you open /ah or /order and browse.");
+    public static final Setting.Key MARKET_KEY = MARKET.key("key", "Open window", "key.keyboard.k");
+    public static final Setting.Num MARKET_AGE = MARKET.num("age", "Prices stay valid", 60, 10, 720, 10, " Min");
+    public static final Setting.Num MARKET_ABOUT = MARKET.num("about", "\"about\" means ±", 10, 5, 50, 5, " %");
+    public static final Setting.Bool MARKET_ALERTS = MARKET.bool("alerts", "Report price alerts", true);
+    public static final Setting.Bool MARKET_CHAT = MARKET.bool("chat", "Clickable alerts in chat", true);
+    public static final Setting.Bool ORDERS_OWNED = MARKET.bool("owned", "Orders: only what I carry", false);
 
-    public static final Module TOOLTIP = module(TRADE, "tooltip", "Preis-Tooltip", Items.PAPER, true, "Preise direkt am Item",
-            "Zeigt AH-Preis, Stackwert und beste Order am Item. Im AH siehst du auch, ob ein Angebot ein guter Deal ist.");
-    public static final Setting.Bool TOOLTIP_STACK = TOOLTIP.bool("stack", "Stackwert zeigen", true);
-    public static final Setting.Bool TOOLTIP_ORDER = TOOLTIP.bool("order", "Beste Order zeigen", true);
+    public static final Module TOOLTIP = module(TRADE, "tooltip", "Price tooltip", Items.PAPER, true, "Prices right on the item",
+            "Shows AH price, stack value and best order on the item. In the AH you also see whether a listing is a good deal.");
+    public static final Setting.Bool TOOLTIP_STACK = TOOLTIP.bool("stack", "Show stack value", true);
+    public static final Setting.Bool TOOLTIP_ORDER = TOOLTIP.bool("order", "Show best order", true);
 
-    public static final Module GUARD = module(TRADE, "guard", "AH Guard", Items.SHIELD, false, "Schützt vor Fehlkäufen",
-            "Hält den ersten Klick auf, wenn du viel zu teuer kaufst oder zu billig verkaufst. Zweiter Klick bestätigt.");
-    public static final Setting.Num GUARD_HIGH = GUARD.num("high", "Kauf ab … vom Median", 150, 110, 500, 10, " %");
-    public static final Setting.Num GUARD_LOW = GUARD.num("low", "Verkauf unter … vom Median", 60, 10, 95, 5, " %");
+    public static final Module GUARD = module(TRADE, "guard", "AH Guard", Items.SHIELD, false, "Prevents bad trades",
+            "Stops the first click if you buy far too expensive or sell too cheap. A second click confirms.");
+    public static final Setting.Num GUARD_HIGH = GUARD.num("high", "Buying from … of the median", 150, 110, 500, 10, " %");
+    public static final Setting.Num GUARD_LOW = GUARD.num("low", "Selling below … of the median", 60, 10, 95, 5, " %");
 
-    public static final Module HIGHLIGHT = module(TRADE, "highlight", "AH-Markierung", Items.GLOW_INK_SAC, true, "Gute Angebote leuchten",
-            "Rahmen im AH und bei den Orders: Grün passt zu deinem Alarm, Lila steht auf deiner Einkaufsliste, Gold ist ein guter Deal.");
-    public static final Setting.Bool HIGHLIGHT_DEALS = HIGHLIGHT.bool("deals", "Deals markieren", true);
+    public static final Module HIGHLIGHT = module(TRADE, "highlight", "AH highlight", Items.GLOW_INK_SAC, true, "Good listings glow",
+            "Outlines in the AH and at the orders: green matches your alert, purple is on your shopping list, gold is a good deal.");
+    public static final Setting.Bool HIGHLIGHT_DEALS = HIGHLIGHT.bool("deals", "Highlight deals", true);
 
-    public static final Module SELL_HELP = module(TRADE, "sell_help", "Verkaufshilfe", Items.GOLD_NUGGET, false, "Schlägt den Preis vor",
-            "Zeigt am Item einen Verkaufspreis knapp unter dem günstigsten Angebot. Die Taste schreibt den Befehl fürs Item in deiner Hand in den Chat, abschicken musst du selbst.");
-    public static final Setting.Key SELL_KEY = SELL_HELP.key("key", "Taste", "key.keyboard.h");
-    public static final Setting.Num SELL_UNDERCUT = SELL_HELP.num("undercut", "Unterbieten um", 1, 0, 20, 1, " %");
-    public static final Setting.Text SELL_COMMAND = SELL_HELP.text("command", "Befehl (Preis kommt dahinter)", "/ah sell");
+    public static final Module SELL_HELP = module(TRADE, "sell_help", "Sell helper", Items.GOLD_NUGGET, false, "Suggests the price",
+            "Shows a selling price just below the cheapest listing on the item. The key writes the command for the item in your hand into the chat, you have to send it yourself.");
+    public static final Setting.Key SELL_KEY = SELL_HELP.key("key", "Key", "key.keyboard.h");
+    public static final Setting.Num SELL_UNDERCUT = SELL_HELP.num("undercut", "Undercut by", 1, 0, 20, 1, " %");
+    public static final Setting.Text SELL_COMMAND = SELL_HELP.text("command", "Command (price is added)", "/ah sell");
 
-    public static final Module INV_VALUE = module(TRADE, "inventory_value", "Inventarwert", Items.BUNDLE, false, "Wert deiner Items",
-            "Zeigt unter Inventar und Kisten, was der Inhalt wert ist. Shulker zählen mit Inhalt.");
-    public static final Setting.Choice VALUE_BASIS = INV_VALUE.choice("basis", "Berechnung", "AH-Median", "AH-Tiefpreis", "Beste Order");
+    public static final Module INV_VALUE = module(TRADE, "inventory_value", "Inventory value", Items.BUNDLE, false, "Value of your items",
+            "Shows below inventories and chests what the contents are worth. Shulkers count with their contents.");
+    public static final Setting.Choice VALUE_BASIS = INV_VALUE.choice("basis", "Calculation", "AH median", "AH lowest price", "Best order");
 
-    // Geld
-    public static final Module WALLET = module(MONEY, "wallet", "Money Tracker", Items.GOLD_INGOT, false, "Einnahmen und Geld pro Stunde",
-            "Einnahmen, Ausgaben, Geld pro Stunde und was /sell gebracht hat. Liest den Kontostand aus dem Scoreboard.");
-    public static final Setting.Bool WALLET_TODAY = WALLET.bool("today", "Heute anzeigen", true);
-    public static final Setting.Bool WALLET_SELL = WALLET.bool("sell", "/sell-Einnahmen anzeigen", true);
+    // Money
+    public static final Module WALLET = module(MONEY, "wallet", "Money Tracker", Items.GOLD_INGOT, false, "Income and money per hour",
+            "Income, expenses, money per hour and what /sell earned. Reads the balance from the scoreboard.");
+    public static final Setting.Bool WALLET_TODAY = WALLET.bool("today", "Show today", true);
+    public static final Setting.Bool WALLET_SELL = WALLET.bool("sell", "Show /sell income", true);
 
-    public static final Module LOOKUP = module(MONEY, "lookup", "Spieler-Lookup", Items.PLAYER_HEAD, false, "Stats von Spielern",
-            "Spieler anschauen, Taste drücken: öffnet die Statistik.");
-    public static final Setting.Key LOOKUP_KEY = LOOKUP.key("key", "Taste", "key.keyboard.j");
-    public static final Setting.Text LOOKUP_COMMAND = LOOKUP.text("command", "Befehl", "/stats");
+    public static final Module LOOKUP = module(MONEY, "lookup", "Player lookup", Items.PLAYER_HEAD, false, "Player stats",
+            "Look at a player and press the key: opens their stats.");
+    public static final Setting.Key LOOKUP_KEY = LOOKUP.key("key", "Key", "key.keyboard.j");
+    public static final Setting.Text LOOKUP_COMMAND = LOOKUP.text("command", "Command", "/stats");
 
     // HUD
-    public static final Module INFO = module(HUD, "info", "Info-HUD", Items.COMPASS, false, "FPS, Ping, Koordinaten, Geld",
-            "Die wichtigsten Werte auf dem Bildschirm. Position und Größe änderst du im HUD-Editor.");
+    public static final Module INFO = module(HUD, "info", "Info-HUD", Items.COMPASS, false, "FPS, ping, coords, money",
+            "The most important values on your screen. Change position and size in the HUD editor.");
     public static final Setting.Bool INFO_FPS = INFO.bool("fps", "FPS", true);
     public static final Setting.Bool INFO_PING = INFO.bool("ping", "Ping", true);
-    public static final Setting.Bool INFO_COORDS = INFO.bool("coords", "Koordinaten", true);
-    public static final Setting.Bool INFO_BALANCE = INFO.bool("balance", "Kontostand", true);
+    public static final Setting.Bool INFO_COORDS = INFO.bool("coords", "Coordinates", true);
+    public static final Setting.Bool INFO_BALANCE = INFO.bool("balance", "Balance", true);
 
-    public static final Module ARMOR = module(HUD, "armor", "Rüstung", Items.DIAMOND_CHESTPLATE, false, "Haltbarkeit mit Warnung",
-            "Zeigt Rüstung und Werkzeug mit Haltbarkeit und warnt, bevor etwas kaputtgeht.");
-    public static final Setting.Num ARMOR_WARN = ARMOR.num("warn", "Warnen unter", 10, 0, 50, 1, " %");
+    public static final Module ARMOR = module(HUD, "armor", "Armor", Items.DIAMOND_CHESTPLATE, false, "Durability with warning",
+            "Shows armor and tools with durability and warns before something breaks.");
+    public static final Setting.Num ARMOR_WARN = ARMOR.num("warn", "Warn below", 10, 0, 50, 1, " %");
 
-    public static final Module EFFECTS = module(HUD, "effects", "Trank-Timer", Items.BREWING_STAND, false, "Restzeit deiner Effekte",
-            "Restzeit aller aktiven Effekte. Kurz vor Ablauf wird die Zeile rot.");
+    public static final Module EFFECTS = module(HUD, "effects", "Potion timer", Items.BREWING_STAND, false, "Time left on your effects",
+            "Time left on all active effects. The row turns red shortly before the end.");
 
-    public static final Module TOTEMS = module(HUD, "totems", "Totem-Zähler", Items.TOTEM_OF_UNDYING, false, "Wie viele du dabeihast",
-            "Wie viele Totems du dabeihast.");
+    public static final Module TOTEMS = module(HUD, "totems", "Totem counter", Items.TOTEM_OF_UNDYING, false, "How many you carry",
+            "How many totems you carry.");
 
     // Chat
-    public static final Module FILTER = module(CHAT, "filter", "Chat-Filter", Items.HOPPER, false, "Blendet Spam aus",
-            "Blendet Spam von Spielern aus. Zahlungen, TPAs und Servermeldungen bleiben immer sichtbar.");
-    public static final Setting.Bool FILTER_LINKS = FILTER.bool("links", "Links & Discord-Werbung", true);
-    public static final Setting.Bool FILTER_TRADE = FILTER.bool("trade", "Handelswerbung", false);
-    public static final Setting.Num FILTER_REPEAT = FILTER.num("repeat", "Wiederholungen sperren", 30, 0, 300, 5, " s");
-    public static final Setting.Text FILTER_WORDS = FILTER.text("words", "Eigene Wörter (Komma)", "");
+    public static final Module FILTER = module(CHAT, "filter", "Chat filter", Items.HOPPER, false, "Hides spam",
+            "Hides spam from players. Payments, TPAs and server messages always stay visible.");
+    public static final Setting.Bool FILTER_LINKS = FILTER.bool("links", "Links & Discord ads", true);
+    public static final Setting.Bool FILTER_TRADE = FILTER.bool("trade", "Trade ads", false);
+    public static final Setting.Num FILTER_REPEAT = FILTER.num("repeat", "Block repeats", 30, 0, 300, 5, " s");
+    public static final Setting.Text FILTER_WORDS = FILTER.text("words", "Own words (comma)", "");
 
-    public static final Module CHAT_ALERT = module(CHAT, "chat_alert", "Chat-Alarm", Items.BELL, false, "Ton bei deinem Namen",
-            "Ton und Meldung bei deinem Namen und bei wichtigen Wörtern.");
-    public static final Setting.Bool ALERT_NAME = CHAT_ALERT.bool("name", "Bei meinem Namen", true);
-    public static final Setting.Text ALERT_WORDS = CHAT_ALERT.text("words", "Wörter (Komma)", "teleportationsanfrage, tpa-anfrage, wurde verkauft, hat dir");
+    public static final Module CHAT_ALERT = module(CHAT, "chat_alert", "Chat alert", Items.BELL, false, "Sound on your name",
+            "Sound and toast for your name and for important words.");
+    public static final Setting.Bool ALERT_NAME = CHAT_ALERT.bool("name", "On my name", true);
+    public static final Setting.Text ALERT_WORDS = CHAT_ALERT.text("words", "Words (comma)", "teleportationsanfrage, tpa-anfrage, wurde verkauft, hat dir");
 
-    public static final Module PAY_GUARD = module(CHAT, "pay_guard", "Pay- & TPA-Schutz", Items.IRON_DOOR, false, "Fragt lieber nochmal nach",
-            "Fragt bei hohen Zahlungen und TPAs von Fremden nach. Befehl nochmal senden bestätigt.");
-    public static final Setting.Text PAY_LIMIT = PAY_GUARD.text("limit", "Nachfragen ab", "100k");
-    public static final Setting.Bool TPA_ASK = PAY_GUARD.bool("tpa", "TPA von Fremden", true);
-    public static final Setting.Text TRUSTED = PAY_GUARD.text("trusted", "Vertraute Spieler (Komma)", "");
+    public static final Module PAY_GUARD = module(CHAT, "pay_guard", "Pay & TPA guard", Items.IRON_DOOR, false, "Better ask twice",
+            "Asks before large payments and TPAs from strangers. Sending the command again confirms.");
+    public static final Setting.Text PAY_LIMIT = PAY_GUARD.text("limit", "Ask from", "100k");
+    public static final Setting.Bool TPA_ASK = PAY_GUARD.bool("tpa", "TPAs from strangers", true);
+    public static final Setting.Text TRUSTED = PAY_GUARD.text("trusted", "Trusted players (comma)", "");
 
-    public static final Module PLAYERS = module(CHAT, "players", "Spieler-Notizen", Items.WRITABLE_BOOK, true, "Freund, Händler, Scammer",
-            "Markiere Spieler und schreib dir Notizen. Das Zeichen steht in Tabliste und Chat vor dem Namen, nur du siehst es. Bei Scammern fragt /pay immer nach, Freunde gelten als vertraut.");
-    public static final Setting.Key PLAYERS_KEY = PLAYERS.key("key", "Spielerliste öffnen", "key.keyboard.n");
-    public static final Setting.Bool PLAYERS_CHAT = PLAYERS.bool("chat", "Im Chat zeigen", true);
-    public static final Setting.Bool PLAYERS_NOTES = PLAYERS.bool("notes", "Notiz in der Tabliste", true);
+    public static final Module PLAYERS = module(CHAT, "players", "Player notes", Items.WRITABLE_BOOK, true, "Friend, trader, scammer",
+            "Tag players and write notes. The symbol appears before the name in the tab list and chat, only you can see it. /pay always asks for scammers, friends count as trusted.");
+    public static final Setting.Key PLAYERS_KEY = PLAYERS.key("key", "Open player list", "key.keyboard.n");
+    public static final Setting.Bool PLAYERS_CHAT = PLAYERS.bool("chat", "Show in chat", true);
+    public static final Setting.Bool PLAYERS_NOTES = PLAYERS.bool("notes", "Note in the tab list", true);
 
-    // Komfort
-    public static final Module COMMANDS = module(COMFORT, "commands", "Command-Rad", Items.COMMAND_BLOCK, false, "Befehle mit einem Klick",
-            "Befehle als Rad um die Maus. Die ersten 12 werden gezeigt. Endet ein Eintrag mit ?, öffnet sich der Chat zum Weitertippen.");
-    public static final Setting.Key COMMANDS_KEY = COMMANDS.key("key", "Taste", "key.keyboard.r");
-    public static final Setting.Text COMMANDS_LIST = COMMANDS.text("list", "Befehle (Komma)",
+    // Comfort
+    public static final Module COMMANDS = module(COMFORT, "commands", "Command wheel", Items.COMMAND_BLOCK, false, "Commands in one click",
+            "Commands as a wheel around the mouse. The first 12 are shown. If an entry ends with ?, the chat opens so you can keep typing.");
+    public static final Setting.Key COMMANDS_KEY = COMMANDS.key("key", "Key", "key.keyboard.r");
+    public static final Setting.Text COMMANDS_LIST = COMMANDS.text("list", "Commands (comma)",
             "/ah, /order, /home, /rtp, /tpa ?, /tpaccept ?, /sell, /shop, /worth, /spawn, /clan home, /settings");
 
-    public static final Module STREAMER = module(COMFORT, "streamer", "Streamer-Modus", Items.ENDER_EYE, false, "Versteckt Coords & Geld",
-            "Versteckt Koordinaten (auch in F3), Kontostand und auf Wunsch das Scoreboard.");
-    public static final Setting.Bool STREAMER_BOARD = STREAMER.bool("scoreboard", "Scoreboard verstecken", true);
+    public static final Module STREAMER = module(COMFORT, "streamer", "Streamer mode", Items.ENDER_EYE, false, "Hides coords & money",
+            "Hides coordinates (also in F3), your balance and optionally the scoreboard.");
+    public static final Setting.Bool STREAMER_BOARD = STREAMER.bool("scoreboard", "Hide scoreboard", true);
 
-    public static final Module SHULKER = module(COMFORT, "shulker", "Shulker-Vorschau", Items.SHULKER_BOX, true, "Inhalt sehen ohne Öffnen",
-            "Zeigt den Inhalt von Shulkern beim Drüberfahren.");
+    public static final Module SHULKER = module(COMFORT, "shulker", "Shulker preview", Items.SHULKER_BOX, true, "See inside, no opening",
+            "Shows the contents of shulkers on hover.");
 
-    public static final Module ZOOM = module(COMFORT, "zoom", "Zoom", Items.ENDER_PEARL, false, "Taste halten zum Zoomen", "Taste halten zum Zoomen.");
-    public static final Setting.Key ZOOM_KEY = ZOOM.key("key", "Taste", "key.keyboard.x");
-    public static final Setting.Num ZOOM_FACTOR = ZOOM.num("factor", "Stärke", 4, 2, 10, 0.5, "x");
+    public static final Module ZOOM = module(COMFORT, "zoom", "Zoom", Items.ENDER_PEARL, false, "Hold a key to zoom", "Hold a key to zoom.");
+    public static final Setting.Key ZOOM_KEY = ZOOM.key("key", "Key", "key.keyboard.x");
+    public static final Setting.Num ZOOM_FACTOR = ZOOM.num("factor", "Strength", 4, 2, 10, 0.5, "x");
 
-    public static final Module FULLBRIGHT = module(COMFORT, "fullbright", "Fullbright", Items.GLOWSTONE, false, "Hell, auch in Höhlen",
-            "Volle Helligkeit, auch in Höhlen.");
+    public static final Module FULLBRIGHT = module(COMFORT, "fullbright", "Fullbright", Items.GLOWSTONE, false, "Bright, even in caves",
+            "Full brightness, even in caves.");
 
-    /** Allgemeine Einstellungen; steht nicht in ALL, weil man sie nicht ausschalten kann. */
-    public static final Module GENERAL = new Module(COMFORT, "general", "Allgemein", Items.COMPARATOR, true, "", "Menü-Taste, Updates, Farbe, Animationen und Profile.");
-    public static final Setting.Key MENU_KEY = GENERAL.key("menu", "Menü öffnen", "key.keyboard.right.shift");
-    public static final Setting.Bool ANIMATIONS = GENERAL.bool("animations", "Animationen", true);
-    public static final Setting.Choice UPDATES = GENERAL.choice("updates", "Updates", "Automatisch", "Nur melden", "Aus");
-    public static final Setting.Choice COLOR = GENERAL.choice("color", "Farbe", "Rot", "Lila", "Blau", "Grün", "Eigene");
-    public static final Setting.Num HUE = GENERAL.num("hue", "Farbton", 320, 0, 360, 1, "°");
+    /** General settings; not in ALL because they cannot be turned off. */
+    public static final Module GENERAL = new Module(COMFORT, "general", "General", Items.COMPARATOR, true, "", "Menu key, language, updates, color, animations and profiles.");
+    public static final Setting.Key MENU_KEY = GENERAL.key("menu", "Open menu", "key.keyboard.right.shift");
+    public static final Setting.Bool ANIMATIONS = GENERAL.bool("animations", "Animations", true);
+    public static final Setting.Choice LANGUAGE = GENERAL.choice("language", "Language", "Game language", "English", "Deutsch");
+    public static final Setting.Choice UPDATES = GENERAL.choice("updates", "Updates", "Automatic", "Notify only", "Off");
+    public static final Setting.Choice COLOR = GENERAL.choice("color", "Color", "Red", "Purple", "Blue", "Green", "Custom");
+    public static final Setting.Num HUE = GENERAL.num("hue", "Hue", 320, 0, 360, 1, "°");
 
     public record Profile(String name, Item icon, List<Module> modules) {
         public boolean active() {
@@ -159,7 +160,7 @@ public final class Modules {
 
     public static final List<Profile> PROFILES = List.of(
             new Profile("Minimal", Items.FEATHER, ALL.stream().filter(m -> m.onByDefault).toList()),
-            new Profile("Händler", Items.EMERALD, List.of(COPY, QUICK_SEARCH, MARKET, TOOLTIP, GUARD, HIGHLIGHT, SELL_HELP, INV_VALUE, WALLET, PLAYERS, COMMANDS, SHULKER)),
+            new Profile("Trader", Items.EMERALD, List.of(COPY, QUICK_SEARCH, MARKET, TOOLTIP, GUARD, HIGHLIGHT, SELL_HELP, INV_VALUE, WALLET, PLAYERS, COMMANDS, SHULKER)),
             new Profile("PvP", Items.DIAMOND_SWORD, List.of(COPY, INFO, ARMOR, EFFECTS, TOTEMS, PLAYERS, ZOOM, SHULKER)),
             new Profile("Streamer", Items.ENDER_EYE, List.of(COPY, QUICK_SEARCH, MARKET, TOOLTIP, HIGHLIGHT, SHULKER, PLAYERS, STREAMER, FILTER, CHAT_ALERT, PAY_GUARD)));
 }

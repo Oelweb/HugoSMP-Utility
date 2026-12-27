@@ -6,7 +6,7 @@ import de.hugoutility.core.Modules;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 
-/** Look passend zu HugoSMP: rote Steinblöcke mit Rissen, dicke schwarze Kontur, Lila als Akzent. Die Hauptfarbe ist einstellbar. */
+/** Look inspired by HugoSMP: red cracked stone blocks, thick black outlines, purple as accent. The main color can be changed. */
 public final class Theme {
     public static final int BLACK = 0xFF000000;
     public static final int PANEL = 0xF2130E16;
@@ -21,19 +21,19 @@ public final class Theme {
     public static final int YELLOW = 0xFFFFC83D;
     public static final int TEXT = 0xFFF4EEF6;
     public static final int MUTED = 0xFFA396AB;
-    /** Vom Nutzer gewählte Farbe; RED bleibt für Warnungen und Verluste. */
+    /** Color chosen by the user; RED stays for warnings and losses. */
     public static int accent = RED, accentDark = 0xFF8E0812, accentLight = RED_LIGHT;
     private static final Identifier TITLE = HugoUtility.id("title.png");
 
     private Theme() {}
 
-    /** Einmal pro Bild: übernimmt die eingestellte Farbe. */
+    /** Once per frame: applies the chosen color. */
     public static void update() {
         int base = switch (Modules.COLOR.value) {
-            case "Lila" -> 0xFF9A35E0;
-            case "Blau" -> 0xFF2478F0;
-            case "Grün" -> 0xFF1FA645;
-            case "Eigene" -> 0xFF000000 | Mth.hsvToRgb((float) (Modules.HUE.value / 360), 0.85f, 0.88f);
+            case "Purple" -> 0xFF9A35E0;
+            case "Blue" -> 0xFF2478F0;
+            case "Green" -> 0xFF1FA645;
+            case "Custom" -> 0xFF000000 | Mth.hsvToRgb((float) (Modules.HUE.value / 360), 0.85f, 0.88f);
             default -> RED;
         };
         if (base == accent) return;
@@ -62,7 +62,7 @@ public final class Theme {
         stone(d, x, y, w, 4, accent);
     }
 
-    /** Steinblock: heller Rand oben, dunkle Unterkante, feste Flecken und ein Riss. */
+    /** Stone block: bright top edge, dark bottom edge, fixed spots and a crack. */
     public static void stone(Draw d, int x, int y, int w, int h, int color) {
         d.fill(x, y, w, h, color);
         int dark = mix(color, BLACK, 0.45f);
@@ -96,7 +96,7 @@ public final class Theme {
         d.clipped(text, x + (w - tw) / 2, y + (h - 8) / 2, w - 6, TEXT);
     }
 
-    /** @param on 0..1; dazwischen leuchtet der Schalter kurz auf */
+    /** @param on 0..1; in between the toggle glows briefly */
     public static void toggle(Draw d, int x, int y, float on) {
         float glow = 4 * on * (1 - on);
         if (glow > 0.05f) d.fill(x - 2, y - 2, 26, 15, alpha(accentLight, glow * 0.45f));
@@ -121,7 +121,7 @@ public final class Theme {
         d.image(TITLE, cx - w / 2, y, w, w * 172 / 314);
     }
 
-    /** Lila Energie-Ringe wie beim HugoSMP-Logo, aus kleinen Punkten mit ausblendendem Schweif. */
+    /** Purple energy rings like in the HugoSMP logo, made of small dots with a fading tail. */
     public static void rings(Draw d, int cx, int cy, float rx, float ry) {
         double time = Modules.ANIMATIONS.value ? System.currentTimeMillis() % 1_000_000 / 1000d : 0;
         for (int ring = 0; ring < 3; ring++) {

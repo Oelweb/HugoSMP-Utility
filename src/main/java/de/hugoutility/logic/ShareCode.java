@@ -8,7 +8,7 @@ import java.util.Base64;
 import java.util.zip.DeflaterOutputStream;
 import java.util.zip.InflaterInputStream;
 
-/** Macht aus Text einen kurzen Code zum Verschicken, z. B. über Discord. */
+/** Turns text into a short code for sharing, e.g. on Discord. */
 public final class ShareCode {
     private static final String PREFIX = "HUGO1:";
     private static final int MAX = 64 * 1024;
@@ -20,12 +20,12 @@ public final class ShareCode {
         try (DeflaterOutputStream zip = new DeflaterOutputStream(out)) {
             zip.write(text.getBytes(StandardCharsets.UTF_8));
         } catch (IOException e) {
-            throw new IllegalStateException(e); // Im Speicher unmöglich.
+            throw new IllegalStateException(e); // Impossible in memory.
         }
         return PREFIX + Base64.getUrlEncoder().withoutPadding().encodeToString(out.toByteArray());
     }
 
-    /** @return null, wenn der Code kaputt, zu groß oder gar keiner ist */
+    /** @return null if the code is broken, too large or not one at all */
     public static String unpack(String code) {
         String s = code.strip();
         if (!s.startsWith(PREFIX) || s.length() > MAX) return null;

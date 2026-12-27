@@ -39,6 +39,14 @@ class LogicTest {
         assertEquals("$1M", Money.format(999_999));
         assertEquals("-$2,25M", Money.format(-2_250_000));
         assertEquals("$0,5", Money.format(0.5));
+        Money.locale = java.util.Locale.US;
+        try {
+            assertEquals("$1.5K", Money.format(1500));
+            assertEquals("$100", Money.format(100));
+            assertEquals("$1K", Money.format(1000));
+        } finally {
+            Money.locale = java.util.Locale.GERMANY;
+        }
     }
 
     @Test
@@ -46,7 +54,7 @@ class LogicTest {
         var l = LoreParser.listing(List.of("Wert: $10", "Preis: $6.400", "Verkäufer: Steve", "Noch 23h"), 64);
         assertEquals(100, l.unit());
         assertEquals("steve", l.seller());
-        // Gesamtpreis gewinnt, auch wenn zusätzlich ein Stückpreis dasteht.
+        // The total price wins even if a unit price is listed too.
         assertEquals(6400, LoreParser.listing(List.of("Preis: $6.400", "Stückpreis: $100"), 64).total());
         assertEquals(6400, LoreParser.listing(List.of("$100 pro Stück"), 64).total());
         assertNull(LoreParser.listing(List.of("Klicke zum Sortieren"), 1));
@@ -69,7 +77,7 @@ class LogicTest {
         assertTrue(b.addListing("a", "a", "A", new LoreParser.Listing(10, 100, "x"), 10, now));
         assertFalse(b.addListing("a", "a", "A", new LoreParser.Listing(10, 100, "x"), 10, now + 1));
         b.addListing("a", "a", "A", new LoreParser.Listing(30, 300, "y"), 10, now);
-        b.addListing("a", "a", "A", new LoreParser.Listing(12, 12000, "z"), 1000, now); // größer als die Order
+        b.addListing("a", "a", "A", new LoreParser.Listing(12, 12000, "z"), 1000, now); // larger than the order
         b.addOrder("a", "a", "A", new LoreParser.Order(20, 50), now);
         PriceBook.Entry e = b.items.get("a");
         assertEquals(12, PriceBook.median(e, now, PriceBook.HOUR));
@@ -110,7 +118,7 @@ class LogicTest {
         PriceBook.Entry e = b.items.get("a");
         assertEquals(50, PriceBook.reached(e, PriceRule.BELOW, 60, 10, 0, 1));
         assertEquals(500, PriceBook.reached(e, PriceRule.ABOUT, 480, 10, 0, 1));
-        // Ein einzelnes teures Angebot heißt nicht, dass der Preis gestiegen ist.
+        // A single expensive listing does not mean that the price has risen.
         assertEquals(-1, PriceBook.reached(e, PriceRule.ABOVE, 100, 10, 0, 1));
         b.addOrder("a", "a", "A", new LoreParser.Order(120, 5), 0);
         assertEquals(120, PriceBook.reached(e, PriceRule.ABOVE, 100, 10, 0, 1));
@@ -123,7 +131,7 @@ class LogicTest {
         assertNull(ShareCode.unpack("hallo"));
         assertNull(ShareCode.unpack("HUGO1:!!!"));
         assertNull(ShareCode.unpack(code.substring(0, code.length() - 8)));
-        assertNull(ShareCode.unpack(ShareCode.pack("a".repeat(1_000_000)))); // Zip-Bombe
+        assertNull(ShareCode.unpack(ShareCode.pack("a".repeat(1_000_000)))); // Zip bomb
     }
 
     @Test
@@ -141,7 +149,7 @@ class LogicTest {
         assertEquals(99, PriceBook.suggest(b.items.get("sword"), 1, 0, 1), 1e-9);
         b.addListing("sword", "sword", "S", new LoreParser.Listing(110, 110, "v"), 1, 0);
         b.addListing("sword", "sword", "S", new LoreParser.Listing(5, 5, "w"), 1, 0);
-        assertEquals(60, PriceBook.suggest(b.items.get("sword"), 0, 0, 1), 1e-9); // Schleuderangebot zählt nicht voll
+        assertEquals(60, PriceBook.suggest(b.items.get("sword"), 0, 0, 1), 1e-9); // A dumping offer does not count fully
         assertEquals(-1, PriceBook.suggest(new PriceBook.Entry(), 0, 0, 1));
     }
 

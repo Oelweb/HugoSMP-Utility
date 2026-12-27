@@ -1,5 +1,7 @@
 package de.hugoutility.gui;
 
+import static de.hugoutility.core.Lang.t;
+
 import com.mojang.blaze3d.platform.InputConstants;
 import de.hugoutility.compat.BaseScreen;
 import de.hugoutility.compat.Compat;
@@ -10,7 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.input.MouseButtonEvent;
 
-/** Anzeigen mit der Maus verschieben, Mausrad ändert die Größe, Rechtsklick setzt zurück. */
+/** Move displays with the mouse; the wheel changes the size, right click resets. */
 public final class HudEditorScreen extends BaseScreen {
     private static final double SNAP = 5;
     private Hud.Widget dragged;
@@ -18,7 +20,7 @@ public final class HudEditorScreen extends BaseScreen {
     private int guideX = -1, guideY = -1;
 
     public HudEditorScreen() {
-        super("HUD-Editor");
+        super("HUD editor");
     }
 
     @Override
@@ -34,13 +36,13 @@ public final class HudEditorScreen extends BaseScreen {
         }
         if (dragged != null) return;
         if (Hud.WIDGETS.stream().noneMatch(Hud.Widget::active)) {
-            d.centered("Noch keine Anzeige eingeschaltet", width / 2, height / 2 - 10, Theme.TEXT);
-            d.centered("Schalte im Menü unter HUD oder Geld etwas ein", width / 2, height / 2 + 2, Theme.MUTED);
+            d.centered(t("No display turned on yet"), width / 2, height / 2 - 10, Theme.TEXT);
+            d.centered(t("Turn something on in the menu under HUD or Money"), width / 2, height / 2 + 2, Theme.MUTED);
             return;
         }
-        d.centered("Ziehen: verschieben · Mausrad: Größe", width / 2, height / 2 - 10, Theme.TEXT);
-        d.centered("Rechtsklick: zurücksetzen · Esc: fertig", width / 2, height / 2 + 2, Theme.MUTED);
-        if (hovered != null) d.centered(hovered.name, width / 2, height / 2 + 18, Theme.accentLight);
+        d.centered(t("Drag: move · Wheel: size"), width / 2, height / 2 - 10, Theme.TEXT);
+        d.centered(t("Right click: reset · Esc: done"), width / 2, height / 2 + 2, Theme.MUTED);
+        if (hovered != null) d.centered(t(hovered.name), width / 2, height / 2 + 18, Theme.accentLight);
     }
 
     @Override
@@ -48,9 +50,9 @@ public final class HudEditorScreen extends BaseScreen {
         return false;
     }
 
-    /** Rastet an Bildschirmrand, Mitte und den Kanten anderer Anzeigen ein. Mit gemerkter Hilfslinie. */
+    /** Snaps to the screen edge, the center and the edges of other displays. Remembers the guide line. */
     private double snap(double pos, int size, int screen, int axis) {
-        List<double[]> targets = new ArrayList<>(); // Position, Hilfslinie
+        List<double[]> targets = new ArrayList<>(); // Position, guide line
         targets.add(new double[] {2, 2});
         targets.add(new double[] {screen - size - 2, screen - 2});
         targets.add(new double[] {(screen - size) / 2d, screen / 2d});

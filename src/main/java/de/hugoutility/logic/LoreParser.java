@@ -6,7 +6,7 @@ import java.util.OptionalDouble;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Liest Preise aus der Item-Beschreibung von /ah und /order. Das Format ist nicht dokumentiert, daher bewusst tolerant. */
+/** Reads prices from the item description of /ah and /order. The format is undocumented, so this is tolerant on purpose. */
 public final class LoreParser {
     private static final Pattern UNIT = Pattern.compile(
             "stückpreis|einzelpreis|pro (stück|item|stk)|je (stück|item|stk)|/ ?(stück|item|stk)|\\beach\\b|per (item|piece|unit)|unit price|\\bp/s\\b");
@@ -22,7 +22,7 @@ public final class LoreParser {
 
     public record Listing(double unit, double total, String seller) {}
 
-    /** @param remaining offene Menge, -1 wenn unbekannt */
+    /** @param remaining open amount, -1 if unknown */
     public record Order(double unit, long remaining) {}
 
     public static Listing listing(List<String> lore, int count) {

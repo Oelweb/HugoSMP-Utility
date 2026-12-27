@@ -1,5 +1,7 @@
 package de.hugoutility.feature;
 
+import static de.hugoutility.core.Lang.t;
+
 import de.hugoutility.HugoUtility;
 import de.hugoutility.compat.BaseScreen;
 import de.hugoutility.compat.Compat;
@@ -26,9 +28,9 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
-/** Verschiebbare Anzeigen im Spiel. */
+/** Movable in-game displays. */
 public final class Hud {
-    /** @param big große Icons für Ausrüstung, kleine für Textzeilen */
+    /** @param big large icons for equipment, small ones for text rows */
     public record Row(ItemStack icon, String text, int color, boolean big) {
         static Row of(Item icon, String text) {
             return of(icon, text, Theme.TEXT);
@@ -57,7 +59,7 @@ public final class Hud {
         final Supplier<List<Row>> rows;
         final Supplier<List<Row>> sample;
         private final double[] fallback;
-        /** Zuletzt gezeichnete Fläche in Bildschirmpixeln: x, y, Breite, Höhe. */
+        /** Last drawn area in screen pixels: x, y, width, height. */
         public final int[] bounds = new int[4];
 
         Widget(String id, String name, Module module, double x, double y, Supplier<List<Row>> sample, Supplier<List<Row>> rows) {
@@ -91,15 +93,15 @@ public final class Hud {
 
     private static final Anim ANIM = new Anim();
 
-    // Beispielzeilen entstehen erst beim Anzeigen, weil es vor dem Weltbeitritt noch keine fertigen Items gibt.
+    // Sample rows are created on display because finished items do not exist before joining a world.
     public static final List<Widget> WIDGETS = List.of(
             new Widget("info", "Info", Modules.INFO, 0.005, 0.01, () -> List.of(Row.of(Items.CLOCK, "144 FPS"), Row.of(Items.COMPASS, "100 64 -200")), Hud::info),
             new Widget("wallet", "Money Tracker", Modules.WALLET, 0.005, 0.32,
-                    () -> List.of(Row.of(Items.EMERALD, "+$500K", Theme.GREEN), Row.of(Items.REDSTONE, "-$120K", Theme.RED_LIGHT), Row.of(Items.CLOCK, "$380K / Std")), Hud::wallet),
-            new Widget("armor", "Rüstung", Modules.ARMOR, 0.995, 0.6,
+                    () -> List.of(Row.of(Items.EMERALD, "+$500K", Theme.GREEN), Row.of(Items.REDSTONE, "-$120K", Theme.RED_LIGHT), Row.of(Items.CLOCK, "$380K" + t(" / h"))), Hud::wallet),
+            new Widget("armor", "Armor", Modules.ARMOR, 0.995, 0.6,
                     () -> List.of(new Row(new ItemStack(Items.DIAMOND_HELMET), "100 %", Theme.GREEN, true), new Row(new ItemStack(Items.DIAMOND_CHESTPLATE), "80 %", Theme.GREEN, true)), Hud::armor),
-            new Widget("effects", "Trank-Timer", Modules.EFFECTS, 0.995, 0.15,
-                    () -> List.of(Row.of(Items.POTION, "Stärke 2  1:30"), Row.of(Items.POTION, "Tempo  0:45")), Hud::effects),
+            new Widget("effects", "Potion timer", Modules.EFFECTS, 0.995, 0.15,
+                    () -> List.of(Row.of(Items.POTION, t("Strength") + " 2  1:30"), Row.of(Items.POTION, t("Speed") + "  0:45")), Hud::effects),
             new Widget("totems", "Totems", Modules.TOTEMS, 0.62, 0.99, () -> List.of(new Row(new ItemStack(Items.TOTEM_OF_UNDYING), "3", Theme.TEXT, true)), Hud::totems));
 
     private Hud() {}
@@ -110,12 +112,12 @@ public final class Hud {
             ANIM.frame();
             Theme.update();
             for (Widget w : WIDGETS) if (w.active()) draw(d, w, w.rows.get());
-            // Kisten und eigene Fenster zeichnen die Meldungen selbst, damit sie obenauf liegen.
+            // Containers and our own screens draw the toasts themselves so that they lie on top.
             if (!(Compat.screen() instanceof AbstractContainerScreen<?>) && !(Compat.screen() instanceof BaseScreen)) Toasts.draw(d);
         });
     }
 
-    /** Im Editor Beispielwerte zeigen, falls gerade nichts anzuzeigen ist. */
+    /** Shows sample values in the editor if there is nothing to display right now. */
     public static void drawForEditor(Draw d, Widget w) {
         List<Row> rows = Minecraft.getInstance().player == null ? List.of() : w.rows.get();
         draw(d, w, rows.isEmpty() ? w.sample.get() : rows);
@@ -145,7 +147,7 @@ public final class Hud {
         d.pop();
     }
 
-    /** Geldbetrag, der zum neuen Wert hochzählt. */
+    /** Amount of money that counts up to the new value. */
     private static String money(String key, double value) {
         return Money.format(ANIM.to(key, value, Math.max(1, Math.abs(value) * 0.001)));
     }
@@ -171,10 +173,10 @@ public final class Hud {
         List<Row> rows = new ArrayList<>();
         rows.add(Row.of(Items.EMERALD, "+" + money("in", Wallet.in), Theme.GREEN));
         rows.add(Row.of(Items.REDSTONE, "-" + money("out", Wallet.out), Theme.RED_LIGHT));
-        rows.add(Row.of(Items.CLOCK, money("hour", Wallet.perHour()) + " / Std"));
-        if (Modules.WALLET_TODAY.value) rows.add(Row.of(Items.GOLD_INGOT, "Heute " + money("today", Wallet.today().in - Wallet.today().out)));
+        rows.add(Row.of(Items.CLOCK, money("hour", Wallet.perHour()) + t(" / h")));
+        if (Modules.WALLET_TODAY.value) rows.add(Row.of(Items.GOLD_INGOT, t("Today %s", money("today", Wallet.today().in - Wallet.today().out))));
         if (Modules.WALLET_SELL.value && Wallet.today().sell > 0) {
-            rows.add(Row.of(Items.HOPPER, "Sell " + money("sold", Wallet.sold) + " · heute " + money("soldToday", Wallet.today().sell)));
+            rows.add(Row.of(Items.HOPPER, t("Sell %s · today %s", money("sold", Wallet.sold), money("soldToday", Wallet.today().sell))));
         }
         return rows;
     }
@@ -203,7 +205,7 @@ public final class Hud {
             ItemStack s = player().getItemBySlot(slot);
             boolean low = !s.isEmpty() && s.isDamageableItem() && percent(s) < Modules.ARMOR_WARN.value;
             if (!low) WARNED.remove(slot);
-            else if (WARNED.add(slot)) Toasts.warn(s.getHoverName().getString() + " hat nur noch " + percent(s) + " % Haltbarkeit");
+            else if (WARNED.add(slot)) Toasts.warn(t("%s has only %s %% durability left", s.getHoverName().getString(), percent(s)));
         }
     }
 

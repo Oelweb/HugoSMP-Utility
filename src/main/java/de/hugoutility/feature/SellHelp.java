@@ -1,5 +1,7 @@
 package de.hugoutility.feature;
 
+import static de.hugoutility.core.Lang.t;
+
 import de.hugoutility.compat.Compat;
 import de.hugoutility.core.Modules;
 import de.hugoutility.logic.Money;
@@ -8,11 +10,11 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.world.item.ItemStack;
 
-/** Schlägt einen Verkaufspreis vor. Abgeschickt wird der Befehl immer selbst. */
+/** Suggests a selling price. You always send the command yourself. */
 public final class SellHelp {
     private SellHelp() {}
 
-    /** Vorschlag für den ganzen Stapel oder -1. */
+    /** Suggestion for the whole stack or -1. */
     public static double total(ItemStack stack) {
         if (stack.isEmpty()) return -1;
         if (ItemPrices.contents(stack).findAny().isPresent()) {
@@ -27,15 +29,15 @@ public final class SellHelp {
     public static void run() {
         ItemStack hand = Minecraft.getInstance().player.getMainHandItem();
         if (hand.isEmpty()) {
-            Toasts.info("Nimm erst das Item in die Hand");
+            Toasts.info(t("Hold the item in your hand first"));
             return;
         }
         double total = total(hand);
         if (total < 1) {
-            Toasts.info("Noch kein Preis bekannt, such das Item erst im AH");
+            Toasts.info(t("No price known yet, look the item up in the AH first"));
             return;
         }
-        Toasts.info("Vorschlag: " + Money.format(total) + " für " + hand.getCount() + "x. Enter drücken zum Einstellen.");
+        Toasts.info(t("Suggestion: %s for %sx. Press Enter to list it.", Money.format(total), hand.getCount()));
         Compat.openNextTick(new ChatScreen("/" + Modules.SELL_COMMAND.value.strip().replaceFirst("^/", "") + " " + (long) total, false));
     }
 }

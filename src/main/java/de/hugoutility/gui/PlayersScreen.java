@@ -1,5 +1,7 @@
 package de.hugoutility.gui;
 
+import static de.hugoutility.core.Lang.t;
+
 import de.hugoutility.compat.BaseScreen;
 import de.hugoutility.compat.Draw;
 import de.hugoutility.core.Config;
@@ -15,7 +17,7 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 
-/** Spieler markieren und Notizen schreiben: links die Liste, rechts der gewählte Spieler. */
+/** Tag players and write notes: the list on the left, the selected player on the right. */
 public final class PlayersScreen extends BaseScreen {
     private static final int ROW = 20;
 
@@ -26,7 +28,7 @@ public final class PlayersScreen extends BaseScreen {
     private int x, y, w, h, scroll, scrollMax;
 
     public PlayersScreen() {
-        super("HugoUtility Spieler");
+        super("HugoUtility players");
     }
 
     @Override
@@ -35,8 +37,8 @@ public final class PlayersScreen extends BaseScreen {
         h = Math.min(height - 16, 240);
         x = (width - w) / 2;
         y = (height - h) / 2;
-        EditBox search = addRenderableWidget(new EditBox(font, x + 9, y + 31, w / 2 - 18, 14, Component.literal("Suche")));
-        search.setHint(Component.literal("Name suchen…"));
+        EditBox search = addRenderableWidget(new EditBox(font, x + 9, y + 31, w / 2 - 18, 14, Component.literal("Search")));
+        search.setHint(Component.literal(t("Search name…")));
         search.setMaxLength(20);
         search.setValue(query);
         search.setResponder(s -> {
@@ -44,8 +46,8 @@ public final class PlayersScreen extends BaseScreen {
             scroll = 0;
             builtAt = 0;
         });
-        note = addRenderableWidget(new EditBox(font, x + w / 2 + 9, y + 125, w / 2 - 18, 14, Component.literal("Notiz")));
-        note.setHint(Component.literal("Notiz…"));
+        note = addRenderableWidget(new EditBox(font, x + w / 2 + 9, y + 125, w / 2 - 18, 14, Component.literal("Note")));
+        note.setHint(Component.literal(t("Note…")));
         note.setMaxLength(80);
         fillNote();
         note.setResponder(s -> {
@@ -60,7 +62,7 @@ public final class PlayersScreen extends BaseScreen {
         note.setValue(p == null ? "" : p.note);
     }
 
-    /** Markierte zuerst, dann alle, die gerade online sind. Unbekannte Namen lassen sich eintippen. */
+    /** Tagged players first, then everyone online. Unknown names can be typed in. */
     private void build() {
         builtAt = System.currentTimeMillis();
         String q = query.strip().toLowerCase(Locale.ROOT);
@@ -68,7 +70,7 @@ public final class PlayersScreen extends BaseScreen {
         Config.players.values().forEach(p -> out.add(p.name));
         TreeSet<String> online = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         if (minecraft.player != null) minecraft.player.connection.getListedOnlinePlayers().forEach(i -> online.add(i.getProfile().name()));
-        // Server füllen die Tabliste oft mit Platzhaltern, die keine Spielernamen sind.
+        // Servers often fill the tab list with placeholders that are not player names.
         online.stream().filter(n -> valid(n) && Players.get(n) == null).forEach(out::add);
         out.removeIf(n -> !n.toLowerCase(Locale.ROOT).contains(q));
         if (valid(query.strip()) && out.stream().noneMatch(n -> n.equalsIgnoreCase(q))) out.add(query.strip());
@@ -85,7 +87,7 @@ public final class PlayersScreen extends BaseScreen {
         Theme.window(d, x, y, w, h);
         d.fill(x + w / 2, y + 4, 2, h - 4, Theme.BLACK);
         Theme.logo(d, x + 7, y + 8, 18);
-        d.text("Spieler", x + 31, y + 13, Theme.TEXT);
+        d.text(t("Players"), x + 31, y + 13, Theme.TEXT);
         int lx = x + 8, ly = y + 51, lw = w / 2 - 16, lh = h - 59;
         scrollMax = Math.max(0, names.size() * ROW - lh);
         scroll = Math.clamp(scroll, 0, scrollMax);
@@ -109,7 +111,7 @@ public final class PlayersScreen extends BaseScreen {
             if (p != null && lw - nw > 50) d.clipped(p.note, lx + 26 + nw, ry + 5, lw - nw - 32, Theme.MUTED);
         }
         endClip(d);
-        if (names.isEmpty()) d.centered("Name oben eintippen", lx + lw / 2, ly + 20, Theme.MUTED);
+        if (names.isEmpty()) d.centered(t("Type a name above"), lx + lw / 2, ly + 20, Theme.MUTED);
         drawDetail(d, x + w / 2 + 8, w / 2 - 16, mx, my);
     }
 
@@ -117,17 +119,17 @@ public final class PlayersScreen extends BaseScreen {
         Config.Player p = Players.get(selected);
         note.setVisible(p != null);
         if (selected == null) {
-            d.clipped("Spieler links auswählen", dx, y + 13, dw, Theme.MUTED);
+            d.clipped(t("Select a player on the left"), dx, y + 13, dw, Theme.MUTED);
             return;
         }
         d.push(dx, y + 12, 1.3f);
         d.clipped(selected, 0, 0, (int) (dw / 1.3f), Theme.TEXT);
         d.pop();
-        d.text("Markieren als", dx, y + 36, Theme.MUTED);
+        d.text(t("Tag as"), dx, y + 36, Theme.MUTED);
         int bw = (dw - 3) / 2;
         for (PlayerTag t : PlayerTag.values()) {
             int bx = dx + t.ordinal() % 2 * (bw + 3), by = y + 48 + t.ordinal() / 2 * 21;
-            button(d, bx, by, bw, 18, t.symbol + " " + t.title, p != null && p.tag == t, mx, my, () -> {
+            button(d, bx, by, bw, 18, t.symbol + " " + t(t.title), p != null && p.tag == t, mx, my, () -> {
                 Config.Player target = Config.players.computeIfAbsent(selected.toLowerCase(Locale.ROOT), k -> new Config.Player());
                 target.name = selected;
                 target.tag = t;
@@ -135,8 +137,8 @@ public final class PlayersScreen extends BaseScreen {
             });
         }
         if (p == null) return;
-        d.text("Notiz", dx, y + 112, Theme.MUTED);
-        button(d, dx, y + 146, dw, 16, "Markierung löschen", false, mx, my, () -> {
+        d.text(t("Note"), dx, y + 112, Theme.MUTED);
+        button(d, dx, y + 146, dw, 16, t("Remove tag"), false, mx, my, () -> {
             Config.players.remove(selected.toLowerCase(Locale.ROOT));
             note.setValue("");
             builtAt = 0;

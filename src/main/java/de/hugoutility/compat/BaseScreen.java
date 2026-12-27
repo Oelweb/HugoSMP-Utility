@@ -16,7 +16,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
-/** Screen, dessen klickbare Flächen beim Zeichnen angemeldet werden. */
+/** Screen whose clickable areas are registered while drawing. */
 public abstract class BaseScreen extends Screen {
     private record Hit(int x, int y, int w, int h, Runnable click, DoubleConsumer drag) {
         boolean contains(double mx, double my) {
@@ -36,17 +36,17 @@ public abstract class BaseScreen extends Screen {
 
     protected abstract void draw(Draw d, int mx, int my);
 
-    /** Klickfläche; außerhalb eines Scroll-Bereichs liegende Teile zählen nicht. */
+    /** Click area; parts outside a scroll area do not count. */
     protected boolean hit(int x, int y, int w, int h, int mx, int my, Runnable click) {
         return add(x, y, w, h, mx, my, click, null);
     }
 
-    /** Ziehfläche, liefert die Mausposition als Anteil 0..1 der Breite. */
+    /** Drag area, reports the mouse position as a fraction 0..1 of the width. */
     protected boolean slider(int x, int y, int w, int h, int mx, int my, DoubleConsumer drag) {
         return add(x, y, w, h, mx, my, null, drag);
     }
 
-    /** Klickbarer Button mit weichem Hover. */
+    /** Clickable button with a soft hover. */
     protected void button(Draw d, int x, int y, int w, int h, String text, boolean active, int mx, int my, Runnable click) {
         boolean hover = hit(x, y, w, h, mx, my, click);
         String key = text + "@" + x;
@@ -72,7 +72,7 @@ public abstract class BaseScreen extends Screen {
         d.unclip();
     }
 
-    /** Zeichnet Inhalt und Textfelder; beim Öffnen wächst das Fenster kurz auf volle Größe. */
+    /** Draws content and text fields; on opening the window briefly grows to full size. */
     private void frame(Draw d, int mx, int my, Runnable widgets) {
         hits.clear();
         anim.frame();

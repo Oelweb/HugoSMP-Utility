@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-/** Alle im Auktionshaus und bei den Orders gesehenen Preise. Wird als JSON gespeichert. */
+/** All prices seen in the auction house and at the orders. Stored as JSON. */
 public final class PriceBook {
     public static final long HOUR = 3_600_000L;
     private static final long KEEP_LIVE = 24 * HOUR;
@@ -49,7 +49,7 @@ public final class PriceBook {
         return e;
     }
 
-    /** @return true, wenn das Angebot neu ist */
+    /** @return true if the listing is new */
     public boolean addListing(String key, String item, String name, LoreParser.Listing p, int count, long now) {
         Entry e = entry(key, item, name);
         Listing found = null;
@@ -72,8 +72,8 @@ public final class PriceBook {
 
     public void addOrder(String key, String item, String name, LoreParser.Order p, long now) {
         Entry e = entry(key, item, name);
-        // Fortschritt ändert sich ständig, deshalb zählt der Stückpreis als Identität.
-        // shortcut: zwei Orders mit exakt gleichem Preis zählen als eine, trennen sobald die Lore einen Besteller liefert.
+        // Progress changes all the time, so the unit price serves as identity.
+        // shortcut: two orders with exactly the same price count as one, separate them once the lore names a buyer.
         e.orders.removeIf(o -> o.unit == p.unit());
         Order o = new Order();
         o.unit = p.unit();
@@ -94,7 +94,7 @@ public final class PriceBook {
         p.median = median(e, now, HOUR);
     }
 
-    /** @param any alle Varianten zusammen (z. B. jede Verzauberung); null, wenn nichts bekannt ist */
+    /** @param any all variants together (e.g. every enchantment); null if nothing is known */
     public Entry find(String key, boolean any) {
         if (!any) return items.get(key);
         Entry all = null;
@@ -114,8 +114,8 @@ public final class PriceBook {
     }
 
     /**
-     * Verkaufspreis pro Stück knapp unter dem günstigsten Angebot, aber nie unter 60 % vom Median, damit ein
-     * einzelnes Schleuderangebot den Preis nicht mitzieht. Ohne Angebote zählt die beste Order, sonst -1.
+     * Selling price per item just below the cheapest listing, but never below 60 % of the median, so that a
+     * single dumping offer does not drag the price down. Without listings the best order counts, otherwise -1.
      */
     public static double suggest(Entry e, double undercutPercent, long now, long window) {
         double low = low(e, now, window);
@@ -124,7 +124,7 @@ public final class PriceBook {
         return o == null ? -1 : o.unit;
     }
 
-    /** Günstigster Stückpreis im Zeitfenster oder -1. */
+    /** Lowest unit price within the time window or -1. */
     public static double low(Entry e, long now, long window) {
         return e.listings.stream().filter(l -> now - l.seen <= window).mapToDouble(l -> l.unit).min().orElse(-1);
     }
@@ -135,12 +135,12 @@ public final class PriceBook {
         return v.length % 2 == 1 ? v[v.length / 2] : (v[v.length / 2 - 1] + v[v.length / 2]) / 2;
     }
 
-    /** Mindestens 20 % unter dem üblichen Preis. */
+    /** At least 20 % below the usual price. */
     public static boolean isDeal(double unit, double median) {
         return unit > 0 && unit <= median * 0.8;
     }
 
-    /** Änderung des Medians in Prozent gegenüber dem ältesten Wert der letzten 7 Tage; NaN ohne Vergleichswert. */
+    /** Change of the median in percent compared to the oldest value of the last 7 days; NaN without one. */
     public static double trend(Entry e, long now) {
         List<Point> p = e.history.stream().filter(x -> x.median > 0 && now - x.time <= 7 * 24 * HOUR).toList();
         return p.size() < 2 ? Double.NaN : (p.getLast().median / p.getFirst().median - 1) * 100;
@@ -160,8 +160,8 @@ public final class PriceBook {
     }
 
     /**
-     * Preis, der einen Alarm erfüllt, oder -1. ABOVE vergleicht den günstigsten AH-Preis und die beste Order,
-     * sonst würde jedes einzelne überteuerte Angebot zählen.
+     * Price that satisfies an alert, or -1. ABOVE compares the cheapest AH price and the best order,
+     * otherwise every single overpriced listing would count.
      */
     public static double reached(Entry e, PriceRule rule, double target, double tolerance, long now, long window) {
         if (rule == PriceRule.ABOVE) {
@@ -173,12 +173,12 @@ public final class PriceBook {
                 .mapToDouble(l -> l.unit).min().orElse(-1);
     }
 
-    /** Liefersteuer laut Ingame-Guide: 1 % bis 10.000, 2 % bis 1 Mio., darüber 3 %. */
+    /** Delivery tax according to the in-game guide: 1 % up to 10,000, 2 % up to 1 million, 3 % above. */
     public static double afterTax(double amount) {
         return amount * (amount <= 10_000 ? 0.99 : amount <= 1_000_000 ? 0.98 : 0.97);
     }
 
-    /** Angebote, die billiger sind, als die beste Order nach Steuer zahlt. */
+    /** Listings that are cheaper than what the best order pays after tax. */
     public List<Flip> flips(long now, long window) {
         List<Flip> out = new ArrayList<>();
         for (Map.Entry<String, Entry> me : items.entrySet()) {
@@ -191,7 +191,7 @@ public final class PriceBook {
             List<Listing> cheap = e.listings.stream().filter(l -> now - l.seen <= window && l.unit < o.unit)
                     .sorted(Comparator.comparingDouble(l -> l.unit)).toList();
             for (Listing l : cheap) {
-                if (l.count > left) continue; // Nur ganze Angebote sind kaufbar.
+                if (l.count > left) continue; // Only whole listings can be bought.
                 if (afterTax(l.count * o.unit) <= l.total) continue;
                 amount += l.count;
                 left -= l.count;

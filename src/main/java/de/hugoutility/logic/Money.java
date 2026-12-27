@@ -5,7 +5,7 @@ import java.util.OptionalDouble;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Geldbeträge lesen und schreiben, z. B. "$1,5K", "47.000 $" oder "$1.79B". */
+/** Reads and writes amounts of money, e.g. "$1,5K", "47.000 $" or "$1.79B". */
 public final class Money {
     private static final String NUMBER = "\\d(?:[\\d.,' ]*\\d)?";
     private static final String SUFFIX = "(?:mio|mrd|tsd|[kmbt])(?![\\p{L}])";
@@ -14,9 +14,12 @@ public final class Money {
     private static final Pattern PLAIN = Pattern.compile("(" + NUMBER + ")\\s*(" + SUFFIX + ")?", Pattern.CASE_INSENSITIVE);
     private static final String SMALL_CAPS = "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀꜱᴛᴜᴠᴡxʏᴢ";
 
+    /** Decides between "1,5K" and "1.5K"; both are always understood when reading. */
+    public static volatile Locale locale = Locale.GERMANY;
+
     private Money() {}
 
-    /** Entfernt Farbcodes und macht Kapitälchen (oft auf Servern) zu normalen Buchstaben. */
+    /** Removes color codes and turns small caps (common on servers) into normal letters. */
     public static String clean(String raw) {
         StringBuilder out = new StringBuilder(raw.length());
         for (int i = 0; i < raw.length(); i++) {
@@ -33,14 +36,14 @@ public final class Money {
         return out.toString().strip();
     }
 
-    /** Erster Betrag mit Dollarzeichen in der Zeile. */
+    /** First amount with a dollar sign in the line. */
     public static OptionalDouble find(String line) {
         Matcher m = AMOUNT.matcher(line);
         if (!m.find()) return OptionalDouble.empty();
         return m.group(1) != null ? value(m.group(1), m.group(2)) : value(m.group(3), m.group(4));
     }
 
-    /** Betrag mit oder ohne Dollarzeichen; für Eingaben und Zeilen wie "Geld: 1,5K". */
+    /** Amount with or without a dollar sign; for input and lines like "Geld: 1,5K". */
     public static OptionalDouble findLoose(String line) {
         OptionalDouble strict = find(line);
         if (strict.isPresent()) return strict;
@@ -48,7 +51,7 @@ public final class Money {
         return m.find() ? value(m.group(1), m.group(2)) : OptionalDouble.empty();
     }
 
-    /** Ganze Eingabe muss ein Betrag sein, sonst leer. */
+    /** The whole input must be an amount, otherwise empty. */
     public static OptionalDouble parse(String input) {
         String s = input.strip().replace("$", "");
         Matcher m = PLAIN.matcher(s.strip());
@@ -63,7 +66,7 @@ public final class Money {
             char sep = s.charAt(last);
             boolean both = lastDot >= 0 && lastComma >= 0;
             boolean repeated = s.indexOf(sep) != last;
-            // "47.000" ohne Kürzel ist ein Tausenderpunkt, "1.500K" dagegen nicht.
+            // "47.000" without a suffix is a thousands separator, "1.500K" is not.
             boolean thousands = repeated || (!both && suffix == null && s.length() - last - 1 == 3);
             String whole = s.substring(0, last).replace(".", "").replace(",", "");
             s = thousands ? whole + s.substring(last + 1) : whole + "." + s.substring(last + 1);
@@ -86,13 +89,13 @@ public final class Money {
         double a = Math.abs(v);
         String[] units = {"", "K", "M", "B", "T"};
         int u = 0;
-        // 999.95 statt 1000: sonst würde "1000K" statt "1M" erscheinen.
+        // 999.95 instead of 1000: otherwise "1000K" would appear instead of "1M".
         while (a >= (u == 0 ? 1000 : 999.995) && u < units.length - 1) {
             a /= 1000;
             u++;
         }
-        String n = String.format(Locale.GERMANY, "%.2f", a);
-        n = n.replaceFirst(",?0+$", "");
+        String n = String.format(locale, "%.2f", a);
+        n = n.replaceFirst("[.,]?0+$", "");
         return sign + "$" + (n.isEmpty() ? "0" : n) + units[u];
     }
 }

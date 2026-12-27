@@ -1,5 +1,7 @@
 package de.hugoutility.gui;
 
+import static de.hugoutility.core.Lang.t;
+
 import de.hugoutility.compat.BaseScreen;
 import de.hugoutility.compat.Draw;
 import de.hugoutility.core.Config;
@@ -27,10 +29,10 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
-/** Live-Auktionshaus, Orders, Flips und Preis-Alarme aus den mitgelesenen Preisen. */
+/** Live auction house, orders, flips, price alerts and shopping list from the recorded prices. */
 public final class MarketScreen extends BaseScreen {
     private enum Tab {
-        AH("Auktionen"), ORDERS("Orders"), FLIPS("Flips"), ALERTS("Alarme"), WANTS("Liste");
+        AH("Auctions"), ORDERS("Orders"), FLIPS("Flips"), ALERTS("Alerts"), WANTS("List");
 
         final String title;
 
@@ -40,7 +42,7 @@ public final class MarketScreen extends BaseScreen {
     }
 
     private enum Sort {
-        NEWEST("Neueste"), CHEAP("Günstigste"), EXPENSIVE("Teuerste"), NAME("Name");
+        NEWEST("Newest"), CHEAP("Cheapest"), EXPENSIVE("Priciest"), NAME("Name");
 
         final String title;
 
@@ -49,9 +51,9 @@ public final class MarketScreen extends BaseScreen {
         }
     }
 
-    /** Unterer Teil der rechten Seite. */
+    /** Lower part of the right side. */
     private enum Detail {
-        CHART("Kurs"), ALERT("Alarm"), WANT("Liste");
+        CHART("Chart"), ALERT("Alert"), WANT("List");
 
         final String title;
 
@@ -81,7 +83,7 @@ public final class MarketScreen extends BaseScreen {
     private int x, y, w, h, scroll, scrollMax;
 
     public MarketScreen() {
-        super("HugoUtility Markt");
+        super("HugoUtility market");
     }
 
     @Override
@@ -90,8 +92,8 @@ public final class MarketScreen extends BaseScreen {
         h = Math.min(height - 16, 290);
         x = (width - w) / 2;
         y = (height - h) / 2;
-        EditBox search = new EditBox(font, x + 8, y + 30, listWidth() - 78, 14, Component.literal("Suche"));
-        search.setHint(Component.literal("Item suchen…"));
+        EditBox search = new EditBox(font, x + 8, y + 30, listWidth() - 78, 14, Component.literal("Search"));
+        search.setHint(Component.literal(t("Search item…")));
         search.setValue(query);
         search.setResponder(s -> {
             query = s;
@@ -99,17 +101,17 @@ public final class MarketScreen extends BaseScreen {
             builtAt = 0;
         });
         addRenderableWidget(search);
-        priceBox = addRenderableWidget(new EditBox(font, x + 8 + RULES, y + 48, listWidth() - 6 - RULES, 14, Component.literal("Stückpreis")));
-        priceBox.setHint(Component.literal("Stückpreis"));
+        priceBox = addRenderableWidget(new EditBox(font, x + 8 + RULES, y + 48, listWidth() - 6 - RULES, 14, Component.literal("Unit price")));
+        priceBox.setHint(Component.literal(t("Unit price")));
         priceBox.setValue(priceQuery);
         priceBox.setResponder(s -> {
             priceQuery = s;
             scroll = 0;
             builtAt = 0;
         });
-        alertBox = addRenderableWidget(new EditBox(font, 0, y + h - 42, half() - 2, 14, Component.literal("Stückpreis")));
-        alertBox.setHint(Component.literal("Preis egal"));
-        amountBox = addRenderableWidget(new EditBox(font, detailX() + 1, y + h - 42, half() - 2, 14, Component.literal("Menge")));
+        alertBox = addRenderableWidget(new EditBox(font, 0, y + h - 42, half() - 2, 14, Component.literal("Unit price")));
+        alertBox.setHint(Component.literal(t("Any price")));
+        amountBox = addRenderableWidget(new EditBox(font, detailX() + 1, y + h - 42, half() - 2, 14, Component.literal("Amount")));
         amountBox.setHint(Component.literal("64"));
         fillForm();
         builtAt = 0;
@@ -140,7 +142,7 @@ public final class MarketScreen extends BaseScreen {
     private void fillForm() {
         Config.Want w = detail == Detail.WANT ? want() : null;
         amountBox.setValue(w == null ? "" : String.valueOf(w.amount));
-        alertBox.setValue(w == null || w.max <= 0 ? "" : String.format(Locale.GERMANY, w.max % 1 == 0 ? "%.0f" : "%.2f", w.max));
+        alertBox.setValue(w == null || w.max <= 0 ? "" : String.format(Money.locale, w.max % 1 == 0 ? "%.0f" : "%.2f", w.max));
     }
 
     private static Config.Want want() {
@@ -152,12 +154,12 @@ public final class MarketScreen extends BaseScreen {
         return e != null ? e.name : catalog.getOrDefault(itemId(key), key);
     }
 
-    /** Ohne genau bekannten Preis zählt jede Variante des Items. */
+    /** Without an exactly known price every variant of the item counts. */
     private static boolean anyVariant(String key) {
         return !Config.prices.items.containsKey(key);
     }
 
-    /** Die Preissuche ergibt nur bei Auktionen und Orders Sinn. */
+    /** The price filter only makes sense for auctions and orders. */
     private static boolean priced() {
         return tab == Tab.AH || tab == Tab.ORDERS;
     }
@@ -174,7 +176,7 @@ public final class MarketScreen extends BaseScreen {
                     PriceBook.Entry e = me.getValue();
                     double low = PriceBook.low(e, now, window);
                     if (low <= 0) continue;
-                    out.add(new Line(me.getKey(), e.name, ItemPrices.icon(e.item), PriceBook.samples(e, now, window) + " Angebote · " + Market.age(now - PriceBook.lastSeen(e)),
+                    out.add(new Line(me.getKey(), e.name, ItemPrices.icon(e.item), t("%s listings", PriceBook.samples(e, now, window)) + " · " + Market.age(now - PriceBook.lastSeen(e)),
                             Money.format(low), Theme.GREEN, low, PriceBook.lastSeen(e), PriceBook.trend(e, now),
                             PriceBook.samples(e, now, window) >= 3 && PriceBook.isDeal(low, PriceBook.median(e, now, window))));
                 }
@@ -190,7 +192,7 @@ public final class MarketScreen extends BaseScreen {
                 for (Map.Entry<String, PriceBook.Entry> me : Config.prices.items.entrySet()) {
                     PriceBook.Order o = PriceBook.bestOrder(me.getValue(), now, window);
                     if (o == null || (owned != null && !owned.contains(me.getKey()))) continue;
-                    String wanted = o.remaining < 0 ? "" : String.format(Locale.GERMANY, "%,d offen · ", o.remaining);
+                    String wanted = o.remaining < 0 ? "" : t("%,d open · ", o.remaining);
                     out.add(new Line(me.getKey(), me.getValue().name, ItemPrices.icon(me.getValue().item), wanted + Market.age(now - o.seen),
                             Money.format(o.unit), Theme.PURPLE, o.unit, o.seen, Double.NaN, false));
                 }
@@ -206,7 +208,7 @@ public final class MarketScreen extends BaseScreen {
                 for (Config.Alert a : Config.alerts) {
                     PriceBook.Entry e = known(a);
                     double low = PriceBook.low(e, now, window);
-                    out.add(new Line(a.key, a.name, ItemPrices.icon(itemId(a.key)), low > 0 ? "aktuell " + Money.format(low) : "gerade nicht im AH",
+                    out.add(new Line(a.key, a.name, ItemPrices.icon(itemId(a.key)), low > 0 ? t("now %s", Money.format(low)) : t("not in the AH right now"),
                             label(a), PriceBook.reached(e, a.rule, a.max, Modules.MARKET_ABOUT.value, now, window) > 0 ? Theme.GREEN : Theme.YELLOW, a.max, now, Double.NaN, false));
                 }
             }
@@ -217,9 +219,9 @@ public final class MarketScreen extends BaseScreen {
                 long have = Shopping.have(w), missing = Math.max(0, w.amount - have);
                 double low = PriceBook.low(known(w), now, window), cost = Math.max(0, low) * missing;
                 missingCost += cost;
-                String right = missing == 0 ? "fertig" : low > 0 ? "~" + Money.format(cost) : "kein Preis";
+                String right = missing == 0 ? t("done") : low > 0 ? "~" + Money.format(cost) : t("no price");
                 int color = missing == 0 || low > 0 && (w.max <= 0 || low <= w.max) ? Theme.GREEN : low > 0 ? Theme.YELLOW : Theme.MUTED;
-                out.add(new Line(w.key, w.name, ItemPrices.icon(itemId(w.key)), have + " von " + w.amount + " dabei" + (w.max > 0 ? " · max. " + Money.format(w.max) : ""),
+                out.add(new Line(w.key, w.name, ItemPrices.icon(itemId(w.key)), t("%s of %s", have, w.amount) + (w.max > 0 ? " · max. " + Money.format(w.max) : ""),
                         right, color, low, now, Double.NaN, false));
             }
         }
@@ -228,14 +230,14 @@ public final class MarketScreen extends BaseScreen {
         priceBox.setTextColor(target.isEmpty() ? Theme.RED_LIGHT : Theme.TEXT);
         if (priced() && target.isPresent()) out.removeIf(l -> !filterRule.matches(l.price, target.getAsDouble(), Modules.MARKET_ABOUT.value));
         if (order != null) out.sort(order);
-        // Beim Suchen auch Items anbieten, die gerade niemand verkauft: für Alarme und die Einkaufsliste.
+        // While searching, also offer items nobody is selling right now: for alerts and the shopping list.
         if (!q.isEmpty() && (tab == Tab.ALERTS || tab == Tab.WANTS || tab == Tab.AH && target.isEmpty())) {
             Set<String> shown = new HashSet<>();
             out.forEach(l -> shown.add(l.key));
             catalog.entrySet().stream().filter(c -> !shown.contains(c.getKey()) && (c.getValue() + " " + c.getKey()).toLowerCase(Locale.ROOT).contains(q))
                     .sorted(Comparator.comparingInt(c -> c.getValue().length())).limit(CATALOG_MAX)
                     .forEach(c -> out.add(new Line(c.getKey(), c.getValue(), ItemPrices.icon(c.getKey()),
-                            tab == Tab.AH ? "gerade nicht im AH" : "anklicken zum Hinzufügen", "+", Theme.MUTED, 0, 0, Double.NaN, false)));
+                            tab == Tab.AH ? t("not in the AH right now") : t("click to add"), "+", Theme.MUTED, 0, 0, Double.NaN, false)));
         }
         lines = out;
     }
@@ -250,7 +252,7 @@ public final class MarketScreen extends BaseScreen {
     }
 
     private static String label(Config.Alert a) {
-        return a.rule == PriceRule.ANY ? a.rule.title : a.rule.sign + Money.format(a.max);
+        return a.rule == PriceRule.ANY ? t(a.rule.title) : a.rule.sign + Money.format(a.max);
     }
 
     private Set<String> owned() {
@@ -272,8 +274,9 @@ public final class MarketScreen extends BaseScreen {
         Theme.logo(d, x + 6, y + 7, 20);
         int tx = x + 32;
         for (Tab t : Tab.values()) {
-            int tw = font.width(t.title) + 10;
-            button(d, tx, y + 9, tw, 16, t.title, t == tab, mx, my, () -> {
+            String title = t(t.title);
+            int tw = font.width(title) + 10;
+            button(d, tx, y + 9, tw, 16, title, t == tab, mx, my, () -> {
                 tab = t;
                 if (t == Tab.ALERTS) detail = Detail.ALERT;
                 if (t == Tab.WANTS) detail = Detail.WANT;
@@ -291,12 +294,12 @@ public final class MarketScreen extends BaseScreen {
     private void drawList(Draw d, int mx, int my) {
         int lx = x + 7, lw = listWidth() - 4;
         if (tab == Tab.AH) {
-            button(d, lx + lw - 66, y + 29, 66, 16, sort.title, false, mx, my, () -> {
+            button(d, lx + lw - 66, y + 29, 66, 16, t(sort.title), false, mx, my, () -> {
                 sort = Sort.values()[(sort.ordinal() + 1) % Sort.values().length];
                 builtAt = 0;
             });
         } else if (tab == Tab.ORDERS) {
-            button(d, lx + lw - 66, y + 29, 66, 16, "Nur meine", Modules.ORDERS_OWNED.value, mx, my, () -> {
+            button(d, lx + lw - 66, y + 29, 66, 16, t("Only mine"), Modules.ORDERS_OWNED.value, mx, my, () -> {
                 Modules.ORDERS_OWNED.value = !Modules.ORDERS_OWNED.value;
                 builtAt = 0;
             });
@@ -334,40 +337,40 @@ public final class MarketScreen extends BaseScreen {
         }
         endClip(d);
         if (lines.isEmpty() && (!query.isBlank() || priced() && !priceQuery.isBlank())) {
-            d.centered("Nichts gefunden", lx + lw / 2, ly + 30, Theme.TEXT);
-            d.centered("Suche oder Preis ändern", lx + lw / 2, ly + 42, Theme.MUTED);
+            d.centered(t("Nothing found"), lx + lw / 2, ly + 30, Theme.TEXT);
+            d.centered(t("Change search or price"), lx + lw / 2, ly + 42, Theme.MUTED);
         } else if (lines.isEmpty()) {
             boolean search = tab == Tab.ALERTS || tab == Tab.WANTS;
-            d.centered(tab == Tab.ALERTS ? "Noch keine Alarme" : tab == Tab.WANTS ? "Einkaufsliste ist leer" : "Noch keine Preise gesehen", lx + lw / 2, ly + 30, Theme.TEXT);
-            d.centered(search ? "Oben ein Item suchen" : "Öffne /ah oder /order", lx + lw / 2, ly + 42, Theme.MUTED);
+            d.centered(tab == Tab.ALERTS ? t("No alerts yet") : tab == Tab.WANTS ? t("Shopping list is empty") : t("No prices seen yet"), lx + lw / 2, ly + 30, Theme.TEXT);
+            d.centered(search ? t("Search for an item above") : t("Open /ah or /order"), lx + lw / 2, ly + 42, Theme.MUTED);
         }
         int by = y + h - 20;
-        button(d, lx, by, 76, 15, "/ah öffnen", false, mx, my, () -> Copy.send("ah"));
-        if (tab == Tab.WANTS) d.clipped("Fehlt: ~" + Money.format(missingCost), lx + 84, by + 4, lw - 84, Theme.TEXT);
-        else button(d, lx + 79, by, 86, 15, "/order öffnen", false, mx, my, () -> Copy.send("order"));
+        button(d, lx, by, 76, 15, t("Open /ah"), false, mx, my, () -> Copy.send("ah"));
+        if (tab == Tab.WANTS) d.clipped(t("Missing: ~%s", Money.format(missingCost)), lx + 84, by + 4, lw - 84, Theme.TEXT);
+        else button(d, lx + 79, by, 86, 15, t("Open /order"), false, mx, my, () -> Copy.send("order"));
     }
 
-    /** Auswahl unter / über / ca. */
+    /** Choice of below / above / about. */
     private void rules(Draw d, int rx, int ry, int rw, PriceRule active, int mx, int my, Consumer<PriceRule> choose) {
         int bw = (rw - 4) / 3;
         for (PriceRule r : PriceRule.values()) {
-            if (r == PriceRule.ANY) continue; // Dafür bleibt das Preisfeld leer.
-            button(d, rx + r.ordinal() * (bw + 2), ry, bw, 16, r.title, r == active, mx, my, () -> choose.accept(r));
+            if (r == PriceRule.ANY) continue; // For that the price field stays empty.
+            button(d, rx + r.ordinal() * (bw + 2), ry, bw, 16, t(r.title), r == active, mx, my, () -> choose.accept(r));
         }
     }
 
-    /** Leer, wenn es keinen Vergleichswert oder keine spürbare Änderung gibt. */
+    /** Empty if there is nothing to compare with or no noticeable change. */
     private static String trend(double percent) {
         return Double.isNaN(percent) || Math.abs(percent) < 1 ? "" : (percent > 0 ? "▲ " : "▼ ") + Math.round(Math.abs(percent)) + " %";
     }
 
     private void drawDetail(Draw d, int mx, int my) {
-        int dx = detailX(), dw = detailWidth(), top = w < 440 ? 16 : 0, cy = y + 14 + top; // Schmal: Platz für die Tabs lassen.
+        int dx = detailX(), dw = detailWidth(), top = w < 440 ? 16 : 0, cy = y + 14 + top; // Narrow: leave room for the tabs.
         d.fill(dx - 6, y + 2 + top * 2, 1, h - 2 - top * 2, 0xFF000000);
         alertBox.setVisible(selected != null && detail != Detail.CHART);
         amountBox.setVisible(selected != null && detail == Detail.WANT);
         if (selected == null) {
-            d.clipped("Item links auswählen", dx, cy, dw, Theme.MUTED);
+            d.clipped(t("Select an item on the left"), dx, cy, dw, Theme.MUTED);
             return;
         }
         PriceBook.Entry e = Config.prices.find(selected, anyVariant(selected));
@@ -379,15 +382,15 @@ public final class MarketScreen extends BaseScreen {
         cy += 30;
         long now = System.currentTimeMillis(), window = ItemPrices.window();
         PriceBook.Order o = e == null ? null : PriceBook.bestOrder(e, now, window);
-        cy = stat(d, dx, cy, dw, "Günstigster Preis", e == null ? -1 : PriceBook.low(e, now, window), Theme.GREEN);
+        cy = stat(d, dx, cy, dw, t("Lowest price"), e == null ? -1 : PriceBook.low(e, now, window), Theme.GREEN);
         cy = stat(d, dx, cy, dw, "Median", e == null ? -1 : PriceBook.median(e, now, window), Theme.TEXT);
-        cy = stat(d, dx, cy, dw, "Beste Order", o == null ? -1 : o.unit, Theme.PURPLE) + 3;
-        button(d, dx, cy, half(), 15, "Im AH suchen", false, mx, my, () -> Copy.search("ah", icon));
-        button(d, dx + half() + 3, cy, half(), 15, "Orders suchen", false, mx, my, () -> Copy.search("order", icon));
+        cy = stat(d, dx, cy, dw, t("Best order"), o == null ? -1 : o.unit, Theme.PURPLE) + 3;
+        button(d, dx, cy, half(), 15, t("AH search"), false, mx, my, () -> Copy.search("ah", icon));
+        button(d, dx + half() + 3, cy, half(), 15, t("Order search"), false, mx, my, () -> Copy.search("order", icon));
         cy += 19;
         int tw = (dw - 4) / 3;
         for (Detail t : Detail.values()) {
-            button(d, dx + t.ordinal() * (tw + 2), cy, tw, 15, t.title, t == detail, mx, my, () -> {
+            button(d, dx + t.ordinal() * (tw + 2), cy, tw, 15, t(t.title), t == detail, mx, my, () -> {
                 detail = t;
                 select(selected);
             });
@@ -412,14 +415,14 @@ public final class MarketScreen extends BaseScreen {
         List<Config.Alert> mine = Config.alerts.stream().filter(a -> a.key.equals(selected)).toList();
         int form = bottom - 52;
         if (!message.isEmpty() || mine.isEmpty()) {
-            d.clipped(message.isEmpty() ? "Ping, wenn es auftaucht:" : message, dx, cy + 1, dw, message.isEmpty() ? Theme.MUTED : Theme.RED_LIGHT);
+            d.clipped(message.isEmpty() ? t("Ping when it shows up:") : message, dx, cy + 1, dw, message.isEmpty() ? Theme.MUTED : Theme.RED_LIGHT);
             cy += 12;
         }
         for (Config.Alert a : mine) {
-            if (cy + 13 > form - 2) break; // Passt nicht alles hin, rücken die übrigen nach dem Löschen nach.
+            if (cy + 13 > form - 2) break; // If not all fit, the rest move up after deleting.
             d.fill(dx, cy, dw, 13, Theme.BLACK);
             d.fill(dx + 1, cy + 1, dw - 2, 11, Theme.CARD);
-            d.clipped(label(a) + " · " + a.sound, dx + 4, cy + 3, dw - 22, Theme.TEXT);
+            d.clipped(label(a) + " · " + t(a.sound), dx + 4, cy + 3, dw - 22, Theme.TEXT);
             boolean over = hit(dx + dw - 15, cy, 15, 13, mx, my, () -> {
                 Config.alerts.remove(a);
                 changed("");
@@ -429,11 +432,11 @@ public final class MarketScreen extends BaseScreen {
         }
         rules(d, dx, form, dw, alertRule, mx, my, r -> alertRule = r);
         alertBox.setX(dx + 1);
-        button(d, dx + half() + 3, form + 18, half(), 16, sound, false, mx, my, () -> {
+        button(d, dx + half() + 3, form + 18, half(), 16, t(sound), false, mx, my, () -> {
             sound = Toasts.SOUNDS.get((Toasts.SOUNDS.indexOf(sound) + 1) % Toasts.SOUNDS.size());
             Toasts.play(sound);
         });
-        button(d, dx, form + 36, dw, 16, "Alarm setzen", false, mx, my, () -> {
+        button(d, dx, form + 36, dw, 16, t("Set alert"), false, mx, my, () -> {
             OptionalDouble price = price();
             if (price.isEmpty()) return;
             Config.Alert a = new Config.Alert();
@@ -444,7 +447,7 @@ public final class MarketScreen extends BaseScreen {
             a.rule = a.max > 0 ? alertRule : PriceRule.ANY;
             a.sound = sound;
             if (mine.stream().anyMatch(m -> m.rule == a.rule && m.max == a.max)) {
-                message = "Den Alarm gibt es schon";
+                message = t("That alert already exists");
                 return;
             }
             Config.alerts.add(a);
@@ -453,12 +456,12 @@ public final class MarketScreen extends BaseScreen {
         });
     }
 
-    /** Eingetragener Preis, 0 bei leerem Feld; leer mit Meldung bei Unsinn. */
+    /** Entered price, 0 for an empty field; empty with a message for nonsense. */
     private OptionalDouble price() {
         if (alertBox.getValue().isBlank()) return OptionalDouble.of(0);
         OptionalDouble p = Money.parse(alertBox.getValue());
         if (p.isPresent() && p.getAsDouble() > 0) return p;
-        message = "Preis z. B. 1,5k";
+        message = t("Price e.g. 1.5k");
         return OptionalDouble.empty();
     }
 
@@ -471,13 +474,13 @@ public final class MarketScreen extends BaseScreen {
     private void drawWant(Draw d, int dx, int cy, int dw, int bottom, int mx, int my) {
         Config.Want old = want();
         int form = bottom - 52;
-        d.clipped(!message.isEmpty() ? message : old == null ? "Nicht auf der Liste" : "Steht auf der Liste", dx, cy + 1, dw, Theme.MUTED);
-        d.clipped("Menge", dx, form + 7, half(), Theme.MUTED);
-        d.clipped("Max./Stück", dx + half() + 3, form + 7, half(), Theme.MUTED);
+        d.clipped(!message.isEmpty() ? message : old == null ? t("Not on the list") : t("On the list"), dx, cy + 1, dw, Theme.MUTED);
+        d.clipped(t("Amount"), dx, form + 7, half(), Theme.MUTED);
+        d.clipped(t("Max. each"), dx + half() + 3, form + 7, half(), Theme.MUTED);
         alertBox.setX(dx + half() + 4);
-        button(d, dx, form + 36, old == null ? dw : half(), 16, old == null ? "Auf die Liste" : "Speichern", false, mx, my, () -> {
+        button(d, dx, form + 36, old == null ? dw : half(), 16, old == null ? t("Add to list") : t("Save"), false, mx, my, () -> {
             OptionalDouble amount = amountBox.getValue().isBlank() ? OptionalDouble.of(64) : Money.parse(amountBox.getValue()), price = price();
-            if (amount.isEmpty() || amount.getAsDouble() < 1) message = "Menge z. B. 64";
+            if (amount.isEmpty() || amount.getAsDouble() < 1) message = t("Amount e.g. 64");
             if (price.isEmpty() || amount.isEmpty() || amount.getAsDouble() < 1) return;
             Config.Want w = old == null ? new Config.Want() : old;
             w.key = selected;
@@ -486,23 +489,23 @@ public final class MarketScreen extends BaseScreen {
             w.amount = (long) amount.getAsDouble();
             w.max = price.getAsDouble();
             if (old == null) Config.wants.add(w);
-            changed("Gespeichert");
+            changed(t("Saved"));
             fillForm();
         });
-        if (old != null) button(d, dx + half() + 3, form + 36, half(), 16, "Entfernen", false, mx, my, () -> {
+        if (old != null) button(d, dx + half() + 3, form + 36, half(), 16, t("Remove"), false, mx, my, () -> {
             Config.wants.remove(old);
             changed("");
             fillForm();
         });
     }
 
-    /** Median (lila) und Tiefpreis (grün) über die Zeit. */
+    /** Median (purple) and lowest price (green) over time. */
     private void drawChart(Draw d, PriceBook.Entry e, int cx, int cy, int cw, int ch) {
         if (ch < 40) return;
         d.fill(cx, cy, cw, ch, Theme.SIDEBAR);
         List<PriceBook.Point> points = e == null ? List.of() : e.history.stream().filter(p -> p.low > 0 && p.median > 0).toList();
         if (points.size() < 2) {
-            d.clipped("Verlauf ab 2 Stunden Daten", cx + 4, cy + ch / 2 - 4, cw - 8, Theme.MUTED);
+            d.clipped(t("Chart needs 2 hours of data"), cx + 4, cy + ch / 2 - 4, cw - 8, Theme.MUTED);
             return;
         }
         double min = points.stream().mapToDouble(p -> p.low).min().orElse(0), max = points.stream().mapToDouble(p -> p.median).max().orElse(1);
@@ -526,7 +529,7 @@ public final class MarketScreen extends BaseScreen {
         d.clipped(Money.format(max), cx + 3, cy + 2, cw / 2, Theme.MUTED);
         d.clipped(Money.format(min), cx + 3, cy + ch - 10, cw / 2, Theme.MUTED);
         long hours = span / PriceBook.HOUR;
-        String range = hours >= 48 ? hours / 24 + " Tage" : hours + " Std";
+        String range = hours >= 48 ? t("%s days", hours / 24) : t("%s h", hours);
         d.text(range, cx + cw - font.width(range) - 3, cy + ch - 10, Theme.MUTED);
     }
 

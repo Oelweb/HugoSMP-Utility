@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 
 @Mixin(Minecraft.class)
 abstract class MinecraftMixin {
-    /** Blendet im Streamer-Modus die Koordinaten in F3 aus. */
+    /** Hides the coordinates in F3 in streamer mode. */
     @ModifyReturnValue(method = "showOnlyReducedInfo", at = @At("RETURN"))
     private boolean hugoutility$hideCoordinates(boolean reduced) {
         return reduced || Modules.STREAMER.on;

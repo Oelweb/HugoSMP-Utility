@@ -8,7 +8,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Im Chat angeklickte Befehle lösen das Fabric-Event für gesendete Befehle nicht aus. */
+/** Commands clicked in chat do not trigger the Fabric event for sent commands. */
 @Mixin(ClientPacketListener.class)
 abstract class ClickedCommandMixin {
     @Inject(method = "sendUnattendedCommand", at = @At("HEAD"))

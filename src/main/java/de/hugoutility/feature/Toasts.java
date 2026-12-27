@@ -8,14 +8,14 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.sounds.SoundEvents;
 
-/** Kurze Meldungen, die oben in der Mitte rein- und wieder rausgleiten. */
+/** Short messages that slide in and out at the top center. */
 public final class Toasts {
     private static final int SHOW = 3500, SLIDE = 200;
 
     private record Toast(String text, int color, long start) {}
 
     private static final List<Toast> LIST = new ArrayList<>();
-    public static final List<String> SOUNDS = List.of("Pling", "Glocke", "Klang", "Retro", "Bass", "Stumm");
+    public static final List<String> SOUNDS = List.of("Pling", "Bell", "Chime", "Retro", "Bass", "Silent");
     private static long soundAt;
 
     private Toasts() {}
@@ -35,7 +35,7 @@ public final class Toasts {
 
     public static void alarm(String text, String sound) {
         add(text, Theme.GREEN);
-        // Eine AH-Seite kann viele Treffer auf einmal haben, die sollen nicht alle gleichzeitig klingeln.
+        // One AH page can have many matches at once; they should not all ring together.
         long now = System.currentTimeMillis();
         if (now - soundAt < 300) return;
         soundAt = now;
@@ -44,11 +44,11 @@ public final class Toasts {
 
     public static void play(String sound) {
         switch (sound) {
-            case "Glocke" -> Compat.sound(SoundEvents.NOTE_BLOCK_BELL, 1.2f);
-            case "Klang" -> Compat.sound(SoundEvents.NOTE_BLOCK_CHIME, 1f);
+            case "Bell" -> Compat.sound(SoundEvents.NOTE_BLOCK_BELL, 1.2f);
+            case "Chime" -> Compat.sound(SoundEvents.NOTE_BLOCK_CHIME, 1f);
             case "Retro" -> Compat.sound(SoundEvents.NOTE_BLOCK_BIT, 1.4f);
             case "Bass" -> Compat.sound(SoundEvents.NOTE_BLOCK_BASS, 0.8f);
-            case "Stumm" -> { }
+            case "Silent" -> { }
             default -> Compat.sound(SoundEvents.NOTE_BLOCK_PLING, 1.6f);
         }
     }

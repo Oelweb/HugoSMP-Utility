@@ -11,7 +11,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.item.ItemStack;
 
-/** Dünne Schicht über der Zeichen-API, die seit 26.1 andere Methodennamen hat. */
+/** Thin layer over the drawing API, whose methods were renamed in 26.1. */
 public final class Draw {
     //? if >=26.1 {
     private final GuiGraphicsExtractor g;
@@ -68,7 +68,7 @@ public final class Draw {
         text(s, cx - font().width(s) / 2, y, color);
     }
 
-    /** Text, der bei Platzmangel mit "…" gekürzt wird. */
+    /** Text that is shortened with "…" when space is tight. */
     public void clipped(String s, int x, int y, int maxWidth, int color) {
         text(font().width(s) <= maxWidth ? s : font().plainSubstrByWidth(s, Math.max(0, maxWidth - font().width("…"))) + "…", x, y, color);
     }
@@ -83,7 +83,7 @@ public final class Draw {
         *///?}
     }
 
-    /** Item in beliebiger Größe, z. B. 10 für Textzeilen oder 24 für Karten. */
+    /** Item at any size, e.g. 10 for text rows or 24 for cards. */
     public void item(ItemStack stack, float x, float y, float size) {
         push(x, y, size / 16f);
         item(stack, 0, 0, false);
@@ -102,7 +102,7 @@ public final class Draw {
         g.disableScissor();
     }
 
-    /** Alles danach liegt über dem bisher Gezeichneten. */
+    /** Everything after this lies above what was drawn before. */
     public void layer() {
         g.nextStratum();
     }

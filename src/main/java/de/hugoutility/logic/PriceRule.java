@@ -1,10 +1,10 @@
 package de.hugoutility.logic;
 
-/** Vergleich mit einem Wunschpreis, für die Preissuche und die Alarme. */
+/** Comparison with a target price, for the price filter and the alerts. */
 public enum PriceRule {
-    BELOW("unter", "≤ "), ABOVE("über", "≥ "), ABOUT("ca.", "≈ "),
-    /** Hauptsache, es ist überhaupt eins da. */
-    ANY("jeder Preis", "");
+    BELOW("max", "≤ "), ABOVE("min", "≥ "), ABOUT("about", "≈ "),
+    /** Any listing at all will do. */
+    ANY("any price", "");
 
     public final String title, sign;
 
@@ -13,7 +13,7 @@ public enum PriceRule {
         this.sign = sign;
     }
 
-    /** @param tolerance erlaubte Abweichung bei ABOUT in Prozent */
+    /** @param tolerance allowed deviation for ABOUT in percent */
     public boolean matches(double price, double target, double tolerance) {
         return price > 0 && switch (this) {
             case BELOW -> price <= target;

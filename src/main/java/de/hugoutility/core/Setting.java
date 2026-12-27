@@ -1,8 +1,11 @@
 package de.hugoutility.core;
 
+import static de.hugoutility.core.Lang.t;
+
 import com.google.gson.JsonElement;
 import com.google.gson.JsonPrimitive;
 import com.mojang.blaze3d.platform.InputConstants;
+import de.hugoutility.logic.Money;
 import java.util.List;
 import java.util.Locale;
 
@@ -17,7 +20,7 @@ public abstract class Setting<T> {
         this.value = value;
     }
 
-    /** Passt der gespeicherte Typ? Schützt vor kaputten Dateien und fremden Profil-Codes. */
+    /** Does the stored type match? Protects against broken files and foreign profile codes. */
     boolean accepts(JsonElement json) {
         if (!json.isJsonPrimitive()) return false;
         JsonPrimitive p = json.getAsJsonPrimitive();
@@ -61,7 +64,7 @@ public abstract class Setting<T> {
         }
 
         public String display() {
-            return (step >= 1 ? String.valueOf(Math.round(value)) : String.format(Locale.GERMANY, "%.1f", value)) + unit;
+            return (step >= 1 ? String.valueOf(Math.round(value)) : String.format(Money.locale, "%.1f", value)) + unit;
         }
 
         @Override
@@ -94,7 +97,8 @@ public abstract class Setting<T> {
 
         @Override
         void load(JsonElement json) {
-            if (options.contains(json.getAsString())) value = json.getAsString();
+            String known = Lang.option(options, json.getAsString());
+            if (known != null) value = known;
         }
     }
 
@@ -114,7 +118,7 @@ public abstract class Setting<T> {
         }
     }
 
-    /** Taste als Name ("key.keyboard.c"), weil sich die Zahlencodes in 26.3 geändert haben. Mit "ctrl+" davor nur bei STRG. */
+    /** Key as a name ("key.keyboard.c") because the numeric codes changed in 26.3. With "ctrl+" in front only together with CTRL. */
     public static final class Key extends Setting<String> {
         public static final String NONE = "key.keyboard.unknown";
 
@@ -143,8 +147,8 @@ public abstract class Setting<T> {
         }
 
         public String display() {
-            if (!bound()) return "keine";
-            return (ctrl() ? "STRG + " : "") + key().getDisplayName().getString().toUpperCase(Locale.ROOT);
+            if (!bound()) return t("none");
+            return (ctrl() ? t("CTRL + ") : "") + key().getDisplayName().getString().toUpperCase(Locale.ROOT);
         }
 
         @Override

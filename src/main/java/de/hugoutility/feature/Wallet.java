@@ -15,7 +15,7 @@ import net.minecraft.world.scores.PlayerScoreEntry;
 import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.Scoreboard;
 
-/** Verfolgt den Kontostand über das Scoreboard; unabhängig vom Text der Chatmeldungen. */
+/** Tracks the balance through the scoreboard; independent of the wording of chat messages. */
 public final class Wallet {
     private static final Pattern LABEL = Pattern.compile("geld|money|kontostand|guthaben|balance|\\bbal\\b");
     private static final long SETTLE = 3000;
@@ -31,7 +31,7 @@ public final class Wallet {
         sellUntil = System.currentTimeMillis() + SETTLE;
     }
 
-    /** Nach dem Beitreten baut sich das Scoreboard erst auf; Sprünge dabei sind keine Einnahmen. */
+    /** After joining, the scoreboard is still being built; jumps during that time are not income. */
     public static void reconnect() {
         joined = System.currentTimeMillis();
         balance = -1;
@@ -43,7 +43,7 @@ public final class Wallet {
     }
 
     public static double perHour() {
-        // Unter einer Minute wäre die Hochrechnung Unsinn.
+        // Below one minute the projection would be nonsense.
         double hours = Math.max(60_000, System.currentTimeMillis() - start) / 3_600_000d;
         return (in - out) / hours;
     }
