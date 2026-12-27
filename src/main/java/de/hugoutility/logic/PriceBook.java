@@ -5,6 +5,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.Predicate;
 
 /** All prices seen in the auction house and at the orders. Stored as JSON. */
 public final class PriceBook {
@@ -96,10 +97,14 @@ public final class PriceBook {
 
     /** @param any all variants together (e.g. every enchantment); null if nothing is known */
     public Entry find(String key, boolean any) {
-        if (!any) return items.get(key);
+        return any ? find(k -> same(key, true, k)) : items.get(key);
+    }
+
+    /** Everything with a matching key together; null if nothing is known. */
+    public Entry find(Predicate<String> wanted) {
         Entry all = null;
         for (Map.Entry<String, Entry> me : items.entrySet()) {
-            if (!same(key, true, me.getKey())) continue;
+            if (!wanted.test(me.getKey())) continue;
             if (all == null) all = new Entry();
             all.name = me.getValue().name;
             all.item = me.getValue().item;

@@ -47,6 +47,7 @@ You can still write private tags and notes about any player under **Chat → Pla
 ## Price filter and alerts
 In the market window choose **max**, **min** or **about** below the search and enter a unit price, e.g. `1.5k`.
 For an alert, select an item, open **Alert** on the right and choose when you want the ping: **in the AH** (at any price), **cheaper**, **pricier** or **around** a price. The buttons below fill in the current price or 10 / 20 % better.
+For tools, armor and enchanted books, **Choose enchantments…** opens a list with all levels. **At least** also accepts higher levels and extra enchantments, **roughly** also one level lower (and one missing if you picked three or more), **exactly** only what you picked.
 The **Alerts** tab lists all of them: green ones fit right now and are at the top. Click one to change it, **x** deletes it.
 Items nobody is selling right now can be found through the search in the **Alerts** and **List** tabs. How exact "about" is can be set in the market window settings.
 All matches on a page become one ping with the best price. Every alert also writes a chat line. Open the chat and click it to search for the item (can be turned off).

@@ -12,6 +12,7 @@ import de.hugoutility.feature.ItemPrices;
 import de.hugoutility.feature.Market;
 import de.hugoutility.feature.Shopping;
 import de.hugoutility.feature.Toasts;
+import de.hugoutility.logic.EnchantMatch;
 import de.hugoutility.logic.Money;
 import de.hugoutility.logic.PriceBook;
 import de.hugoutility.logic.PriceRule;
@@ -21,8 +22,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.OptionalDouble;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Consumer;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.input.KeyEvent;
@@ -51,9 +54,9 @@ public final class MarketScreen extends BaseScreen {
         }
     }
 
-    /** Lower part of the right side. */
+    /** Pages of the right side. */
     private enum Detail {
-        CHART("Chart"), ALERT("Alert"), WANT("List");
+        CHART("Prices"), ALERT("Alert"), WANT("List");
 
         final String title;
 
@@ -84,13 +87,20 @@ public final class MarketScreen extends BaseScreen {
     private double missingCost;
     /** Alert shown in the form, null for a new one. */
     private Config.Alert editing;
-    private EditBox alertBox, priceBox, amountBox;
+    /** Wanted enchantments in the form and what the selected item can have. */
+    private Map<String, Integer> enchantments = new TreeMap<>();
+    private EnchantMatch match = EnchantMatch.AT_LEAST;
+    private List<ItemPrices.Enchantment> possible = List.of();
+    /** The left side shows the choice of enchantments instead of the list. */
+    private boolean picking;
+    private EditBox searchBox, alertBox, priceBox, amountBox;
     private String message = "";
     private long pageSince = System.currentTimeMillis();
     private int x, y, w, h, scroll, scrollMax;
 
     public MarketScreen() {
         super("HugoUtility market");
+        loadEnchantments();
     }
 
     @Override
@@ -99,15 +109,15 @@ public final class MarketScreen extends BaseScreen {
         h = Math.min(height - 16, 290);
         x = (width - w) / 2;
         y = (height - h) / 2;
-        EditBox search = new EditBox(font, x + 8, y + 30, listWidth() - 78, 14, Component.literal("Search"));
-        search.setHint(Component.literal(t("Search item…")));
-        search.setValue(query);
-        search.setResponder(s -> {
+        searchBox = new EditBox(font, x + 8, y + 30, listWidth() - 78, 14, Component.literal("Search"));
+        searchBox.setHint(Component.literal(t("Search item…")));
+        searchBox.setValue(query);
+        searchBox.setResponder(s -> {
             query = s;
             scroll = 0;
             builtAt = 0;
         });
-        addRenderableWidget(search);
+        addRenderableWidget(searchBox);
         priceBox = addRenderableWidget(new EditBox(font, x + 8 + RULES, y + 48, listWidth() - 6 - RULES, 14, Component.literal("Unit price")));
         priceBox.setHint(Component.literal(t("Unit price")));
         priceBox.setValue(priceQuery);
@@ -151,8 +161,24 @@ public final class MarketScreen extends BaseScreen {
             alertRule = alert.rule;
             sound = alert.sound;
         }
+        loadEnchantments();
+        closePicker();
         message = "";
         fillForm();
+    }
+
+    private void loadEnchantments() {
+        if (selected == null) return;
+        boolean chosen = editing != null && editing.match != null;
+        enchantments = new TreeMap<>(chosen ? editing.enchantments : EnchantMatch.parse(selected));
+        match = chosen ? editing.match : editing != null && !editing.any ? EnchantMatch.EXACTLY : EnchantMatch.AT_LEAST;
+        // Potions, heads and filled shulkers are told apart by other things.
+        possible = selected.contains("|") && enchantments.isEmpty() ? List.of() : ItemPrices.enchantmentsFor(itemId(selected));
+    }
+
+    private void closePicker() {
+        if (picking) scroll = 0;
+        picking = false;
     }
 
     private void fillForm() {
@@ -270,7 +296,7 @@ public final class MarketScreen extends BaseScreen {
     }
 
     private static PriceBook.Entry known(Config.Wanted w) {
-        PriceBook.Entry e = Config.prices.find(w.key, w.any);
+        PriceBook.Entry e = Config.prices.find(w::is);
         return e == null ? new PriceBook.Entry() : e;
     }
 
@@ -300,6 +326,8 @@ public final class MarketScreen extends BaseScreen {
                 if (t == Tab.ALERTS) detail = Detail.ALERT;
                 if (t == Tab.WANTS) detail = Detail.WANT;
                 editing = null;
+                closePicker();
+                loadEnchantments();
                 fillForm();
                 scroll = 0;
                 builtAt = 0;
@@ -307,7 +335,10 @@ public final class MarketScreen extends BaseScreen {
             });
             tx += tw + 3;
         }
-        drawList(d, mx, my);
+        searchBox.setVisible(!picking);
+        priceBox.setVisible(!picking && priced());
+        if (picking) drawPicker(d, mx, my);
+        else drawList(d, mx, my);
         drawDetail(d, mx, my);
     }
 
@@ -324,7 +355,6 @@ public final class MarketScreen extends BaseScreen {
                 builtAt = 0;
             });
         }
-        priceBox.setVisible(priced());
         if (priced()) {
             rules(d, lx, y + 47, RULES - 2, filterRule, mx, my, r -> {
                 filterRule = r;
@@ -377,6 +407,43 @@ public final class MarketScreen extends BaseScreen {
         else button(d, lx + 79, by, 86, 15, t("Open /order"), false, mx, my, () -> Copy.send("order"));
     }
 
+    /** One row per enchantment with its levels; clicking a chosen level again removes it. */
+    private void drawPicker(Draw d, int mx, int my) {
+        int lx = x + 7, lw = listWidth() - 4, by = y + h - 20;
+        d.clipped(t("Enchantments for %s", nameOf(itemId(selected))), lx + 1, y + 33, lw - 4, Theme.TEXT);
+        int bw = (lw - 4) / 3;
+        for (EnchantMatch m : EnchantMatch.values()) {
+            button(d, lx + m.ordinal() * (bw + 2), y + 46, bw, 16, t(m.title), m == match, mx, my, () -> match = m);
+        }
+        String hint = !enchantments.isEmpty() ? match.hint : match == EnchantMatch.EXACTLY ? "Nothing chosen: only without enchantments" : "Nothing chosen: every enchantment fits";
+        d.clipped(t(hint), lx + 1, y + 66, lw - 2, Theme.MUTED);
+        int ly = y + 78, lh = by - 4 - ly, row = 18;
+        scrollMax = Math.max(0, possible.size() * row - lh);
+        scroll = Math.clamp(scroll, 0, scrollMax);
+        int shown = (int) Math.round(anim.to("picker", scroll, 0.4));
+        beginClip(d, lx, ly, lw, lh);
+        for (int i = Math.max(0, shown / row); i < possible.size() && i * row - shown < lh; i++) {
+            ItemPrices.Enchantment e = possible.get(i);
+            int ry = ly + i * row - shown, level = enchantments.getOrDefault(e.id(), 0);
+            d.fill(lx, ry, lw, row - 1, Theme.BLACK);
+            d.fill(lx + 1, ry + 1, lw - 2, row - 3, level > 0 ? Theme.HOVER : Theme.CARD);
+            if (level > 0) d.fill(lx + 1, ry + 1, 3, row - 3, Theme.accent);
+            // Levels above the normal maximum come from items the server sells.
+            int max = Math.max(e.max(), level), cw = max == 1 ? 24 : Math.min(17, (lw - 70) / max), cx = lx + lw - 2 - max * cw;
+            d.clipped(e.name(), lx + 8, ry + 5, cx - lx - 11, level > 0 ? Theme.TEXT : Theme.MUTED);
+            for (int l = 1; l <= max; l++) {
+                int chosen = l;
+                button(d, cx + (l - 1) * cw, ry + 1, cw - 1, row - 3, max == 1 ? t("yes") : String.valueOf(l), l == level, mx, my, () -> {
+                    if (level == chosen) enchantments.remove(e.id());
+                    else enchantments.put(e.id(), chosen);
+                });
+            }
+        }
+        endClip(d);
+        button(d, lx, by, 76, 15, t("Clear"), false, mx, my, () -> enchantments.clear());
+        button(d, lx + 79, by, lw - 79, 15, t("Done"), true, mx, my, this::closePicker);
+    }
+
     /** Choice of below / above / about. */
     private void rules(Draw d, int rx, int ry, int rw, PriceRule active, int mx, int my, Consumer<PriceRule> choose) {
         int bw = (rw - 4) / 3;
@@ -404,7 +471,6 @@ public final class MarketScreen extends BaseScreen {
         int dx = detailX(), dw = detailWidth(), top = w < 440 ? 16 : 0, cy = y + 14 + top; // Narrow: leave room for the tabs.
         d.fill(dx - 6, y + 2 + top * 2, 1, h - 2 - top * 2, 0xFF000000);
         alertBox.setVisible(selected != null && (detail == Detail.WANT || detail == Detail.ALERT && alertRule != PriceRule.ANY));
-        alertBox.setY(y + h - 42);
         amountBox.setVisible(selected != null && detail == Detail.WANT);
         if (selected == null) {
             d.clipped(t("Select an item on the left"), dx, cy, dw, Theme.MUTED);
@@ -417,14 +483,6 @@ public final class MarketScreen extends BaseScreen {
         d.item(icon, dx + 3, cy + 2, 20);
         d.clipped(nameOf(selected), dx + 31, cy + 8, dw - 31, Theme.TEXT);
         cy += 30;
-        long now = System.currentTimeMillis(), window = ItemPrices.window();
-        PriceBook.Order o = e == null ? null : PriceBook.bestOrder(e, now, window);
-        cy = stat(d, dx, cy, dw, t("Lowest price"), e == null ? -1 : PriceBook.low(e, now, window), Theme.GREEN);
-        cy = stat(d, dx, cy, dw, "Median", e == null ? -1 : PriceBook.median(e, now, window), Theme.TEXT);
-        cy = stat(d, dx, cy, dw, t("Best order"), o == null ? -1 : o.unit, Theme.PURPLE) + 3;
-        button(d, dx, cy, half(), 15, t("AH search"), false, mx, my, () -> Copy.search("ah", icon));
-        button(d, dx + half() + 3, cy, half(), 15, t("Order search"), false, mx, my, () -> Copy.search("order", icon));
-        cy += 19;
         int tw = (dw - 4) / 3;
         for (Detail t : Detail.values()) {
             button(d, dx + t.ordinal() * (tw + 2), cy, tw, 15, t(t.title), t == detail, mx, my, () -> {
@@ -432,12 +490,27 @@ public final class MarketScreen extends BaseScreen {
                 select(selected);
             });
         }
-        cy += 19;
-        int bottom = y + h - 9;
+        cy += 21;
+        int footer = y + h - 20, bottom = footer - 5;
+        button(d, dx, footer, half(), 15, t("AH search"), false, mx, my, () -> Copy.search("ah", icon));
+        button(d, dx + half() + 3, footer, half(), 15, t("Order search"), false, mx, my, () -> Copy.search("order", icon));
+        long now = System.currentTimeMillis(), window = ItemPrices.window();
+        // In the form the price belongs to the chosen enchantments.
+        if (detail == Detail.ALERT && !possible.isEmpty()) {
+            String base = itemId(selected);
+            e = Config.prices.find(k -> PriceBook.same(base, true, k) && match.matches(enchantments, EnchantMatch.parse(k)));
+        }
+        double low = e == null ? -1 : PriceBook.low(e, now, window);
+        cy = stat(d, dx, cy, dw, t("Lowest price"), low, Theme.GREEN);
         switch (detail) {
-            case CHART -> drawChart(d, e, dx, cy, dw, bottom - cy);
-            case ALERT -> drawAlerts(d, e == null ? -1 : PriceBook.low(e, now, window), dx, cy, dw, bottom, mx, my);
-            case WANT -> drawWant(d, dx, cy, dw, bottom, mx, my);
+            case CHART -> {
+                PriceBook.Order o = e == null ? null : PriceBook.bestOrder(e, now, window);
+                cy = stat(d, dx, cy, dw, "Median", e == null ? -1 : PriceBook.median(e, now, window), Theme.TEXT);
+                cy = stat(d, dx, cy, dw, t("Best order"), o == null ? -1 : o.unit, Theme.PURPLE) + 3;
+                drawChart(d, e, dx, cy, dw, bottom - cy);
+            }
+            case ALERT -> drawAlerts(d, low, dx, cy + 3, dw, bottom, mx, my);
+            case WANT -> drawWant(d, dx, cy + 3, dw, mx, my);
         }
     }
 
@@ -449,7 +522,7 @@ public final class MarketScreen extends BaseScreen {
     }
 
     private void drawAlerts(Draw d, double low, int dx, int cy, int dw, int bottom, int mx, int my) {
-        d.clipped(message.isEmpty() ? t("Ping me when it is:") : message, dx, cy, dw, message.isEmpty() ? Theme.MUTED : Theme.RED_LIGHT);
+        d.clipped(message.isEmpty() ? editing == null ? t("Ping me when it is:") : t("Change this alert:") : message, dx, cy, dw, message.isEmpty() ? Theme.MUTED : Theme.RED_LIGHT);
         cy += 11;
         for (PriceRule r : CHOICES) {
             int i = CHOICES.indexOf(r);
@@ -467,7 +540,7 @@ public final class MarketScreen extends BaseScreen {
         });
         cy += 17;
         // One click instead of typing: the current price or a bit better.
-        if ((alertRule == PriceRule.BELOW || alertRule == PriceRule.ABOVE) && low > 0 && cy + 33 <= bottom) {
+        if ((alertRule == PriceRule.BELOW || alertRule == PriceRule.ABOVE) && low > 0 && cy + (possible.isEmpty() ? 33 : 50) <= bottom) {
             int bw = (dw - 4) / 3;
             for (int i = 0; i < 3; i++) {
                 int percent = (alertRule == PriceRule.BELOW ? -10 : 10) * i;
@@ -476,9 +549,17 @@ public final class MarketScreen extends BaseScreen {
             }
             cy += 17;
         }
+        if (!possible.isEmpty()) {
+            String chosen = Market.enchantments(match, enchantments);
+            button(d, dx, cy, dw, 16, chosen.isEmpty() ? t("Choose enchantments…") : chosen, picking, mx, my, () -> {
+                picking = !picking;
+                scroll = 0;
+            });
+            cy += 17;
+        }
         button(d, dx, cy, dw, 16, editing == null ? t("Set alert") : t("Save"), true, mx, my, this::saveAlert);
         cy += 20;
-        for (Config.Alert a : Config.alerts.stream().filter(a -> a.key.equals(selected)).toList()) {
+        for (Config.Alert a : Config.alerts.stream().filter(a -> a.key.equals(selected) || a.match != null && a.key.equals(itemId(selected))).toList()) {
             if (cy + 13 > bottom) break; // The rest is in the Alerts tab.
             hit(dx, cy, dw, 13, mx, my, () -> edit(a.key, a));
             d.fill(dx, cy, dw, 13, Theme.BLACK);
@@ -497,23 +578,31 @@ public final class MarketScreen extends BaseScreen {
             message = t("Price e.g. 1.5k");
             return;
         }
-        if (Config.alerts.stream().anyMatch(o -> o != editing && o.key.equals(selected) && o.rule == alertRule && o.max == max)) {
-            message = t("That alert already exists");
-            return;
-        }
         Config.Alert a = new Config.Alert();
-        a.key = selected;
-        a.name = nameOf(selected);
+        // With a choice of enchantments the alert belongs to the item itself.
+        a.key = possible.isEmpty() ? selected : itemId(selected);
+        a.name = nameOf(a.key);
+        if (!possible.isEmpty()) {
+            a.match = match;
+            a.enchantments = new TreeMap<>(enchantments);
+        } else if (editing != null) {
+            a.match = editing.match;
+            a.enchantments = editing.enchantments;
+        }
         a.any = editing == null ? anyVariant(selected) : editing.any;
         a.max = max;
         a.rule = alertRule;
         a.sound = sound;
+        if (Config.alerts.stream().anyMatch(o -> o != editing && o.key.equals(a.key) && o.rule == a.rule && o.max == max
+                && o.match == a.match && Objects.equals(o.enchantments, a.enchantments))) {
+            message = t("That alert already exists");
+            return;
+        }
         // A changed alert starts fresh, so it can ping again right away.
         int old = Config.alerts.indexOf(editing);
         if (old < 0) Config.alerts.add(a);
         else Config.alerts.set(old, a);
-        editing = null;
-        fillForm();
+        select(selected);
         changed("");
         Toasts.info(t("Alert set: %s", a.name + " · " + Market.label(a)));
     }
@@ -533,13 +622,14 @@ public final class MarketScreen extends BaseScreen {
         Config.save();
     }
 
-    private void drawWant(Draw d, int dx, int cy, int dw, int bottom, int mx, int my) {
+    private void drawWant(Draw d, int dx, int cy, int dw, int mx, int my) {
         Config.Want old = want();
-        int form = bottom - 52;
+        int form = cy + 10;
         d.clipped(!message.isEmpty() ? message : old == null ? t("Not on the list") : t("On the list"), dx, cy + 1, dw, Theme.MUTED);
         d.clipped(t("Amount"), dx, form + 7, half(), Theme.MUTED);
         d.clipped(t("Max. each"), dx + half() + 3, form + 7, half(), Theme.MUTED);
-        alertBox.setX(dx + half() + 4);
+        amountBox.setPosition(dx + 1, form + 18);
+        alertBox.setPosition(dx + half() + 4, form + 18);
         button(d, dx, form + 36, old == null ? dw : half(), 16, old == null ? t("Add to list") : t("Save"), false, mx, my, () -> {
             OptionalDouble amount = amountBox.getValue().isBlank() ? OptionalDouble.of(64) : Money.parse(amountBox.getValue()), price = price();
             if (amount.isEmpty() || amount.getAsDouble() < 1) message = t("Amount e.g. 64");

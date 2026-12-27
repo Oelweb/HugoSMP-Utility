@@ -2,6 +2,7 @@ package de.hugoutility.logic;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.util.Map;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -101,6 +102,27 @@ class LogicTest {
         assertTrue(PriceBook.isDeal(80, 100));
         assertFalse(PriceBook.isDeal(81, 100));
         assertFalse(PriceBook.isDeal(-1, -1));
+    }
+
+    @Test
+    void matchesEnchantments() {
+        Map<String, Integer> have = EnchantMatch.parse("minecraft:diamond_sword|looting=3,sharpness=4,unbreaking=3");
+        assertEquals(Map.of("looting", 3, "sharpness", 4, "unbreaking", 3), have);
+        assertEquals(Map.of(), EnchantMatch.parse("minecraft:diamond_sword"));
+        assertEquals(Map.of(), EnchantMatch.parse("minecraft:potion|minecraft:strength"));
+        assertEquals(Map.of(), EnchantMatch.parse("minecraft:player_head|Head = 5"));
+
+        assertTrue(EnchantMatch.AT_LEAST.matches(Map.of("sharpness", 4), have));
+        assertTrue(EnchantMatch.AT_LEAST.matches(Map.of(), have));
+        assertFalse(EnchantMatch.AT_LEAST.matches(Map.of("sharpness", 5), have));
+        assertTrue(EnchantMatch.ROUGHLY.matches(Map.of("sharpness", 5), have));
+        assertFalse(EnchantMatch.ROUGHLY.matches(Map.of("mending", 1), have));
+        assertFalse(EnchantMatch.ROUGHLY.matches(Map.of("sharpness", 4, "mending", 1), have));
+        assertTrue(EnchantMatch.ROUGHLY.matches(Map.of("sharpness", 5, "looting", 3, "mending", 1), have));
+        assertFalse(EnchantMatch.ROUGHLY.matches(Map.of("sharpness", 5, "smite", 5, "mending", 1), have));
+        assertTrue(EnchantMatch.EXACTLY.matches(have, have));
+        assertFalse(EnchantMatch.EXACTLY.matches(Map.of("sharpness", 4), have));
+        assertFalse(EnchantMatch.EXACTLY.matches(Map.of(), have));
     }
 
     @Test

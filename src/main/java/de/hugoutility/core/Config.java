@@ -12,6 +12,7 @@ import com.google.gson.JsonPrimitive;
 import com.google.gson.reflect.TypeToken;
 import de.hugoutility.HugoUtility;
 import de.hugoutility.feature.Toasts;
+import de.hugoutility.logic.EnchantMatch;
 import de.hugoutility.logic.Money;
 import de.hugoutility.logic.PriceBook;
 import de.hugoutility.logic.PriceRule;
@@ -51,6 +52,16 @@ public final class Config {
         /** Last chat line; an AH page with many matches should not flood the chat. */
         public transient long chatted;
         public String sound = "Pling";
+        /** Null for items without enchantments and for alerts from before 1.11; then only the key counts. */
+        public EnchantMatch match;
+        /** Wanted enchantments, ID → level. */
+        public Map<String, Integer> enchantments;
+
+        @Override
+        public boolean is(String stackKey) {
+            if (match == null || enchantments == null) return super.is(stackKey);
+            return PriceBook.same(key, true, stackKey) && match.matches(enchantments, EnchantMatch.parse(stackKey));
+        }
     }
 
     /** Shopping list entry; max 0 = any price. */

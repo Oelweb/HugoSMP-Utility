@@ -6,6 +6,7 @@ import de.hugoutility.compat.Compat;
 import de.hugoutility.core.Config;
 import de.hugoutility.core.Modules;
 import de.hugoutility.gui.Theme;
+import de.hugoutility.logic.EnchantMatch;
 import de.hugoutility.logic.LoreParser;
 import de.hugoutility.logic.Money;
 import de.hugoutility.logic.PriceBook;
@@ -20,6 +21,7 @@ import java.util.Map;
 import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -136,9 +138,17 @@ public final class Market {
         }
     }
 
-    /** The alert in words, e.g. "$1.5K or less". */
+    /** The alert in words, e.g. "$1.5K or less · Sharpness 5". */
     public static String label(Config.Alert a) {
-        return t(a.rule.words, Money.format(a.max));
+        String price = t(a.rule.words, Money.format(a.max)), ench = a.match == null ? "" : enchantments(a.match, a.enchantments);
+        return ench.isEmpty() ? price : price + " · " + ench;
+    }
+
+    /** Empty if any enchantment will do. */
+    public static String enchantments(EnchantMatch match, Map<String, Integer> wanted) {
+        if (wanted.isEmpty()) return match == EnchantMatch.EXACTLY ? t("unenchanted") : "";
+        String names = wanted.entrySet().stream().map(e -> ItemPrices.enchantmentName(e.getKey()) + (e.getValue() > 1 ? " " + e.getValue() : "")).collect(Collectors.joining(", "));
+        return match == EnchantMatch.AT_LEAST ? names : t(match.title) + " " + names;
     }
 
     /** Toast with sound plus a chat line: clicking it searches for the item. */
@@ -159,7 +169,7 @@ public final class Market {
     private static void checkRisen(long now) {
         if (!Modules.MARKET.on || !Modules.MARKET_ALERTS.value) return;
         for (Config.Alert a : Config.alerts) {
-            PriceBook.Entry e = a.rule == PriceRule.ABOVE ? Config.prices.find(a.key, a.any) : null;
+            PriceBook.Entry e = a.rule == PriceRule.ABOVE ? Config.prices.find(a::is) : null;
             if (a.rule != PriceRule.ABOVE || e == null) continue;
             double price = PriceBook.reached(e, a.rule, a.max, 0, now, ItemPrices.window());
             if (price > 0 && !a.reported) {

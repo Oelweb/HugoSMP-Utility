@@ -7,13 +7,16 @@ import de.hugoutility.core.Config;
 import de.hugoutility.core.Modules;
 import de.hugoutility.logic.Money;
 import de.hugoutility.logic.PriceBook;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import net.minecraft.client.Minecraft;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -24,7 +27,29 @@ import net.minecraft.world.item.enchantment.ItemEnchantments;
 
 /** Matches items with their price. */
 public final class ItemPrices {
+    /** @param id as in the price key, without "minecraft:" */
+    public record Enchantment(String id, String name, int max) {}
+
     private ItemPrices() {}
+
+    /** Enchantments this item can have; empty outside a world. */
+    public static List<Enchantment> enchantmentsFor(String itemId) {
+        ItemStack stack = icon(itemId);
+        var level = Minecraft.getInstance().level;
+        if (level == null || stack.isEmpty()) return List.of();
+        return level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).listElements()
+                .filter(e -> stack.is(Items.ENCHANTED_BOOK) || e.value().canEnchant(stack))
+                .map(e -> new Enchantment(shortId(e.getRegisteredName()), e.value().description().getString(), e.value().getMaxLevel()))
+                .sorted(Comparator.comparing(Enchantment::name)).toList();
+    }
+
+    public static String enchantmentName(String id) {
+        return Language.getInstance().getOrDefault("enchantment." + (id.contains(":") ? id.replace(':', '.') : "minecraft." + id), id);
+    }
+
+    private static String shortId(String registered) {
+        return registered.replaceFirst("^minecraft:", "");
+    }
 
     public static String id(ItemStack stack) {
         return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
@@ -46,7 +71,7 @@ public final class ItemPrices {
         return Stream.of(DataComponents.ENCHANTMENTS, DataComponents.STORED_ENCHANTMENTS)
                 .map(type -> stack.getOrDefault(type, ItemEnchantments.EMPTY))
                 .flatMap(e -> e.entrySet().stream())
-                .map(e -> e.getKey().getRegisteredName().replaceFirst("^minecraft:", "") + " " + e.getIntValue())
+                .map(e -> shortId(e.getKey().getRegisteredName()) + " " + e.getIntValue())
                 .sorted();
     }
 
