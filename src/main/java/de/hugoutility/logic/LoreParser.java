@@ -1,0 +1,83 @@
+package de.hugoutility.logic;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.OptionalDouble;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/** Liest Preise aus der Item-Beschreibung von /ah und /order. Das Format ist nicht dokumentiert, daher bewusst tolerant. */
+public final class LoreParser {
+    private static final Pattern UNIT = Pattern.compile(
+            "stückpreis|einzelpreis|pro (stück|item|stk)|je (stück|item|stk)|/ ?(stück|item|stk)|\\beach\\b|per (item|piece|unit)|unit price|\\bp/s\\b");
+    private static final Pattern PRICE = Pattern.compile("preis|price|kosten|\\bcost|sofortkauf");
+    private static final Pattern IGNORE = Pattern.compile(
+            "\\bwert\\b|worth|verkaufswert|gebühr|steuer|\\btax\\b|\\bfee\\b|kontostand|guthaben|balance|netto|durchschnitt|average|median");
+    private static final Pattern TOTAL = Pattern.compile("gesamt|total|insgesamt|auszahl|ausgezahlt|bezahlt|\\bpaid|einzahlung|budget");
+    private static final Pattern PROGRESS = Pattern.compile("(\\d[\\d.,]*\\s*[kmb]?)\\s*/\\s*(\\d[\\d.,]*\\s*[kmb]?)(?![\\p{L}])");
+    private static final Pattern AMOUNT_LABEL = Pattern.compile("menge|anzahl|amount|quantity|gesucht|benötigt|verbleib|remaining|offen");
+    private static final Pattern SELLER = Pattern.compile("(?:verkäufer|seller|anbieter|von|by)\\s*[:»]\\s*(\\.?\\w{2,20})");
+
+    private LoreParser() {}
+
+    public record Listing(double unit, double total, String seller) {}
+
+    /** @param remaining offene Menge, -1 wenn unbekannt */
+    public record Order(double unit, long remaining) {}
+
+    public static Listing listing(List<String> lore, int count) {
+        double unit = -1, labelled = -1, any = -1;
+        String seller = "";
+        for (String raw : lore) {
+            String line = Money.clean(raw).toLowerCase(Locale.ROOT);
+            Matcher s = SELLER.matcher(line);
+            if (s.find()) seller = s.group(1);
+            if (IGNORE.matcher(line).find()) continue;
+            boolean isUnit = UNIT.matcher(line).find();
+            boolean isPrice = PRICE.matcher(line).find();
+            OptionalDouble v = isUnit || isPrice ? afterLabel(line) : Money.find(line);
+            if (v.isEmpty() || v.getAsDouble() <= 0) continue;
+            if (isUnit) unit = v.getAsDouble();
+            else if (isPrice && labelled < 0) labelled = v.getAsDouble();
+            else if (any < 0) any = v.getAsDouble();
+        }
+        double total = labelled > 0 ? labelled : any;
+        if (total > 0) return new Listing(total / Math.max(1, count), total, seller);
+        return unit > 0 ? new Listing(unit, unit * Math.max(1, count), seller) : null;
+    }
+
+    public static Order order(List<String> lore) {
+        double unit = -1, labelled = -1, any = -1;
+        long remaining = -1;
+        for (String raw : lore) {
+            String line = Money.clean(raw).toLowerCase(Locale.ROOT);
+            boolean isUnit = UNIT.matcher(line).find();
+            if (!line.contains("$")) {
+                Matcher p = PROGRESS.matcher(line);
+                if (p.find()) {
+                    OptionalDouble done = Money.parse(p.group(1)), all = Money.parse(p.group(2));
+                    if (done.isPresent() && all.isPresent()) remaining = Math.max(0, Math.round(all.getAsDouble() - done.getAsDouble()));
+                } else if (remaining < 0 && !isUnit && AMOUNT_LABEL.matcher(line).find()) {
+                    OptionalDouble n = afterLabel(line);
+                    if (n.isPresent()) remaining = Math.round(n.getAsDouble());
+                }
+            }
+            if (IGNORE.matcher(line).find() || (TOTAL.matcher(line).find() && !isUnit)) continue;
+            boolean isPrice = PRICE.matcher(line).find();
+            OptionalDouble v = isUnit || isPrice ? afterLabel(line) : Money.find(line);
+            if (v.isEmpty() || v.getAsDouble() <= 0) continue;
+            if (isUnit && unit < 0) unit = v.getAsDouble();
+            else if (isPrice && labelled < 0) labelled = v.getAsDouble();
+            else if (any < 0) any = v.getAsDouble();
+        }
+        double price = unit > 0 ? unit : labelled > 0 ? labelled : any;
+        return price > 0 ? new Order(price, remaining) : null;
+    }
+
+    private static OptionalDouble afterLabel(String line) {
+        OptionalDouble strict = Money.find(line);
+        if (strict.isPresent()) return strict;
+        int colon = Math.max(line.indexOf(':'), line.indexOf('»'));
+        return colon >= 0 ? Money.findLoose(line.substring(colon + 1)) : OptionalDouble.empty();
+    }
+}

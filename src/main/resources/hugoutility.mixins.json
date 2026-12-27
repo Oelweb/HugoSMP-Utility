@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "package": "de.hugoutility.mixin",
+  "compatibilityLevel": "JAVA_${java}",
+  "client": [
+    "ClickedCommandMixin",
+    "ContainerScreenAccessor",
+    "FullbrightMixin",
+    "KeyboardHandlerMixin",
+    "MinecraftMixin",
+    "PlayerTabMixin",
+    "ZoomMixin"
+  ],
+  "injectors": { "defaultRequire": 1 }
+}

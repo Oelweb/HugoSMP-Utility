@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "hugoutility",
+  "version": "${version}",
+  "name": "HugoUtility",
+  "description": "Utility-Mod für HugoSMP: Live-Auktionshaus, Preise, Block Copy, HUD und mehr. Inoffiziell, nicht von HugoSMP.",
+  "authors": ["HugoUtility"],
+  "license": "All-Rights-Reserved",
+  "icon": "assets/hugoutility/icon.png",
+  "environment": "client",
+  "entrypoints": { "client": ["de.hugoutility.HugoUtility"] },
+  "mixins": ["hugoutility.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.18.0",
+    "minecraft": "${minecraft}",
+    "java": ">=${java}",
+    "fabric-api": "*"
+  }
+}

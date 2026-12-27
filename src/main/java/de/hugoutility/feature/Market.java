@@ -1,0 +1,284 @@
+package de.hugoutility.feature;
+
+import de.hugoutility.compat.Compat;
+import de.hugoutility.core.Config;
+import de.hugoutility.core.Modules;
+import de.hugoutility.gui.Theme;
+import de.hugoutility.logic.LoreParser;
+import de.hugoutility.logic.Money;
+import de.hugoutility.logic.PriceBook;
+import de.hugoutility.logic.PriceRule;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.OptionalDouble;
+import java.util.Set;
+import java.util.regex.Pattern;
+import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
+import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
+import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+
+/** Erkennt /ah, /order und /sell, liest Preise mit und warnt vor Fehlklicks. */
+public final class Market {
+    public enum Context { NONE, AH, ORDER, SELL }
+
+    private static final Pattern AH_TITLE = Pattern.compile("auktion|auction|\\bah\\b");
+    private static final Pattern ORDER_TITLE = Pattern.compile("\\borders?\\b|kaufauftr|auftrag|aufträge");
+    private static final Pattern SELL_TITLE = Pattern.compile("^(verkauf|sell)");
+    private static final Pattern NOT_A_LIST = Pattern.compile(
+            "dein|eigene|\\byour|\\bmy\\b|bestätig|confirm|erstell|create|verkauf|sell|abgelaufen|expired|gekauft|abhol|liefer|histor|verlauf");
+    private static final Pattern SELLING = Pattern.compile("erstell|create|verkauf|\\bsell|einstell|\\blist\\b");
+    private static final Pattern CONFIRM = Pattern.compile("bestätig|confirm|erstell|einstell|akzept|accept");
+
+    private static final long ANY_PAUSE = 5 * 60_000, CHAT_PAUSE = 10_000;
+    private static final Set<ItemStack> SCANNED = Collections.newSetFromMap(new IdentityHashMap<>());
+    private static Context context = Context.NONE;
+    private static Context commandContext = Context.NONE;
+    private static boolean list;
+    private static Screen current;
+    private static String title = "";
+    private static long commandAt, closedAt;
+    private static String warned = "";
+    private static long warnedAt;
+
+    private Market() {}
+
+    public static void init() {
+        ClientSendMessageEvents.COMMAND.register(Market::onCommand);
+        ItemTooltipCallback.EVENT.register((stack, ctx, flag, lines) -> tooltip(stack, lines));
+    }
+
+    /** Merkt sich den Befehl, falls der Fenstertitel nichts verrät. */
+    public static void onCommand(String command) {
+        String name = command.strip().split("\\s+")[0].toLowerCase(Locale.ROOT);
+        commandContext = switch (name) {
+            case "ah", "auction", "auctionhouse", "auktion", "auktionshaus" -> Context.AH;
+            case "order", "orders" -> Context.ORDER;
+            case "sell" -> Context.SELL;
+            default -> Context.NONE;
+        };
+        commandAt = System.currentTimeMillis();
+    }
+
+    public static Context context() {
+        return context;
+    }
+
+    public static void onScreen(Screen screen) {
+        if (screen == current) return; // Nur Fenstergröße geändert.
+        if (!(screen instanceof AbstractContainerScreen<?>) || screen instanceof InventoryScreen || screen instanceof CreativeModeInventoryScreen) {
+            context = Context.NONE;
+            current = screen;
+            return;
+        }
+        long now = System.currentTimeMillis();
+        title = Money.clean(screen.getTitle().getString()).toLowerCase(Locale.ROOT);
+        boolean subPage = now - closedAt <= 1000;
+        if (AH_TITLE.matcher(title).find()) context = Context.AH;
+        else if (ORDER_TITLE.matcher(title).find()) context = Context.ORDER;
+        else if (SELL_TITLE.matcher(title).find() && !(subPage && context == Context.AH)) context = Context.SELL;
+        else if (now - commandAt < 3000 && commandContext != Context.NONE) context = commandContext;
+        else if (!subPage) context = Context.NONE;
+        list = (context == Context.AH || context == Context.ORDER) && !NOT_A_LIST.matcher(title).find();
+        current = screen;
+        SCANNED.clear();
+        ScreenEvents.remove(screen).register(s -> closedAt = System.currentTimeMillis());
+    }
+
+    public static void tick() {
+        if (Compat.screen() == null || Compat.screen() != current) return;
+        if (context == Context.SELL) Wallet.selling();
+        if (!list || !(current instanceof AbstractContainerScreen<?> screen)) return;
+        long now = System.currentTimeMillis();
+        boolean scanned = false;
+        for (Slot slot : screen.getMenu().slots) {
+            ItemStack stack = slot.getItem();
+            if (stack.isEmpty() || slot.container == Minecraft.getInstance().player.getInventory() || !SCANNED.add(stack)) continue;
+            scanned = true;
+            List<String> lore = ItemPrices.lore(stack);
+            if (context == Context.AH) {
+                LoreParser.Listing p = LoreParser.listing(lore, stack.getCount());
+                if (p == null) continue;
+                String key = ItemPrices.key(stack), name = ItemPrices.name(stack);
+                if (Config.prices.addListing(key, ItemPrices.id(stack), name, p, stack.getCount(), now)) checkAlerts(key, name, p, now);
+            } else {
+                LoreParser.Order p = LoreParser.order(lore);
+                if (p != null) Config.prices.addOrder(ItemPrices.key(stack), ItemPrices.id(stack), ItemPrices.name(stack), p, now);
+            }
+        }
+        if (scanned) checkRisen(now);
+    }
+
+    private static void checkAlerts(String key, String name, LoreParser.Listing p, long now) {
+        if (!Modules.MARKET.on || !Modules.MARKET_ALERTS.value) return;
+        for (Config.Alert a : Config.alerts) {
+            if (a.rule == PriceRule.ABOVE || !a.is(key) || !a.rule.matches(p.unit(), a.max, Modules.MARKET_ABOUT.value)) continue;
+            if (a.rule == PriceRule.ANY && now - a.pinged < ANY_PAUSE) continue;
+            a.pinged = now;
+            ping(a, (a.rule == PriceRule.ANY ? "Wieder da: " : "Preis-Alarm: ") + name + " für " + Money.format(p.unit()) + "/Stück", "ah", now);
+        }
+    }
+
+    /** Meldung mit Ton, dazu eine Chat-Zeile: Ein Klick darauf sucht das Item. */
+    private static void ping(Config.Alert a, String text, String command, long now) {
+        Toasts.alarm(text, a.sound);
+        if (!Modules.MARKET_CHAT.value || now - a.chatted < CHAT_PAUSE) return;
+        a.chatted = now;
+        String search = "/" + Copy.searchCommand(command, ItemPrices.icon(a.key.split("\\|")[0]));
+        Compat.chat(Component.literal("[HugoUtility] ").withStyle(ChatFormatting.RED)
+                .append(Component.literal(text + " ").withStyle(ChatFormatting.WHITE))
+                .append(Component.literal("[Öffnen]").withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD))
+                .withStyle(s -> s.withClickEvent(new ClickEvent.RunCommand(search)).withHoverEvent(new HoverEvent.ShowText(Component.literal("Klick: " + search)))));
+    }
+
+    /** „Über“ erst prüfen, wenn die ganze Seite gelesen ist, sonst fehlt vielleicht das günstigste Angebot. */
+    private static void checkRisen(long now) {
+        if (!Modules.MARKET.on || !Modules.MARKET_ALERTS.value) return;
+        for (Config.Alert a : Config.alerts) {
+            PriceBook.Entry e = a.rule == PriceRule.ABOVE ? Config.prices.find(a.key, a.any) : null;
+            if (a.rule != PriceRule.ABOVE || e == null) continue;
+            double price = PriceBook.reached(e, a.rule, a.max, 0, now, ItemPrices.window());
+            if (price > 0 && !a.reported) {
+                PriceBook.Order o = PriceBook.bestOrder(e, now, ItemPrices.window());
+                ping(a, "Preis-Alarm: " + a.name + " ist auf " + Money.format(price) + "/Stück gestiegen", o != null && o.unit == price ? "order" : "ah", now);
+            }
+            a.reported = price > 0;
+        }
+    }
+
+    /** Rahmenfarbe für ein Angebot oder 0. */
+    static int highlight(AbstractContainerScreen<?> screen, ItemStack stack, List<Config.Want> open) {
+        if (!list || screen != current || stack.isEmpty()) return 0;
+        List<String> lore = ItemPrices.lore(stack);
+        if (context == Context.ORDER) {
+            LoreParser.Order o = LoreParser.order(lore);
+            if (o == null) return 0;
+            String key = ItemPrices.key(stack);
+            return Config.alerts.stream().anyMatch(a -> a.rule == PriceRule.ABOVE && a.is(key) && o.unit() >= a.max) ? Theme.GREEN : 0;
+        }
+        LoreParser.Listing p = LoreParser.listing(lore, stack.getCount());
+        if (p == null) return 0;
+        String key = ItemPrices.key(stack);
+        if (Config.alerts.stream().anyMatch(a -> a.rule != PriceRule.ABOVE && a.is(key) && a.rule.matches(p.unit(), a.max, Modules.MARKET_ABOUT.value))) return Theme.GREEN;
+        if (open.stream().anyMatch(w -> w.is(key) && (w.max <= 0 || p.unit() <= w.max))) return Theme.PURPLE;
+        return Modules.HIGHLIGHT_DEALS.value && PriceBook.isDeal(p.unit(), trustedMedian(stack)) ? Theme.YELLOW : 0;
+    }
+
+    private static void tooltip(ItemStack stack, List<Component> lines) {
+        // Der Kreativ-Suchindex ruft Tooltips aus einem anderen Thread ab.
+        if (!Modules.TOOLTIP.on && !Modules.SELL_HELP.on || stack.isEmpty() || !Minecraft.getInstance().isSameThread()) return;
+        long now = System.currentTimeMillis(), window = ItemPrices.window();
+        PriceBook.Entry e = ItemPrices.entry(stack);
+        LoreParser.Listing here = context == Context.AH && list && Compat.screen() == current
+                ? LoreParser.listing(ItemPrices.lore(stack), stack.getCount()) : null;
+        double median = e == null ? -1 : PriceBook.median(e, now, window);
+        List<Component> add = new ArrayList<>();
+        if (Modules.TOOLTIP.on) {
+            if (here != null && stack.getCount() > 1) add.add(line("Stückpreis: ", Money.format(here.unit()), ChatFormatting.GREEN));
+            if (here != null && median > 0 && PriceBook.samples(e, now, window) >= 3) {
+                long percent = Math.round((here.unit() / median - 1) * 100);
+                add.add(line("Zum Median: ", (percent > 0 ? "+" : "") + percent + " %", percent > 0 ? ChatFormatting.RED : ChatFormatting.GREEN));
+                if (PriceBook.isDeal(here.unit(), median)) add.add(Component.literal("★ Guter Deal").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
+            }
+            if (e != null) {
+                double low = PriceBook.low(e, now, window);
+                if (low > 0) {
+                    add.add(line("AH: ", Money.format(low) + "/Stück · " + age(now - PriceBook.lastSeen(e)), ChatFormatting.GREEN));
+                    if (Modules.TOOLTIP_STACK.value && stack.getCount() > 1 && here == null) {
+                        add.add(line("Stack: ", Money.format(low * stack.getCount()), ChatFormatting.GREEN));
+                    }
+                }
+                PriceBook.Order o = PriceBook.bestOrder(e, now, window);
+                if (o != null && Modules.TOOLTIP_ORDER.value) add.add(line("Order: ", Money.format(o.unit) + "/Stück", ChatFormatting.LIGHT_PURPLE));
+            }
+        }
+        if (here == null && Modules.SELL_HELP.on) {
+            double total = SellHelp.total(stack);
+            if (total >= 1) add.add(line("Verkaufen für: ", Money.format(total) + (stack.getCount() > 1 ? " (" + stack.getCount() + "x)" : ""), ChatFormatting.YELLOW));
+        }
+        lines.addAll(add);
+    }
+
+    private static Component line(String label, String value, ChatFormatting color) {
+        return Component.literal(label).withStyle(ChatFormatting.GRAY).append(Component.literal(value).withStyle(color));
+    }
+
+    public static String age(long ms) {
+        long min = ms / 60_000;
+        return min < 1 ? "gerade eben" : min < 60 ? "vor " + min + " Min" : "vor " + min / 60 + " Std";
+    }
+
+    /** @return false hält den Klick auf */
+    public static boolean allowClick(AbstractContainerScreen<?> screen, Slot slot) {
+        if (!Modules.GUARD.on || context != Context.AH || slot == null || !slot.hasItem()
+                || slot.container == Minecraft.getInstance().player.getInventory()) return true;
+        ItemStack stack = slot.getItem();
+        if (list) {
+            LoreParser.Listing p = LoreParser.listing(ItemPrices.lore(stack), stack.getCount());
+            double median = trustedMedian(stack);
+            if (p == null || median <= 0 || p.unit() <= median * Modules.GUARD_HIGH.value / 100) return true;
+            return confirmed("buy" + slot.index + p.total(),
+                    "Teuer! " + Money.format(p.unit()) + "/Stück, üblich sind " + Money.format(median) + ". Nochmal klicken zum Kaufen.");
+        }
+        String button = Money.clean(stack.getHoverName().getString()).toLowerCase(Locale.ROOT);
+        if (!CONFIRM.matcher(button).find() || !SELLING.matcher(title + " " + button).find()) return true;
+        for (Slot other : screen.getMenu().slots) {
+            ItemStack sold = other.getItem();
+            if (sold.isEmpty() || other == slot || other.container == Minecraft.getInstance().player.getInventory()) continue;
+            double median = trustedMedian(sold);
+            if (median <= 0) continue;
+            List<String> lore = new ArrayList<>(ItemPrices.lore(sold));
+            lore.addAll(ItemPrices.lore(stack));
+            LoreParser.Listing p = LoreParser.listing(lore, sold.getCount());
+            if (p != null && !allowSale(p.unit(), median)) return false;
+        }
+        return true;
+    }
+
+    /** /ah sell <Preis> mit dem Item in der Hand. */
+    static boolean allowSellCommand(String[] args) {
+        if (!Modules.GUARD.on || args.length < 3 || !args[1].equalsIgnoreCase("sell")) return true;
+        OptionalDouble total = Money.parse(args[2]);
+        ItemStack hand = Minecraft.getInstance().player.getMainHandItem();
+        double median = hand.isEmpty() ? -1 : trustedMedian(hand);
+        return total.isEmpty() || median <= 0 || allowSale(total.getAsDouble() / hand.getCount(), median);
+    }
+
+    private static boolean allowSale(double unit, double median) {
+        if (unit >= median * Modules.GUARD_LOW.value / 100) return true;
+        return confirmed("sell" + unit, "Zu billig? " + Money.format(unit) + "/Stück, üblich sind " + Money.format(median) + ". Nochmal zum Bestätigen.");
+    }
+
+    /** Erst ab drei Angeboten ist der Median aussagekräftig genug für eine Warnung. */
+    private static double trustedMedian(ItemStack stack) {
+        PriceBook.Entry e = ItemPrices.entry(stack);
+        long now = System.currentTimeMillis(), window = ItemPrices.window();
+        return e == null || PriceBook.samples(e, now, window) < 3 ? -1 : PriceBook.median(e, now, window);
+    }
+
+    /** Beim ersten Mal warnen, innerhalb von 6 Sekunden nochmal = bestätigt. */
+    public static boolean confirmed(String action, String message) {
+        long now = System.currentTimeMillis();
+        if (action.equals(warned) && now - warnedAt < 6000) {
+            warned = "";
+            return true;
+        }
+        warned = action;
+        warnedAt = now;
+        Toasts.warn(message);
+        return false;
+    }
+}

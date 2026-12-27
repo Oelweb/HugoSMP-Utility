@@ -1,0 +1,446 @@
+package de.hugoutility.gui;
+
+import com.google.gson.JsonObject;
+import com.mojang.blaze3d.platform.InputConstants;
+import de.hugoutility.compat.BaseScreen;
+import de.hugoutility.compat.Compat;
+import de.hugoutility.compat.Draw;
+import de.hugoutility.core.Config;
+import de.hugoutility.core.Keys;
+import de.hugoutility.core.Module;
+import de.hugoutility.core.Modules;
+import de.hugoutility.core.Setting;
+import de.hugoutility.feature.Market;
+import de.hugoutility.feature.Toasts;
+import de.hugoutility.feature.Updater;
+import de.hugoutility.feature.Wallet;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+
+/** Hauptmenü: links Kategorien, rechts Modulkarten oder die Einstellungen eines Moduls. */
+public final class MenuScreen extends BaseScreen {
+    private static final int SIDE = 96, CARD_H = 46, GAP = 6;
+    private static final int FAVORITES = -1;
+
+    /** Position in Category.values() oder FAVORITES. */
+    private static int category = 0;
+    /** Geöffnetes Modul; null = Kartenansicht. */
+    private static Module opened;
+
+    private final Map<Setting.Text, EditBox> boxes = new HashMap<>();
+    private EditBox search, profileName;
+    /** Profil, das gerade umbenannt wird. */
+    private Config.Profile renaming;
+    private String query = "";
+    private Setting.Key binding;
+    private long pageSince = System.currentTimeMillis();
+    private int x, y, w, h, navH, scrollMax;
+    private double scroll, scrollShown;
+
+    public MenuScreen() {
+        super("HugoUtility");
+    }
+
+    @Override
+    protected void init() {
+        w = Math.min(width - 20, 460);
+        h = Math.min(height - 20, 272);
+        x = (width - w) / 2;
+        y = (height - h) / 2;
+        navH = Math.min(18, (h - 89) / (Module.Category.values().length + 2)); // Platz zwischen Titel und den Knöpfen unten
+        search = addRenderableWidget(field(contentX() + 5, y + 15, contentWidth() - 10, "Modul suchen…"));
+        search.setValue(query);
+        search.setResponder(s -> {
+            query = s;
+            if (opened != null && !s.isEmpty()) show(null);
+            scroll = scrollShown = 0;
+        });
+        boxes.clear();
+        profileName = null;
+        if (opened == null) return;
+        if (opened == Modules.GENERAL) {
+            profileName = addRenderableWidget(field(0, 0, settingWidth() - 92, "Name fürs neue Profil"));
+            profileName.setMaxLength(20);
+            profileName.setVisible(false);
+        }
+        for (Setting<?> s : opened.settings) {
+            if (!(s instanceof Setting.Text t)) continue;
+            EditBox box = field(0, 0, settingWidth() - 22, "");
+            box.setMaxLength(512);
+            box.setValue(t.value);
+            box.setResponder(v -> t.value = v);
+            box.setVisible(false);
+            boxes.put(t, addRenderableWidget(box));
+        }
+    }
+
+    /** Textfeld ohne Vanilla-Rahmen; den Rahmen zeichnen wir passend zum Rest. */
+    private EditBox field(int fx, int fy, int fw, String hint) {
+        EditBox box = new EditBox(font, fx, fy, fw, 10, Component.literal(hint));
+        box.setBordered(false);
+        box.setHint(Component.literal(hint));
+        return box;
+    }
+
+    private void frameField(Draw d, int fx, int fy, int fw, boolean focused) {
+        d.fill(fx, fy, fw, 16, Theme.BLACK);
+        d.fill(fx + 1, fy + 1, fw - 2, 14, Theme.CARD);
+        d.fill(fx + 1, fy + 14, fw - 2, 1, Theme.mix(Theme.LINE, Theme.accent, anim.to("field" + fx + fw, focused)));
+    }
+
+    private int contentX() {
+        return x + SIDE + 9;
+    }
+
+    private int contentWidth() {
+        return w - SIDE - 18;
+    }
+
+    private int settingWidth() {
+        return Math.min(contentWidth(), 270);
+    }
+
+    private void show(Module m) {
+        opened = m;
+        binding = null;
+        scroll = scrollShown = 0;
+        pageSince = System.currentTimeMillis();
+        boolean typing = getFocused() == search;
+        rebuildWidgets();
+        if (typing) setFocused(search);
+    }
+
+    private void category(int index) {
+        category = index;
+        query = "";
+        show(null);
+    }
+
+    @Override
+    protected void draw(Draw d, int mx, int my) {
+        boxes.values().forEach(b -> b.setVisible(false));
+        if (profileName != null) profileName.setVisible(false);
+        Theme.window(d, x, y, w, h);
+        drawSidebar(d, mx, my);
+        frameField(d, contentX(), y + 11, contentWidth(), getFocused() == search);
+        int top = y + 33, height = h - 38;
+        scroll = Math.clamp(scroll, 0, scrollMax);
+        scrollShown = anim.to("scroll", scroll, 0.4);
+        beginClip(d, contentX() - 2, top, contentWidth() + 6, height);
+        int bottom = opened == null ? drawCards(d, top - (int) Math.round(scrollShown), mx, my)
+                : drawSettings(d, top - (int) Math.round(scrollShown), top, height, mx, my);
+        endClip(d);
+        scrollMax = Math.max(0, bottom + (int) Math.round(scrollShown) - top - height);
+        if (scrollMax > 0) {
+            int bar = Math.max(12, height * height / (height + scrollMax));
+            d.fill(x + w - 5, top, 2, height, Theme.BLACK);
+            d.fill(x + w - 5, top + (int) ((height - bar) * scrollShown / scrollMax), 2, bar, Theme.accent);
+        }
+    }
+
+    // ---- Seitenleiste ----
+
+    private void drawSidebar(Draw d, int mx, int my) {
+        d.fill(x, y + 4, SIDE, h - 4, Theme.SIDEBAR);
+        d.fill(x + SIDE, y + 4, 2, h - 4, Theme.BLACK);
+        d.clip(x, y + 4, SIDE, 58);
+        Theme.title(d, x + SIDE / 2, y + 12, 78);
+        d.unclip();
+
+        int count = Module.Category.values().length, navY = y + 66;
+        boolean general = opened == Modules.GENERAL;
+        int row = general ? count + 1 : category + 1;
+        if (query.isEmpty()) {
+            int ny = navY + (int) Math.round(anim.to("nav", row * navH, 0.4));
+            d.fill(x, ny, SIDE, navH - 1, Theme.BLACK);
+            Theme.stone(d, x, ny + 1, SIDE - 1, navH - 3, Theme.accentDark);
+            d.fill(x, ny + 1, 3, navH - 3, Theme.accent);
+        }
+        nav(d, navY, "Favoriten", Items.NETHER_STAR, row == 0, mx, my, () -> category(FAVORITES));
+        for (Module.Category c : Module.Category.values()) {
+            nav(d, navY + (c.ordinal() + 1) * navH, c.title, c.icon, row == c.ordinal() + 1, mx, my, () -> category(c.ordinal()));
+        }
+        nav(d, navY + (count + 1) * navH, "Allgemein", Modules.GENERAL.icon, general, mx, my, () -> {
+            query = "";
+            show(Modules.GENERAL);
+        });
+        int half = (SIDE - 11) / 2;
+        button(d, x + 4, y + h - 21, half, 16, "Markt", false, mx, my, () -> Compat.open(new MarketScreen()));
+        button(d, x + 7 + half, y + h - 21, half, 16, "HUD", false, mx, my, () -> Compat.open(new HudEditorScreen()));
+    }
+
+    private void nav(Draw d, int ny, String title, Item icon, boolean active, int mx, int my, Runnable run) {
+        float hover = anim.to("nav" + title, hit(x, ny, SIDE, navH, mx, my, run));
+        int shift = active ? 3 : Math.round(3 * hover);
+        d.item(new ItemStack(icon), x + 7 + shift, ny + 3, 11);
+        d.text(title, x + 23 + shift, ny + 5, active ? Theme.TEXT : Theme.mix(Theme.MUTED, Theme.TEXT, hover));
+    }
+
+    // ---- Karten ----
+
+    private List<Module> visible() {
+        String q = query.strip().toLowerCase(Locale.ROOT);
+        return Modules.ALL.stream().filter(m -> !q.isEmpty() ? (m.name + " " + m.brief + " " + m.description).toLowerCase(Locale.ROOT).contains(q)
+                : category == FAVORITES ? m.favorite : m.category.ordinal() == category).toList();
+    }
+
+    private int drawCards(Draw d, int top, int mx, int my) {
+        List<Module> list = visible();
+        if (list.isEmpty()) {
+            boolean favorites = query.isBlank();
+            d.centered(favorites ? "Noch keine Favoriten" : "Nichts gefunden", contentX() + contentWidth() / 2, top + 50, Theme.TEXT);
+            if (favorites) d.centered("Klick auf den Stern einer Karte", contentX() + contentWidth() / 2, top + 63, Theme.MUTED);
+            return top;
+        }
+        int columns = contentWidth() >= 270 ? 2 : 1, cw = (contentWidth() - GAP * (columns - 1)) / columns;
+        for (int i = 0; i < list.size(); i++) {
+            int slide = Math.round(16 * (1 - Anim.since(pageSince, i * 28, 190)));
+            card(d, list.get(i), contentX() + i % columns * (cw + GAP), top + 2 + i / columns * (CARD_H + GAP) + slide, cw, mx, my);
+        }
+        return top + 2 + (list.size() + columns - 1) / columns * (CARD_H + GAP);
+    }
+
+    private void card(Draw d, Module m, int cx, int baseY, int cw, int mx, int my) {
+        boolean over = hit(cx, baseY, cw, CARD_H, mx, my, () -> show(m));
+        float hover = anim.to("card" + m.id, over), on = anim.to("on" + m.id, m.on);
+        int cy = baseY - Math.round(2 * hover);
+        d.fill(cx, cy, cw, CARD_H, Theme.BLACK);
+        d.fill(cx + 2, cy + 2, cw - 4, CARD_H - 4, Theme.mix(Theme.CARD, Theme.HOVER, hover));
+        d.fill(cx + 2, cy + 2, cw - 4, 1, Theme.mix(Theme.LINE, Theme.accentLight, on * 0.8f));
+        d.fill(cx + 2, cy + 2, 3, CARD_H - 4, Theme.mix(Theme.LINE, Theme.accent, on));
+        d.fill(cx + 9, cy + 7, 22, 22, Theme.BLACK);
+        d.fill(cx + 10, cy + 8, 20, 20, Theme.mix(Theme.SIDEBAR, Theme.accentDark, on * 0.55f));
+        float size = 16 + 2 * hover;
+        d.item(new ItemStack(m.icon), cx + 20 - size / 2, cy + 18 - size / 2, size);
+        d.clipped(m.name, cx + 36, cy + 8, cw - 54, Theme.mix(Theme.MUTED, Theme.TEXT, 0.4f + 0.6f * Math.max(on, hover)));
+        d.clipped(m.brief, cx + 36, cy + 19, cw - 42, Theme.MUTED);
+        Setting.Key key = m.hotkey();
+        if (key != null) Theme.chip(d, key.display(), cx + 36, cy + 31);
+
+        boolean star = hit(cx + cw - 17, baseY + 3, 15, 14, mx, my, () -> m.favorite = !m.favorite);
+        d.text(m.favorite ? "★" : "☆", cx + cw - 14, cy + 7, m.favorite || star ? Theme.YELLOW : Theme.LINE);
+        hit(cx + cw - 32, baseY + 27, 30, 17, mx, my, () -> m.on = !m.on);
+        Theme.toggle(d, cx + cw - 28, cy + 31, on);
+    }
+
+    // ---- Einstellungen ----
+
+    private int drawSettings(Draw d, int cy, int top, int height, int mx, int my) {
+        Module m = opened;
+        int sw = settingWidth(), sx = contentX() + Math.round(24 * (1 - Anim.since(pageSince, 0, 190)));
+        cy += 2;
+        if (m != Modules.GENERAL) {
+            button(d, sx, cy, 56, 15, "‹ Zurück", false, mx, my, () -> show(null));
+            cy += 21;
+        }
+        d.fill(sx, cy, 28, 28, Theme.BLACK);
+        d.fill(sx + 2, cy + 2, 24, 24, Theme.mix(Theme.SIDEBAR, Theme.accentDark, anim.to("on" + m.id, m.on) * 0.55f));
+        d.item(new ItemStack(m.icon), sx + 4, cy + 4, 20);
+        d.push(sx + 35, cy + 8, 1.4f);
+        d.text(m.name, 0, 0, Theme.TEXT);
+        d.pop();
+        if (m != Modules.GENERAL) {
+            hit(sx + sw - 30, cy + 4, 30, 20, mx, my, () -> m.on = !m.on);
+            Theme.toggle(d, sx + sw - 24, cy + 9, anim.to("on" + m.id, m.on));
+        }
+        cy += 34;
+        for (FormattedCharSequence line : font.split(Component.literal(m.description), sw)) {
+            d.text(line, sx, cy, Theme.MUTED);
+            cy += 10;
+        }
+        cy += 7;
+        for (Setting<?> s : m.settings) {
+            if (s == Modules.HUE && !Modules.COLOR.value.equals("Eigene")) continue;
+            cy = drawSetting(d, s, sx, cy, sw, top, height, mx, my) + 4;
+        }
+        if (m == Modules.PLAYERS) {
+            button(d, sx, cy, sw, 18, "Spielerliste öffnen", false, mx, my, () -> Compat.open(new PlayersScreen()));
+            cy += 22;
+        }
+        if (m == Modules.WALLET) {
+            button(d, sx, cy, sw, 18, "Sitzung zurücksetzen", false, mx, my, Wallet::resetSession);
+            cy += 22;
+        }
+        if (m == Modules.GENERAL) {
+            d.fill(sx, cy, sw, 24, Theme.BLACK);
+            d.fill(sx + 1, cy + 1, sw - 2, 22, Theme.CARD);
+            String action = Updater.action();
+            d.clipped(Updater.text(), sx + 7, cy + 7, sw - (action == null ? 14 : 86), Theme.TEXT);
+            Updater.bar(d, sx + 7, cy + 18, sw - 14);
+            if (action != null) button(d, sx + sw - 74, cy + 3, 71, 18, action, false, mx, my, Updater::act);
+            cy += 28;
+        }
+        if (m == Modules.GENERAL) cy = drawOwnProfiles(d, sx, drawProfiles(d, sx, cy, sw, mx, my), sw, top, height, mx, my);
+        return cy;
+    }
+
+    private int drawProfiles(Draw d, int sx, int cy, int sw, int mx, int my) {
+        cy += 4;
+        d.text("Profile", sx, cy, Theme.accentLight);
+        d.clipped("schalten passende Module an, den Rest aus", sx + font.width("Profile") + 6, cy, sw - font.width("Profile") - 6, Theme.MUTED);
+        cy += 13;
+        int pw = (sw - GAP) / 2;
+        for (int i = 0; i < Modules.PROFILES.size(); i++) {
+            Modules.Profile p = Modules.PROFILES.get(i);
+            int px = sx + i % 2 * (pw + GAP), py = cy + i / 2 * 26;
+            float hover = anim.to("profile" + p.name(), hit(px, py, pw, 22, mx, my, p::apply));
+            Theme.button(d, px, py, pw, 22, p.name(), hover, p.active() ? 1 : 0);
+            d.item(new ItemStack(p.icon()), px + 5, py + 4, 14);
+        }
+        return cy + (Modules.PROFILES.size() + 1) / 2 * 26;
+    }
+
+    private int drawOwnProfiles(Draw d, int sx, int cy, int sw, int top, int height, int mx, int my) {
+        cy += 4;
+        d.text("Eigene Profile", sx, cy, Theme.accentLight);
+        d.clipped("mit allen Einstellungen", sx + font.width("Eigene Profile") + 6, cy, sw - font.width("Eigene Profile") - 6, Theme.MUTED);
+        cy += 13;
+        JsonObject now = Config.profiles.isEmpty() ? null : Config.snapshot();
+        for (Config.Profile p : List.copyOf(Config.profiles)) {
+            int nw = sw - 120;
+            button(d, sx, cy, nw, 18, p.name, p.modules.equals(now), mx, my, () -> {
+                Config.apply(p);
+                Toasts.info("Profil geladen: " + p.name);
+            });
+            button(d, sx + nw + 2, cy, 18, 18, "✎", renaming == p, mx, my, () -> {
+                renaming = renaming == p ? null : p;
+                profileName.setValue(renaming == null ? "" : p.name);
+                setFocused(profileName);
+            });
+            button(d, sx + nw + 22, cy, 42, 18, "Update", false, mx, my, () -> {
+                if (!Market.confirmed("update" + p.name, "„" + p.name + "“ mit den jetzigen Einstellungen überschreiben? Nochmal klicken.")) return;
+                p.modules = Config.snapshot();
+                Config.save();
+                Toasts.info("Gespeichert: " + p.name);
+            });
+            button(d, sx + nw + 66, cy, 36, 18, "Teilen", false, mx, my, () -> {
+                minecraft.keyboardHandler.setClipboard(Config.export(p));
+                Toasts.info("Code kopiert, einfach an Freunde schicken");
+            });
+            button(d, sx + nw + 104, cy, 16, 18, "x", false, mx, my, () -> {
+                if (!Market.confirmed("delete" + p.name, "„" + p.name + "“ löschen? Nochmal klicken.")) return;
+                Config.profiles.remove(p);
+                if (renaming == p) renaming = null;
+                Config.save();
+            });
+            cy += 21;
+        }
+        frameField(d, sx, cy + 1, sw - 82, getFocused() == profileName);
+        placeBox(profileName, sx + 5, cy + 1, top, height);
+        button(d, sx + sw - 80, cy, 80, 18, renaming == null ? "Speichern" : "Umbenennen", false, mx, my, () -> {
+            String name = profileName.getValue().strip();
+            if (renaming != null) {
+                if (!name.isEmpty() && !name.equals(renaming.name)) renaming.name = Config.profileName(name);
+                renaming = null;
+            } else {
+                Config.Profile p = new Config.Profile();
+                p.name = Config.profileName(name);
+                p.modules = Config.snapshot();
+                Config.profiles.add(p);
+            }
+            profileName.setValue("");
+            Config.save();
+        });
+        cy += 21;
+        button(d, sx, cy, sw, 18, "Code von Freund einfügen", false, mx, my, () -> {
+            Config.Profile p = Config.importProfile(minecraft.keyboardHandler.getClipboard());
+            if (p == null) {
+                Toasts.info("Kein Profil-Code in der Zwischenablage");
+                return;
+            }
+            Config.profiles.add(p);
+            Config.save();
+            Toasts.info("Hinzugefügt: " + p.name + ". Anklicken zum Laden.");
+        });
+        return cy + 22;
+    }
+
+    /** Das Textfeld zeichnet das Spiel selbst, es kennt den Scroll-Bereich nicht. */
+    private static void placeBox(EditBox box, int bx, int frameY, int top, int height) {
+        box.setVisible(frameY >= top && frameY + 16 <= top + height);
+        box.setX(bx);
+        box.setY(frameY + 4);
+    }
+
+    private int drawSetting(Draw d, Setting<?> setting, int sx, int cy, int sw, int top, int height, int mx, int my) {
+        int rowH = setting instanceof Setting.Text ? 36 : setting instanceof Setting.Num ? 28 : 20;
+        d.fill(sx, cy, sw, rowH, Theme.BLACK);
+        d.fill(sx + 1, cy + 1, sw - 2, rowH - 2, Theme.CARD);
+        switch (setting) {
+            case Setting.Bool b -> {
+                hit(sx, cy, sw, rowH, mx, my, () -> b.value = !b.value);
+                d.clipped(b.name, sx + 7, cy + 6, sw - 42, Theme.TEXT);
+                Theme.toggle(d, sx + sw - 28, cy + 5, anim.to(b, b.value));
+            }
+            case Setting.Num n -> {
+                int vw = font.width(n.display()), bar = sw - 14;
+                d.clipped(n.name, sx + 7, cy + 5, bar - vw - 4, Theme.TEXT);
+                d.text(n.display(), sx + sw - vw - 7, cy + 5, Theme.accentLight);
+                boolean over = slider(sx + 7, cy + 14, bar, 12, mx, my, f -> n.set(n.min + f * (n.max - n.min)));
+                int pos = (int) Math.round(anim.to(n, (n.value - n.min) / (n.max - n.min) * (bar - 6), 0.3));
+                d.fill(sx + 7, cy + 18, bar, 4, Theme.BLACK);
+                d.fill(sx + 7, cy + 19, pos, 2, Theme.accent);
+                d.fill(sx + 7 + pos, cy + 15, 6, 10, Theme.mix(Theme.accent, 0xFFFFFFFF, anim.to("drag" + n.id, over) * 0.4f));
+            }
+            case Setting.Choice c -> {
+                d.clipped(c.name, sx + 7, cy + 6, sw / 2 - 12, Theme.TEXT);
+                button(d, sx + sw / 2, cy + 2, sw / 2 - 2, 16, c.value, false, mx, my, c::next);
+            }
+            case Setting.Key k -> {
+                d.clipped(k.name, sx + 7, cy + 6, sw / 2 - 12, Theme.TEXT);
+                button(d, sx + sw / 2, cy + 2, sw / 2 - 2, 16, binding == k ? "Taste drücken…" : k.display(), binding == k, mx, my, () -> binding = k);
+            }
+            case Setting.Text t -> {
+                d.clipped(t.name, sx + 7, cy + 5, sw - 14, Theme.TEXT);
+                EditBox box = boxes.get(t);
+                frameField(d, sx + 6, cy + 16, sw - 12, box != null && getFocused() == box);
+                if (box != null) placeBox(box, sx + 11, cy + 16, top, height);
+            }
+            default -> { }
+        }
+        return cy + rowH;
+    }
+
+    @Override
+    public boolean keyPressed(KeyEvent e) {
+        if (binding != null) {
+            InputConstants.Key key = InputConstants.getKey(e);
+            // STRG allein abwarten, daraus wird eine Kombination.
+            if (key.getName().endsWith("control")) return true;
+            // Ohne Menü-Taste bleibt der Button im Escape-Menü.
+            binding.value = e.key() == InputConstants.KEY_ESCAPE ? Setting.Key.NONE : (e.hasControlDown() ? "ctrl+" : "") + key.getName();
+            binding = null;
+            return true;
+        }
+        if (e.key() == InputConstants.KEY_ESCAPE && opened != null) {
+            show(null);
+            return true;
+        }
+        if (!(getFocused() instanceof EditBox) && Keys.matches(Modules.MENU_KEY, e)) {
+            onClose();
+            return true;
+        }
+        return super.keyPressed(e);
+    }
+
+    @Override
+    public boolean mouseScrolled(double mx, double my, double dx, double dy) {
+        scroll = Math.clamp(scroll - dy * 26, 0, scrollMax);
+        return true;
+    }
+
+    @Override
+    public void removed() {
+        opened = null; // Beim nächsten Öffnen wieder mit den Karten starten.
+        Config.save();
+    }
+}

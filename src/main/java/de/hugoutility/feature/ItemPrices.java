@@ -1,0 +1,108 @@
+package de.hugoutility.feature;
+
+import de.hugoutility.compat.Compat;
+import de.hugoutility.core.Config;
+import de.hugoutility.core.Modules;
+import de.hugoutility.logic.Money;
+import de.hugoutility.logic.PriceBook;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.locale.Language;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ItemContainerContents;
+import net.minecraft.world.item.enchantment.ItemEnchantments;
+
+/** Ordnet Items ihrem Preis zu. */
+public final class ItemPrices {
+    private ItemPrices() {}
+
+    public static String id(ItemStack stack) {
+        return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+    }
+
+    /** Verzauberungen, Trankart und Shulker-Inhalt ändern den Preis, also gehören sie zum Schlüssel. */
+    public static String key(ItemStack stack) {
+        StringBuilder key = new StringBuilder(id(stack));
+        String ench = enchantments(stack).map(s -> s.replace(' ', '=')).collect(Collectors.joining(","));
+        if (!ench.isEmpty()) key.append('|').append(ench);
+        var potion = stack.get(DataComponents.POTION_CONTENTS);
+        if (potion != null && potion.potion().isPresent()) key.append('|').append(potion.potion().get().getRegisteredName());
+        if (contents(stack).findAny().isPresent()) key.append("|gefüllt");
+        if (stack.is(Items.SPAWNER) || stack.is(Items.PLAYER_HEAD)) key.append('|').append(Money.clean(stack.getHoverName().getString()));
+        return key.toString();
+    }
+
+    private static Stream<String> enchantments(ItemStack stack) {
+        return Stream.of(DataComponents.ENCHANTMENTS, DataComponents.STORED_ENCHANTMENTS)
+                .map(type -> stack.getOrDefault(type, ItemEnchantments.EMPTY))
+                .flatMap(e -> e.entrySet().stream())
+                .map(e -> e.getKey().getRegisteredName().replaceFirst("^minecraft:", "") + " " + e.getIntValue())
+                .sorted();
+    }
+
+    public static String name(ItemStack stack) {
+        String name = stack.is(Items.SPAWNER) || stack.is(Items.PLAYER_HEAD) || stack.has(DataComponents.POTION_CONTENTS)
+                ? Money.clean(stack.getHoverName().getString()) : stack.getItemName().getString();
+        String ench = enchantments(stack).collect(Collectors.joining(", "));
+        if (contents(stack).findAny().isPresent()) name += " (gefüllt)";
+        return ench.isEmpty() ? name : name + " [" + ench + "]";
+    }
+
+    /** Alle Minecraft-Items: ID → Name in der Spielsprache. */
+    public static Map<String, String> catalog() {
+        Map<String, String> out = new LinkedHashMap<>();
+        BuiltInRegistries.ITEM.forEach(i -> out.put(BuiltInRegistries.ITEM.getKey(i).toString(), Language.getInstance().getOrDefault(i.getDescriptionId())));
+        out.remove("minecraft:air");
+        return out;
+    }
+
+    public static ItemStack icon(String itemId) {
+        Identifier id = Identifier.tryParse(itemId);
+        return id == null ? ItemStack.EMPTY : new ItemStack(BuiltInRegistries.ITEM.getValue(id));
+    }
+
+    public static List<String> lore(ItemStack stack) {
+        var lore = stack.get(DataComponents.LORE);
+        return lore == null ? List.of() : lore.lines().stream().map(Component::getString).toList();
+    }
+
+    public static Stream<ItemStack> contents(ItemStack stack) {
+        ItemContainerContents c = stack.get(DataComponents.CONTAINER);
+        return c == null ? Stream.empty() : Compat.contents(c).filter(s -> !s.isEmpty());
+    }
+
+    public static PriceBook.Entry entry(ItemStack stack) {
+        return Config.prices.items.get(key(stack));
+    }
+
+    public static long window() {
+        return Math.round(Modules.MARKET_AGE.value) * 60_000L;
+    }
+
+    /** Wert des ganzen Stapels inklusive Inhalt; unbekannte Items zählen 0. */
+    public static double value(ItemStack stack) {
+        if (stack.isEmpty()) return 0;
+        List<ItemStack> inside = contents(stack).toList();
+        double sum = inside.stream().mapToDouble(ItemPrices::value).sum() * stack.getCount();
+        PriceBook.Entry e = Config.prices.items.get(inside.isEmpty() ? key(stack) : id(stack));
+        if (e == null) return sum;
+        long now = System.currentTimeMillis();
+        PriceBook.Order order = PriceBook.bestOrder(e, now, window());
+        double unit = switch (Modules.VALUE_BASIS.value) {
+            case "Beste Order" -> order == null ? 0 : order.unit;
+            case "AH-Tiefpreis" -> PriceBook.low(e, now, window());
+            default -> PriceBook.median(e, now, window());
+        };
+        // Ohne frischen Preis zählt der letzte bekannte Median.
+        if (unit < 0) unit = e.history.isEmpty() ? 0 : e.history.getLast().median;
+        return sum + Math.max(0, unit) * stack.getCount();
+    }
+}

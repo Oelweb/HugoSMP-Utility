@@ -1,0 +1,184 @@
+package de.hugoutility.logic;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+class LogicTest {
+    private static double find(String s) {
+        return Money.find(Money.clean(s)).orElse(-1);
+    }
+
+    @Test
+    void readsMoney() {
+        assertEquals(1500, find("Preis: $1,5K"));
+        assertEquals(1500, find("$1.5k"));
+        assertEquals(47000, find("AH: $47.000 (vor 3 Min)"));
+        assertEquals(47000, find("47,000$"));
+        assertEquals(1234567, find("$1.234.567"));
+        assertEquals(1234.5, find("$1.234,50"));
+        assertEquals(1234.5, find("$1,234.50"));
+        assertEquals(1.79e9, find("§a$1.79B"), 1);
+        assertEquals(12e6, find("12 Mio $"), 1);
+        assertEquals(500, find("$500 bezahlt"));
+        assertEquals(500, find("$500 mal"));
+        assertEquals(-1, find("Diamant x64"));
+        assertEquals("geld: 5", Money.clean("§aɢᴇʟᴅ: 5"));
+        assertEquals(250000, Money.parse("250k").orElse(-1));
+        assertTrue(Money.parse("abc").isEmpty());
+        assertTrue(Money.parse("12abc").isEmpty());
+    }
+
+    @Test
+    void formatsMoney() {
+        assertEquals("$0", Money.format(0));
+        assertEquals("$100", Money.format(100));
+        assertEquals("$1K", Money.format(1000));
+        assertEquals("$1,5K", Money.format(1500));
+        assertEquals("$1M", Money.format(999_999));
+        assertEquals("-$2,25M", Money.format(-2_250_000));
+        assertEquals("$0,5", Money.format(0.5));
+    }
+
+    @Test
+    void readsListing() {
+        var l = LoreParser.listing(List.of("Wert: $10", "Preis: $6.400", "Verkäufer: Steve", "Noch 23h"), 64);
+        assertEquals(100, l.unit());
+        assertEquals("steve", l.seller());
+        // Gesamtpreis gewinnt, auch wenn zusätzlich ein Stückpreis dasteht.
+        assertEquals(6400, LoreParser.listing(List.of("Preis: $6.400", "Stückpreis: $100"), 64).total());
+        assertEquals(6400, LoreParser.listing(List.of("$100 pro Stück"), 64).total());
+        assertNull(LoreParser.listing(List.of("Klicke zum Sortieren"), 1));
+        assertNull(LoreParser.listing(List.of("Kontostand: $500"), 1));
+    }
+
+    @Test
+    void readsOrder() {
+        var o = LoreParser.order(List.of("Preis pro Stück: $4,1K", "Geliefert: 1.000/2.560", "Gesamt: $8,78M"));
+        assertEquals(4100, o.unit(), 0.01);
+        assertEquals(1560, o.remaining());
+        assertEquals(100, LoreParser.order(List.of("Gesamt: $5.000", "$100 each", "Menge: 50")).unit());
+        assertEquals(-1, LoreParser.order(List.of("Preis: $5")).remaining());
+    }
+
+    @Test
+    void findsFlipsAndMedian() {
+        PriceBook b = new PriceBook();
+        long now = 10 * PriceBook.HOUR;
+        assertTrue(b.addListing("a", "a", "A", new LoreParser.Listing(10, 100, "x"), 10, now));
+        assertFalse(b.addListing("a", "a", "A", new LoreParser.Listing(10, 100, "x"), 10, now + 1));
+        b.addListing("a", "a", "A", new LoreParser.Listing(30, 300, "y"), 10, now);
+        b.addListing("a", "a", "A", new LoreParser.Listing(12, 12000, "z"), 1000, now); // größer als die Order
+        b.addOrder("a", "a", "A", new LoreParser.Order(20, 50), now);
+        PriceBook.Entry e = b.items.get("a");
+        assertEquals(12, PriceBook.median(e, now, PriceBook.HOUR));
+        var f = b.flips(now, PriceBook.HOUR);
+        assertEquals(1, f.size());
+        assertEquals(10, f.getFirst().amount());
+        assertEquals(98, f.getFirst().profit(), 0.01);
+        assertTrue(b.flips(now + 2 * PriceBook.HOUR, PriceBook.HOUR).isEmpty());
+        b.prune(now + 40L * 24 * PriceBook.HOUR);
+        assertTrue(b.items.isEmpty());
+    }
+
+    @Test
+    void showsTrendAndDeals() {
+        PriceBook b = new PriceBook();
+        long now = 100 * PriceBook.HOUR;
+        b.addListing("a", "a", "A", new LoreParser.Listing(100, 100, "x"), 1, now);
+        assertTrue(Double.isNaN(PriceBook.trend(b.items.get("a"), now)));
+        b.addListing("a", "a", "A", new LoreParser.Listing(150, 150, "y"), 1, now + 5 * PriceBook.HOUR);
+        assertEquals(50, PriceBook.trend(b.items.get("a"), now + 5 * PriceBook.HOUR), 0.01);
+        assertTrue(PriceBook.isDeal(80, 100));
+        assertFalse(PriceBook.isDeal(81, 100));
+        assertFalse(PriceBook.isDeal(-1, -1));
+    }
+
+    @Test
+    void matchesPriceRules() {
+        assertTrue(PriceRule.BELOW.matches(100, 100, 10));
+        assertFalse(PriceRule.BELOW.matches(101, 100, 10));
+        assertFalse(PriceRule.BELOW.matches(-1, 100, 10));
+        assertTrue(PriceRule.ABOUT.matches(90, 100, 10));
+        assertTrue(PriceRule.ABOUT.matches(110, 100, 10));
+        assertFalse(PriceRule.ABOUT.matches(111, 100, 10));
+
+        PriceBook b = new PriceBook();
+        b.addListing("a", "a", "A", new LoreParser.Listing(50, 50, "x"), 1, 0);
+        b.addListing("a", "a", "A", new LoreParser.Listing(500, 500, "y"), 1, 0);
+        PriceBook.Entry e = b.items.get("a");
+        assertEquals(50, PriceBook.reached(e, PriceRule.BELOW, 60, 10, 0, 1));
+        assertEquals(500, PriceBook.reached(e, PriceRule.ABOUT, 480, 10, 0, 1));
+        // Ein einzelnes teures Angebot heißt nicht, dass der Preis gestiegen ist.
+        assertEquals(-1, PriceBook.reached(e, PriceRule.ABOVE, 100, 10, 0, 1));
+        b.addOrder("a", "a", "A", new LoreParser.Order(120, 5), 0);
+        assertEquals(120, PriceBook.reached(e, PriceRule.ABOVE, 100, 10, 0, 1));
+    }
+
+    @Test
+    void sharesProfiles() {
+        String code = ShareCode.pack("{\"name\":\"Händler ★\"}");
+        assertEquals("{\"name\":\"Händler ★\"}", ShareCode.unpack("  " + code + "\n"));
+        assertNull(ShareCode.unpack("hallo"));
+        assertNull(ShareCode.unpack("HUGO1:!!!"));
+        assertNull(ShareCode.unpack(code.substring(0, code.length() - 8)));
+        assertNull(ShareCode.unpack(ShareCode.pack("a".repeat(1_000_000)))); // Zip-Bombe
+    }
+
+    @Test
+    void suggestsPriceAndMergesVariants() {
+        PriceBook b = new PriceBook();
+        b.addListing("sword", "sword", "S", new LoreParser.Listing(100, 100, "x"), 1, 0);
+        b.addListing("sword|sharpness=5", "sword", "S", new LoreParser.Listing(80, 80, "y"), 1, 0);
+        b.addListing("sword_block", "sword_block", "S", new LoreParser.Listing(1, 1, "z"), 1, 0);
+        assertEquals(80, PriceBook.low(b.find("sword", true), 0, 1));
+        assertEquals(100, PriceBook.low(b.find("sword", false), 0, 1));
+        assertNull(b.find("elytra", true));
+        assertTrue(PriceRule.ANY.matches(5, 0, 10));
+        assertFalse(PriceRule.ANY.matches(-1, 0, 10));
+
+        assertEquals(99, PriceBook.suggest(b.items.get("sword"), 1, 0, 1), 1e-9);
+        b.addListing("sword", "sword", "S", new LoreParser.Listing(110, 110, "v"), 1, 0);
+        b.addListing("sword", "sword", "S", new LoreParser.Listing(5, 5, "w"), 1, 0);
+        assertEquals(60, PriceBook.suggest(b.items.get("sword"), 0, 0, 1), 1e-9); // Schleuderangebot zählt nicht voll
+        assertEquals(-1, PriceBook.suggest(new PriceBook.Entry(), 0, 0, 1));
+    }
+
+    @Test
+    void picksUpdate() throws Exception {
+        assertTrue(Release.newer("1.10.0", "1.9.9"));
+        assertTrue(Release.newer("1.4.1", "1.4"));
+        assertFalse(Release.newer("1.4.0", "1.4"));
+        assertFalse(Release.newer("1.3.9", "1.4.0"));
+
+        String json = """
+                {"tag_name":"v1.5.0","assets":[
+                {"name":"hugoutility-1.5.0+26.4.1.jar","size":5,"digest":"sha256:%1$s","browser_download_url":"https://github.com/Oelweb/HugoSMP-Utility/releases/download/v1.5.0/b.jar"},
+                {"name":"hugoutility-1.5.0+26.4.jar","size":5,"digest":"sha256:%1$s","browser_download_url":"https://github.com/Oelweb/HugoSMP-Utility/releases/download/v1.5.0/a.jar"}]}
+                """.formatted("a".repeat(64));
+        assertTrue(Release.parse(json, "26.4").url().endsWith("a.jar"));
+        assertEquals("hugoutility-1.5.0+26.4.1.jar", Release.parse(json, "26.4.1").fileName());
+        assertNull(Release.parse(json, "26.5"));
+        assertNull(Release.parse(json.replace("v1.5.0\"", "v../../x\""), "26.4"));
+        assertNull(Release.parse(json.replace("github.com/Oelweb", "evil.example"), "26.4"));
+        assertThrows(java.io.IOException.class, () -> Release.parse("{}", "26.4"));
+    }
+
+    @Test
+    void filtersOnlyPlayerSpam() {
+        ChatRules r = new ChatRules();
+        List<String> none = List.of();
+        assertTrue(r.hide("[VIP] Alex: kommt auf discord.gg/abc", "Ich", true, false, 0, none, 0));
+        assertTrue(r.hide("Alex » verkaufe Elytra /ah Alex", "Ich", false, true, 0, none, 0));
+        assertFalse(r.hide("Alex hat dir $500 überwiesen", "Ich", true, true, 1000, none, 0));
+        assertFalse(r.hide("Alex: ich hab dir $500 überwiesen www.x.de", "Ich", true, true, 1000, none, 0));
+        assertFalse(r.hide("Ich: verkaufe Dias", "Ich", true, true, 1000, none, 0));
+        assertFalse(r.hide("Alex: hallo", "Ich", true, true, 1000, none, 0));
+        assertTrue(r.hide("Alex: hallo", "Ich", true, true, 1000, none, 500));
+        assertFalse(r.hide("Alex: hallo", "Ich", true, true, 1000, none, 5000));
+        assertTrue(r.hide("Alex: BLÖD hier", "Ich", false, false, 0, List.of("blöd"), 0));
+        assertEquals("Alex", ChatRules.sender("[VIP] Alex: hi"));
+        assertNull(ChatRules.sender("Willkommen auf dem Server!"));
+    }
+}
