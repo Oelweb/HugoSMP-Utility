@@ -8,3 +8,4 @@ versions/*/run/
 __pycache__/
 # Secret: anyone with this address can post in the channel
 discord-webhook.txt
+logs/

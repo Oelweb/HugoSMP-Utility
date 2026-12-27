@@ -24,7 +24,7 @@ Turn on the rest on their cards in the menu, or with a profile under **General**
 ## Keys (can be changed on the page of each module)
 | Key | Function |
 | --- | --- |
-| Right Shift | Menu, also available through the button in the pause menu (change it under General) |
+| Right Shift | Menu, also available through the button in the pause menu (change it under General or in the controls of the game) |
 | CTRL + C | Copy the name of a block or item; in inventories with Shift the whole description |
 | CTRL + F / CTRL + G | Search the block or item in the AH / at the orders |
 | K | Market window |

@@ -1,6 +1,7 @@
 package de.hugoutility.core;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import de.hugoutility.HugoUtility;
 import de.hugoutility.compat.Compat;
 import de.hugoutility.feature.Containers;
 import de.hugoutility.feature.Copy;
@@ -10,6 +11,7 @@ import de.hugoutility.feature.SellHelp;
 import de.hugoutility.gui.CommandScreen;
 import de.hugoutility.gui.MarketScreen;
 import de.hugoutility.gui.MenuScreen;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -19,7 +21,38 @@ import net.minecraft.world.item.ItemStack;
 
 /** Hands key presses to the modules. */
 public final class Keys {
+    /** Menu key at the last comparison, null before the first one. */
+    private static String menuKey;
+
     private Keys() {}
+
+    /** The menu key can be changed in our menu and in the controls of the game. */
+    public static void tick() {
+        Minecraft mc = Minecraft.getInstance();
+        KeyMapping controls = HugoUtility.MENU_KEY;
+        if (sync(controls, Modules.MENU_KEY)) {
+            Config.save();
+            mc.options.save();
+        }
+        // Keyboard presses arrive in press(); only mouse buttons, or a key pressed without its CTRL, end up here.
+        boolean clicked = false;
+        while (controls.consumeClick()) clicked = true;
+        if (clicked && !Modules.MENU_KEY.ctrl() && mc.player != null && Compat.screen() == null) Compat.open(new MenuScreen());
+    }
+
+    /** The side that changed wins. At the start that is the controls, unless they still have the default. CTRL exists only on our side. */
+    static boolean sync(KeyMapping controls, Setting.Key own) {
+        String theirs = controls.saveString(), ours = own.key().getName();
+        boolean differ = !theirs.equals(ours);
+        if (differ && (menuKey == null ? !controls.isDefault() : !theirs.equals(menuKey))) {
+            own.value = theirs;
+        } else if (differ) {
+            controls.setKey(own.key());
+            KeyMapping.resetMapping();
+        }
+        menuKey = controls.saveString();
+        return differ;
+    }
 
     private static boolean matches(Module m, Setting.Key k, KeyEvent e) {
         return m.on && matches(k, e);

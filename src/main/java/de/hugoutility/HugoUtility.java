@@ -1,16 +1,23 @@
 package de.hugoutility;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import de.hugoutility.shell.Shell;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
+//? if >=26.1 {
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+//?} else {
+/*import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+*///?}
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,6 +26,8 @@ import org.slf4j.LoggerFactory;
 public final class HugoUtility implements ClientModInitializer {
     public static final Logger LOG = LoggerFactory.getLogger("HugoUtility");
     public static final Identifier LOGO = id("logo.png");
+    /** Shown in the controls of the game. */
+    public static final KeyMapping MENU_KEY = new KeyMapping("key.hugoutility.menu", InputConstants.KEY_RSHIFT, KeyMapping.Category.register(id("main")));
 
     public static Identifier id(String path) {
         return Identifier.fromNamespaceAndPath("hugoutility", path);
@@ -26,6 +35,10 @@ public final class HugoUtility implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        //? if >=26.1 {
+        KeyMappingHelper.registerKeyMapping(MENU_KEY);
+        //?} else
+        /*KeyBindingHelper.registerKeyBinding(MENU_KEY);*/
         Shell.start();
         ScreenEvents.AFTER_INIT.register((mc, screen, w, h) -> Shell.hooks.screen(screen));
         ClientTickEvents.END_CLIENT_TICK.register(mc -> Shell.hooks.tick());

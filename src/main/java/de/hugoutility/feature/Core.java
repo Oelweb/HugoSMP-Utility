@@ -54,6 +54,7 @@ public final class Core implements Hooks {
     @Override
     public void tick() {
         Lang.update();
+        Keys.tick();
         if (Minecraft.getInstance().player == null) return;
         ticks++;
         Compat.tick();
