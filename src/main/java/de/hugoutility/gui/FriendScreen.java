@@ -118,7 +118,7 @@ public final class FriendScreen extends BaseScreen {
             input.setValue((input.getValue() + " " + minecraft.player.getBlockX() + " " + minecraft.player.getBlockY() + " " + minecraft.player.getBlockZ()).strip());
             setFocused(input);
         });
-        button(d, x + w - 68, fy, 60, 17, t("Send"), !input.getValue().isBlank(), mx, my, this::submit);
+        button(d, x + w - 68, fy, 60, 17, t("Send"), !input.getValue().isBlank() && Friends.canSay(), mx, my, this::submit);
     }
 
     private void drawTalk(Draw d, int tx, int ty, int tw, int th) {
@@ -165,8 +165,7 @@ public final class FriendScreen extends BaseScreen {
 
     private void submit() {
         String text = input.getValue().strip();
-        if (text.isEmpty()) return;
-        Friends.message(name, text);
+        if (text.isEmpty() || !Friends.message(name, text)) return; // During the cooldown the text stays.
         input.setValue("");
         scroll = 0;
         setFocused(input);

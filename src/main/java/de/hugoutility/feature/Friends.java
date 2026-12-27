@@ -34,7 +34,7 @@ import net.minecraft.client.User;
  */
 public final class Friends {
     private static final String SERVER = "https://hugoutility.oel.best";
-    private static final int SYNC = 15_000, FAST = 5_000, TALKING = 2_000, RETRY = 60_000;
+    private static final int SYNC = 15_000, FAST = 5_000, TALKING = 2_000, RETRY = 60_000, COOLDOWN = 1_000;
     private static final int KEEP = 100;
 
     /** The server said no; the message is its error code. */
@@ -62,6 +62,7 @@ public final class Friends {
     /** Received messages the server may delete now. */
     private static final List<Long> GOT = new ArrayList<>();
     private static String lastSender;
+    private static long saidAt;
 
     private Friends() {}
 
@@ -154,15 +155,23 @@ public final class Friends {
         return circle.friends().stream().mapToInt(f -> unread(f.name())).sum();
     }
 
-    public static void message(String name, String text) {
-        say(name, text, false);
+    /** One message or wave per second. */
+    public static boolean canSay() {
+        return System.currentTimeMillis() - saidAt >= COOLDOWN;
+    }
+
+    /** @return false during the cooldown, nothing was sent then */
+    public static boolean message(String name, String text) {
+        return say(name, text, false);
     }
 
     public static void wave(String name) {
         say(name, "", true);
     }
 
-    private static void say(String name, String text, boolean wave) {
+    private static boolean say(String name, String text, boolean wave) {
+        if (!canSay()) return false;
+        saidAt = System.currentTimeMillis();
         JsonObject body = new JsonObject();
         body.addProperty("to", name);
         body.addProperty("text", text);
@@ -171,6 +180,7 @@ public final class Friends {
             remember(name, new Config.Line(0, true, text, wave, System.currentTimeMillis() / 1000));
             Config.saveTalks();
         });
+        return true;
     }
 
     private static void remember(String name, Config.Line line) {
