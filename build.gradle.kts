@@ -31,9 +31,15 @@ tasks.processResources {
 
 tasks.test { useJUnitPlatform() }
 
-// Finished jars of all versions are collected in build/libs.
+// Finished jars of all Minecraft versions are collected in build/libs.
 tasks.register<Copy>("collectJar") {
     from(tasks.named("jar"))
     into(rootProject.layout.buildDirectory.dir("libs"))
+    // Only the current version stays there.
+    val old = rootProject.fileTree(rootProject.layout.buildDirectory.dir("libs")) {
+        include("hugoutility-*+$mc.jar")
+        exclude("hugoutility-$version.jar")
+    }
+    doLast { old.forEach { it.delete() } }
 }
 tasks.build { dependsOn("collectJar") }
