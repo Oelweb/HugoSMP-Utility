@@ -155,11 +155,6 @@ class LogicTest {
 
     @Test
     void picksUpdate() throws Exception {
-        assertTrue(Release.newer("1.10.0", "1.9.9"));
-        assertTrue(Release.newer("1.4.1", "1.4"));
-        assertFalse(Release.newer("1.4.0", "1.4"));
-        assertFalse(Release.newer("1.3.9", "1.4.0"));
-
         String json = """
                 {"tag_name":"v1.5.0","assets":[
                 {"name":"hugoutility-1.5.0+26.4.1.jar","size":5,"digest":"sha256:%1$s","browser_download_url":"https://github.com/Oelweb/HugoSMP-Utility/releases/download/v1.5.0/b.jar"},
@@ -187,6 +182,8 @@ class LogicTest {
         assertEquals(List.of("Alex"), on.newlyAccepted(asked));
         assertEquals(List.of(), on.cameOnline(asked));
         for (String bad : List.of("", "null", "{}", "[]", "<html>")) assertThrows(java.io.IOException.class, () -> Circle.parse(bad));
+        String id = "069a79f444e94726a5befca90e38aaf5";
+        assertEquals("069a79f4-44e9-4726-a5be-fca90e38aaf5", Circle.parse("{\"friends\":[],\"incoming\":[],\"outgoing\":[],\"users\":[],\"ids\":{\"Alex\":\"" + id + "\"}}").ids().get("Alex").toString());
         // The server calculates the same value in join_id().
         assertEquals("9e29a1c7e189f8085e28348bc0efba1ea1bdbaa2", Circle.joinId("abc"));
     }

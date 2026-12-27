@@ -1,15 +1,25 @@
 package de.hugoutility.compat;
 
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 //? if >=26.1 {
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.PlayerFaceExtractor;
 //?} else {
 /*import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.PlayerFaceRenderer;
 *///?}
+import net.minecraft.client.renderer.PlayerSkinRenderCache;
+import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.world.entity.player.PlayerSkin;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.component.ResolvableProfile;
 
 /** Thin layer over the drawing API, whose methods were renamed in 26.1. */
 public final class Draw {
@@ -92,6 +102,18 @@ public final class Draw {
 
     public void image(Identifier texture, int x, int y, int w, int h) {
         g.blit(texture, x, y, x + w, y + h, 0, 1, 0, 1);
+    }
+
+    private static final Map<UUID, Supplier<PlayerSkinRenderCache.RenderInfo>> SKINS = new HashMap<>();
+
+    /** Head of a player; the default skin until the real one has been loaded. */
+    public void head(UUID id, int x, int y, int size) {
+        PlayerSkin skin = id == null ? DefaultPlayerSkin.getDefaultSkin() : SKINS.computeIfAbsent(id,
+                i -> Minecraft.getInstance().playerSkinRenderCache().createLookup(ResolvableProfile.createUnresolved(i))).get().playerSkin();
+        //? if >=26.1 {
+        PlayerFaceExtractor.extractRenderState(g, skin, x, y, size);
+        //?} else
+        /*PlayerFaceRenderer.draw(g, skin, x, y, size);*/
     }
 
     public void clip(int x, int y, int w, int h) {

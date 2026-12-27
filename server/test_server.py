@@ -53,6 +53,7 @@ class ServerTest(unittest.TestCase):
         a, b = self.login("Alex"), self.login("Ben")
         self.s.sync(a)
         self.assertEqual(["Alex", "Ben"], self.s.sync(b)["users"])
+        self.assertEqual({"Alex": "id-Alex", "Ben": "id-Ben"}, self.s.sync(b)["ids"])
         self.now += ONLINE + 1
         self.assertEqual(["Ben"], self.s.sync(b)["users"])
 

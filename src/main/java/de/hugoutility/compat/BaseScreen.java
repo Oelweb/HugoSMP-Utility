@@ -49,7 +49,7 @@ public abstract class BaseScreen extends Screen {
     /** Clickable button with a soft hover. */
     protected void button(Draw d, int x, int y, int w, int h, String text, boolean active, int mx, int my, Runnable click) {
         boolean hover = hit(x, y, w, h, mx, my, click);
-        String key = text + "@" + x;
+        String key = text + "@" + x + "," + y;
         Theme.button(d, x, y, w, h, text, anim.to(key, hover), active ? 1 : 0);
     }
 

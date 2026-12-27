@@ -2,11 +2,7 @@ package de.hugoutility.compat;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import java.util.List;
-import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
 import java.util.stream.Stream;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.minecraft.client.Minecraft;
@@ -15,7 +11,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemContainerContents;
@@ -92,24 +87,6 @@ public final class Compat {
         return Screens.getWidgets(screen);
         //?} else
         /*return Screens.getButtons(screen);*/
-    }
-
-    public static void hud(Identifier id, Consumer<Draw> renderer) {
-        //? if >=26.4 {
-        HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, id, g -> renderer.accept(new Draw(g)));
-        //?} else
-        /*HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, id, (g, delta) -> renderer.accept(new Draw(g)));*/
-    }
-
-    public static void hideScoreboardWhen(BooleanSupplier hidden) {
-        HudElementRegistry.replaceElement(VanillaHudElements.SCOREBOARD, old ->
-            //? if >=26.4 {
-            g -> { if (!hidden.getAsBoolean()) old.extractRenderState(g); }
-            //?} else if >=26.1 {
-            /*(g, delta) -> { if (!hidden.getAsBoolean()) old.extractRenderState(g, delta); }
-            *///?} else
-            /*(g, delta) -> { if (!hidden.getAsBoolean()) old.render(g, delta); }*/
-        );
     }
 
     public static void afterDraw(Screen screen, ScreenDraw draw) {

@@ -129,12 +129,13 @@ class Service:
         names = []
         for i in range(0, len(marks), 500):
             part = marks[i:i + 500]
-            names += [r[0] for r in self.db.execute(f"SELECT name FROM users WHERE name<>'' AND uuid IN ({','.join('?' * len(part))})", part)]
+            names += self.db.execute(f"SELECT name, uuid FROM users WHERE name<>'' AND uuid IN ({','.join('?' * len(part))})", part).fetchall()
         return {
             "friends": [{"name": n, "online": u in self.online} for u, n, ok, _ in rows if ok],
             "incoming": [n for _, n, ok, mine in rows if not ok and not mine],
             "outgoing": [n for _, n, ok, mine in rows if not ok and mine],
-            "users": sorted(names, key=str.lower),
+            "users": sorted((n for n, _ in names), key=str.lower),
+            "ids": {**dict(names), **{n: u for u, n, _, _ in rows}},  # For the heads
         }
 
     def friend(self, token, action, name):

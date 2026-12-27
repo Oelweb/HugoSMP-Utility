@@ -19,11 +19,15 @@ import de.hugoutility.feature.Toasts;
 import de.hugoutility.feature.Updater;
 import de.hugoutility.feature.Wallet;
 import de.hugoutility.logic.Circle;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
@@ -40,6 +44,8 @@ public final class MenuScreen extends BaseScreen {
     private static int category = 0;
     /** Opened module; null = card view. */
     private static Module opened;
+    /** Friends, requests, players, settings. */
+    private static int friendTab;
 
     private final Map<Setting.Text, EditBox> boxes = new HashMap<>();
     private EditBox search, profileName, friendName;
@@ -78,9 +84,13 @@ public final class MenuScreen extends BaseScreen {
             profileName.setVisible(false);
         }
         if (opened == Modules.FRIENDS) {
-            friendName = addRenderableWidget(field(0, 0, settingWidth() - 92, t("Player name")));
+            friendName = addRenderableWidget(field(0, 0, contentWidth() - 10, t("Search or add a player…")));
             friendName.setMaxLength(16);
             friendName.setVisible(false);
+            friendName.setResponder(v -> {
+                scroll = scrollShown = 0;
+                pageSince = System.currentTimeMillis();
+            });
         }
         for (Setting<?> s : opened.settings) {
             if (!(s instanceof Setting.Text t)) continue;
@@ -252,9 +262,10 @@ public final class MenuScreen extends BaseScreen {
 
     private int drawSettings(Draw d, int cy, int top, int height, int mx, int my) {
         Module m = opened;
+        if (m == Modules.FRIENDS) return drawFriends(d, cy, top, height, mx, my);
         int sw = settingWidth(), sx = contentX() + Math.round(24 * (1 - Anim.since(pageSince, 0, 190)));
         cy += 2;
-        if (m != Modules.GENERAL && m != Modules.FRIENDS) {
+        if (m != Modules.GENERAL) {
             button(d, sx, cy, 56, 15, t("‹ Back"), false, mx, my, () -> show(null));
             cy += 21;
         }
@@ -274,7 +285,6 @@ public final class MenuScreen extends BaseScreen {
             cy += 10;
         }
         cy += 7;
-        if (m == Modules.FRIENDS) cy = drawFriends(d, sx, cy, sw, top, height, mx, my);
         for (Setting<?> s : m.settings) {
             if (s == Modules.HUE && !Modules.COLOR.value.equals("Custom")) continue;
             cy = drawSetting(d, s, sx, cy, sw, top, height, mx, my) + 4;
@@ -300,69 +310,128 @@ public final class MenuScreen extends BaseScreen {
         return cy;
     }
 
-    private int drawFriends(Draw d, int sx, int cy, int sw, int top, int height, int mx, int my) {
+    /** Own page instead of plain settings: search field, tabs and cards with heads. */
+    private int drawFriends(Draw d, int cy, int top, int height, int mx, int my) {
         Circle c = Friends.circle();
-        frameField(d, sx, cy + 1, sw - 82, getFocused() == friendName);
-        placeBox(friendName, sx + 5, cy + 1, top, height);
-        button(d, sx + sw - 80, cy, 80, 18, t("Send request"), false, mx, my, () -> {
-            Friends.add(friendName.getValue().strip());
-            friendName.setValue("");
-        });
-        cy += 23;
+        int fx = contentX(), fw = contentWidth();
+        cy += 2;
+        d.push(fx, cy + 2, 1.4f);
+        d.text(t("Friends"), 0, 0, Theme.TEXT);
+        d.pop();
+        long online = c.friends().stream().filter(Circle.Friend::online).count();
         String problem = Friends.problem();
-        if (problem != null) {
-            d.clipped(problem, sx, cy, sw, Theme.YELLOW);
-            cy += 14;
+        int tx = fx + Math.round(font.width(t("Friends")) * 1.4f) + 8;
+        d.clipped(problem != null ? problem : t("%s online", online), tx, cy + 5, fx + fw - 30 - tx, problem != null ? Theme.YELLOW : online > 0 ? Theme.GREEN : Theme.MUTED);
+        hit(fx + fw - 30, cy - 2, 30, 18, mx, my, () -> Modules.FRIENDS.on = !Modules.FRIENDS.on);
+        Theme.toggle(d, fx + fw - 24, cy + 3, anim.to("onfriends", Modules.FRIENDS.on));
+        cy += 19;
+
+        frameField(d, fx, cy, fw, getFocused() == friendName);
+        placeBox(friendName, fx + 5, cy, top, height);
+        cy += 20;
+
+        String q = friendName.getValue().strip().toLowerCase(Locale.ROOT);
+        int tw = (fw - 18 - 9) / 3;
+        boolean wide = tw >= 70; // Otherwise there is no space for the numbers.
+        String[] tabs = {t("Friends") + count(wide, c.friends().size()), t("Requests") + count(wide, c.incoming().size()), t("Players") + count(wide, c.users().size()), "⚙"};
+        for (int i = 0; i < tabs.length; i++) {
+            int tab = i;
+            button(d, fx + i * (tw + 3), cy, i == 3 ? fw - 3 * (tw + 3) : tw, 17, tabs[i], q.isEmpty() && friendTab == i, mx, my, () -> {
+                friendTab = tab;
+                friendName.setValue("");
+                scroll = scrollShown = 0;
+                pageSince = System.currentTimeMillis();
+            });
         }
-        if (!c.incoming().isEmpty()) cy = heading(d, t("Requests"), sx, cy);
-        for (String name : c.incoming()) {
-            person(d, sx, cy, sw - 92, name, t("wants to be your friend"), Theme.YELLOW);
-            button(d, sx + sw - 90, cy, 72, 18, t("Accept"), false, mx, my, () -> Friends.add(name));
-            button(d, sx + sw - 16, cy, 16, 18, "x", false, mx, my, () -> Friends.remove(name));
-            cy += 21;
+        cy += 22;
+
+        if (q.isEmpty() && friendTab == 3) {
+            for (FormattedCharSequence line : font.split(Component.literal(t(Modules.FRIENDS.description)), fw)) {
+                d.text(line, fx, cy, Theme.MUTED);
+                cy += 10;
+            }
+            cy += 6;
+            for (Setting<?> s : Modules.FRIENDS.settings) cy = drawSetting(d, s, fx, cy, fw, top, height, mx, my) + 4;
+            return cy;
         }
-        cy = heading(d, t("Friends"), sx, cy);
-        if (c.friends().isEmpty()) {
-            d.clipped(t("Nobody yet. Your friend needs HugoUtility too."), sx, cy, sw, Theme.MUTED);
-            cy += 14;
+
+        List<String> friends = c.friends().stream().sorted(Comparator.comparing(f -> !f.online())).map(Circle.Friend::name).toList();
+        Set<String> names = new LinkedHashSet<>();
+        if (!q.isEmpty() || friendTab == 1) names.addAll(c.incoming());
+        if (!q.isEmpty() || friendTab == 0) names.addAll(friends);
+        if (!q.isEmpty() || friendTab == 1) names.addAll(c.outgoing());
+        if (!q.isEmpty() || friendTab == 2) names.addAll(c.users());
+        names.removeIf(n -> !n.toLowerCase(Locale.ROOT).contains(q));
+
+        String typed = friendName.getValue().strip();
+        if (typed.matches("\\w{3,16}") && names.stream().noneMatch(typed::equalsIgnoreCase)) {
+            button(d, fx, cy, fw, 20, t("Send a request to %s", typed), true, mx, my, this::sendRequest);
+            cy += 25;
         }
-        for (boolean online : new boolean[] {true, false}) {
-            for (Circle.Friend f : c.friends()) {
-                if (f.online() != online) continue;
-                person(d, sx, cy, sw - 18, f.name(), online ? "online" : "offline", online ? Theme.GREEN : Theme.LINE);
-                button(d, sx + sw - 16, cy, 16, 18, "x", false, mx, my, () -> {
-                    if (Market.confirmed("friend" + f.name(), t("Remove %s as a friend? Click again.", f.name()))) Friends.remove(f.name());
+        if (names.isEmpty()) {
+            if (!q.isEmpty()) return cy;
+            d.centered(friendTab == 0 ? t("Nobody here yet") : friendTab == 1 ? t("No open requests") : t("Nobody is online with the mod"), fx + fw / 2, cy + 26, Theme.TEXT);
+            d.centered(t("Type a name above to add someone"), fx + fw / 2, cy + 39, Theme.MUTED);
+            return cy + 50;
+        }
+        int columns = fw >= 270 ? 2 : 1, cw = (fw - GAP * (columns - 1)) / columns, i = 0;
+        for (String name : names) {
+            int slide = Math.round(14 * (1 - Anim.since(pageSince, Math.min(i, 12) * 25, 190)));
+            person(d, c, name, fx + i % columns * (cw + GAP), cy + i / columns * 36 + slide, cw, mx, my);
+            i++;
+        }
+        return cy + (names.size() + columns - 1) / columns * 36;
+    }
+
+    private static String count(boolean wide, int n) {
+        return wide && n > 0 ? " " + n : "";
+    }
+
+    private void sendRequest() {
+        Friends.add(friendName.getValue().strip());
+        friendName.setValue("");
+        friendTab = 1;
+    }
+
+    /** The buttons depend on how we know this player. */
+    private void person(Draw d, Circle c, String name, int px, int py, int pw, int mx, int my) {
+        boolean friend = Friends.isFriend(name), incoming = c.incoming().contains(name), outgoing = c.outgoing().contains(name);
+        boolean online = Friends.hasMod(name), self = name.equalsIgnoreCase(minecraft.getUser().getName());
+        float hover = anim.to("person" + name, hit(px, py, pw, 31, mx, my, () -> { }));
+        d.fill(px, py, pw, 31, Theme.BLACK);
+        d.fill(px + 1, py + 1, pw - 2, 29, Theme.mix(Theme.CARD, Theme.HOVER, hover));
+        d.fill(px + 1, py + 1, 2, 29, incoming ? Theme.YELLOW : friend && online ? Theme.GREEN : Theme.LINE);
+        d.fill(px + 6, py + 4, 23, 23, Theme.BLACK);
+        d.head(c.ids().get(name), px + 7, py + 5, 21);
+        if (!online) d.fill(px + 7, py + 5, 21, 21, 0x90100B14);
+        d.fill(px + 24, py + 22, 7, 7, Theme.BLACK);
+        d.fill(px + 25, py + 23, 5, 5, online ? Theme.GREEN : Theme.MUTED);
+
+        int right = px + pw - 5;
+        if (!self) {
+            if (friend || incoming || outgoing) {
+                right -= 16;
+                button(d, right, py + 7, 16, 17, "x", false, mx, my, () -> {
+                    if (!friend || Market.confirmed("friend" + name, t("Remove %s as a friend? Click again.", name))) Friends.remove(name);
                 });
-                cy += 21;
+            }
+            if (friend && online) {
+                right -= 27;
+                button(d, right, py + 7, 25, 17, "TPA", false, mx, my, () -> Compat.open(new ChatScreen("/tpa " + name, false)));
+                right -= 18;
+                button(d, right, py + 7, 16, 17, "✉", false, mx, my, () -> Compat.open(new ChatScreen("/msg " + name + " ", false)));
+            } else if (incoming) {
+                right -= 18;
+                button(d, right, py + 7, 16, 17, "✔", true, mx, my, () -> Friends.add(name));
+            } else if (!friend && !outgoing) {
+                right -= 16;
+                button(d, right, py + 7, 16, 17, "+", false, mx, my, () -> Friends.add(name));
             }
         }
-        for (String name : c.outgoing()) {
-            person(d, sx, cy, sw - 18, name, t("request sent"), Theme.MUTED);
-            button(d, sx + sw - 16, cy, 16, 18, "x", false, mx, my, () -> Friends.remove(name));
-            cy += 21;
-        }
-        cy = heading(d, t("Online with HugoUtility: %s", c.users().size()), sx, cy + 4);
-        for (String name : c.users()) {
-            boolean open = !Friends.isFriend(name) && !c.incoming().contains(name) && !c.outgoing().contains(name) && !name.equalsIgnoreCase(minecraft.getUser().getName());
-            person(d, sx, cy, open ? sw - 18 : sw, name, "", Theme.accent);
-            if (open) button(d, sx + sw - 16, cy, 16, 18, "+", false, mx, my, () -> Friends.add(name));
-            cy += 21;
-        }
-        return cy + 4;
-    }
-
-    private static int heading(Draw d, String text, int sx, int cy) {
-        d.text(text, sx, cy, Theme.accentLight);
-        return cy + 13;
-    }
-
-    private void person(Draw d, int px, int cy, int pw, String name, String state, int color) {
-        d.fill(px, cy, pw, 18, Theme.BLACK);
-        d.fill(px + 1, cy + 1, pw - 2, 16, Theme.CARD);
-        d.fill(px + 7, cy + 7, 4, 4, color);
-        int nw = font.width(name);
-        d.clipped(name, px + 17, cy + 5, pw - 22, Theme.TEXT);
-        if (pw - nw > 50) d.clipped(state, px + 23 + nw, cy + 5, pw - nw - 28, Theme.MUTED);
+        int nx = px + 36, nw = right - nx - 3;
+        d.clipped(name, nx, py + 6, nw, Theme.TEXT);
+        d.clipped(self ? t("You") : incoming ? t("Wants to be your friend") : outgoing ? t("Request sent") : friend ? online ? "Online" : "Offline" : t("Has the mod"),
+                nx, py + 17, nw, incoming ? Theme.YELLOW : friend && online ? Theme.GREEN : Theme.MUTED);
     }
 
     private int drawProfiles(Draw d, int sx, int cy, int sw, int mx, int my) {
@@ -506,6 +575,10 @@ public final class MenuScreen extends BaseScreen {
             // Without a menu key the button in the pause menu remains.
             binding.value = e.key() == InputConstants.KEY_ESCAPE ? Setting.Key.NONE : (e.hasControlDown() ? "ctrl+" : "") + key.getName();
             binding = null;
+            return true;
+        }
+        if (e.key() == InputConstants.KEY_RETURN && friendName != null && getFocused() == friendName && !friendName.getValue().isBlank()) {
+            sendRequest();
             return true;
         }
         if (e.key() == InputConstants.KEY_ESCAPE && opened != null) {

@@ -2,7 +2,6 @@ package de.hugoutility.feature;
 
 import static de.hugoutility.core.Lang.t;
 
-import de.hugoutility.HugoUtility;
 import de.hugoutility.compat.BaseScreen;
 import de.hugoutility.compat.Compat;
 import de.hugoutility.compat.Draw;
@@ -106,15 +105,13 @@ public final class Hud {
 
     private Hud() {}
 
-    public static void init() {
-        Compat.hud(HugoUtility.id("hud"), d -> {
-            if (Minecraft.getInstance().player == null || Compat.screen() instanceof HudEditorScreen) return;
-            ANIM.frame();
-            Theme.update();
-            for (Widget w : WIDGETS) if (w.active()) draw(d, w, w.rows.get());
-            // Containers and our own screens draw the toasts themselves so that they lie on top.
-            if (!(Compat.screen() instanceof AbstractContainerScreen<?>) && !(Compat.screen() instanceof BaseScreen)) Toasts.draw(d);
-        });
+    static void draw(Draw d) {
+        if (Minecraft.getInstance().player == null || Compat.screen() instanceof HudEditorScreen) return;
+        ANIM.frame();
+        Theme.update();
+        for (Widget w : WIDGETS) if (w.active()) draw(d, w, w.rows.get());
+        // Containers and our own screens draw the toasts themselves so that they lie on top.
+        if (!(Compat.screen() instanceof AbstractContainerScreen<?>) && !(Compat.screen() instanceof BaseScreen)) Toasts.draw(d);
     }
 
     /** Shows sample values in the editor if there is nothing to display right now. */

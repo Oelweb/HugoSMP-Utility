@@ -1,7 +1,7 @@
 package de.hugoutility.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
-import de.hugoutility.feature.Zoom;
+import de.hugoutility.shell.Shell;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
@@ -10,7 +10,7 @@ import org.spongepowered.asm.mixin.injection.At;
 abstract class ZoomMixin {
     @ModifyReturnValue(method = "calculateFov", at = @At("RETURN"))
     private float hugoutility$zoom(float fov) {
-        return fov / Zoom.factor();
+        return fov / Shell.hooks.zoom();
     }
 }
 //?} else {
@@ -19,7 +19,7 @@ abstract class ZoomMixin {
     @ModifyReturnValue(method = "getFov", at = @At("RETURN"))
     private float hugoutility$zoom(float fov, net.minecraft.client.Camera camera, float delta, boolean useFovSetting) {
         // false = hand, which should not zoom along
-        return useFovSetting ? fov / Zoom.factor() : fov;
+        return useFovSetting ? fov / Shell.hooks.zoom() : fov;
     }
 }
 *///?}

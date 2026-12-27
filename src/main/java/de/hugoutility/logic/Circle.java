@@ -6,19 +6,22 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 /** What the friend server knows for us: friends, open requests and everyone who is online with the mod. */
-public record Circle(List<Friend> friends, List<String> incoming, List<String> outgoing, List<String> users, Set<String> friendNames, Set<String> userNames) {
+public record Circle(List<Friend> friends, List<String> incoming, List<String> outgoing, List<String> users, Set<String> friendNames, Set<String> userNames, Map<String, UUID> ids) {
     public record Friend(String name, boolean online) {}
 
-    private record Answer(List<Friend> friends, List<String> incoming, List<String> outgoing, List<String> users) {}
+    private record Answer(List<Friend> friends, List<String> incoming, List<String> outgoing, List<String> users, Map<String, String> ids) {}
 
-    public static final Circle EMPTY = new Circle(List.of(), List.of(), List.of(), List.of(), Set.of(), Set.of());
+    public static final Circle EMPTY = new Circle(List.of(), List.of(), List.of(), List.of(), Set.of(), Set.of(), Map.of());
 
     public static Circle parse(String json) throws IOException {
         try {
@@ -26,8 +29,10 @@ public record Circle(List<Friend> friends, List<String> incoming, List<String> o
             Set<String> friendNames = new HashSet<>(), userNames = new HashSet<>();
             a.friends.forEach(f -> friendNames.add(f.name.toLowerCase(Locale.ROOT)));
             a.users.forEach(u -> userNames.add(u.toLowerCase(Locale.ROOT)));
-            return new Circle(List.copyOf(a.friends), List.copyOf(a.incoming), List.copyOf(a.outgoing), List.copyOf(a.users), friendNames, userNames);
-        } catch (JsonParseException | NullPointerException e) {
+            Map<String, UUID> ids = new HashMap<>();
+            if (a.ids != null) a.ids.forEach((name, id) -> ids.put(name, UUID.fromString(id.replaceFirst("(.{8})(.{4})(.{4})(.{4})(.{12})", "$1-$2-$3-$4-$5"))));
+            return new Circle(List.copyOf(a.friends), List.copyOf(a.incoming), List.copyOf(a.outgoing), List.copyOf(a.users), friendNames, userNames, ids);
+        } catch (JsonParseException | NullPointerException | IllegalArgumentException e) {
             throw new IOException("Unexpected answer from the friend server", e);
         }
     }

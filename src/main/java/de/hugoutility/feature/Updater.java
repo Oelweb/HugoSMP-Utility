@@ -8,63 +8,32 @@ import de.hugoutility.compat.Compat;
 import de.hugoutility.compat.Draw;
 import de.hugoutility.core.Modules;
 import de.hugoutility.gui.Theme;
+import de.hugoutility.gui.UpdateScreen;
 import de.hugoutility.logic.Release;
+import de.hugoutility.shell.Shell;
 import java.io.IOException;
-import java.nio.file.DirectoryStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
-import net.fabricmc.loader.api.FabricLoader;
-import net.fabricmc.loader.api.ModContainer;
-import net.fabricmc.loader.api.metadata.ModOrigin;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 
 /**
- * Looks for a new version on GitHub and puts it next to the running jar, which Windows locks.
- * Fabric picks the newer one on the next start, then {@link #cleanUp} removes the old one.
+ * Looks for a new version on GitHub. It is installed when the game closes, or on request right away
+ * in the running game (see {@link Shell}).
  */
 public final class Updater {
-    private enum State { IDLE, SEARCHING, CURRENT, AVAILABLE, LOADING, READY, FAILED }
+    private enum State { IDLE, SEARCHING, CURRENT, AVAILABLE, LOADING, READY, INSTALLING, FAILED }
 
     private static final int W = 176, H = 22;
-    private static final ModContainer MOD = FabricLoader.getInstance().getModContainer("hugoutility").orElseThrow();
-    /** e.g. "1.4.0" and "26.4.1" from "1.4.0+26.4.1". */
-    private static final String[] VERSION = MOD.getMetadata().getVersion().getFriendlyString().split("\\+", 2);
-
     private static volatile State state = State.IDLE;
     private static volatile Release release;
     private static volatile double progress;
     private static volatile long changedAt;
     private static boolean startSearched;
+    /** Set if the running game cannot take this update. */
+    private static volatile boolean needsRestart;
 
     private Updater() {}
-
-    public static String version() {
-        return VERSION[0];
-    }
-
-    /** Our own jar, or null in the development environment. */
-    private static Path jar() {
-        if (MOD.getOrigin().getKind() != ModOrigin.Kind.PATH) return null;
-        Path p = MOD.getOrigin().getPaths().getFirst();
-        return p.toString().endsWith(".jar") ? p : null;
-    }
-
-    /** Deletes older HugoUtility jars for the same Minecraft version next to the running one. */
-    public static void cleanUp() {
-        Path own = jar();
-        if (own == null) return;
-        try (DirectoryStream<Path> files = Files.newDirectoryStream(own.toAbsolutePath().getParent(), "hugoutility-*+" + VERSION[1] + ".jar")) {
-            for (Path p : files) {
-                String v = p.getFileName().toString().replaceFirst("^hugoutility-", "").split("\\+")[0];
-                if (v.matches("\\d{1,5}(\\.\\d{1,5}){1,3}") && Release.newer(version(), v) && !Files.isSameFile(p, own)) Files.delete(p);
-            }
-        } catch (IOException e) {
-            HugoUtility.LOG.warn("Could not delete the old version", e);
-        }
-    }
 
     private static void set(State s) {
         changedAt = System.currentTimeMillis();
@@ -72,14 +41,15 @@ public final class Updater {
     }
 
     private static boolean busy() {
-        return state == State.SEARCHING || state == State.LOADING;
+        return state == State.SEARCHING || state == State.LOADING || state == State.INSTALLING;
     }
 
     public static void search() {
         if (busy() || state == State.READY) return;
+        needsRestart = false;
         run(State.SEARCHING, () -> {
-            Release r = Release.latest(VERSION[1]);
-            if (r == null || !Release.newer(r.version(), version())) {
+            Release r = Release.latest(Shell.minecraft());
+            if (r == null || !Shell.newer(r.version(), Shell.version())) {
                 set(State.CURRENT);
                 return;
             }
@@ -90,11 +60,10 @@ public final class Updater {
     }
 
     private static void load(Release r) throws IOException, InterruptedException {
-        Path own = jar();
-        if (own == null) throw new IOException("Not running from a jar");
+        if (Shell.jar() == null) throw new IOException("Not running from a jar");
         progress = 0;
         set(State.LOADING);
-        r.download(own.toAbsolutePath().getParent(), p -> progress = p);
+        Shell.stage(r.download(Shell.staging(), p -> progress = p));
         finish(State.READY);
     }
 
@@ -123,32 +92,82 @@ public final class Updater {
 
     public static String text() {
         return switch (state) {
-            case IDLE -> "Version " + version();
+            case IDLE -> "Version " + Shell.version();
             case SEARCHING -> t("Searching for updates…");
-            case CURRENT -> t("Version %s is up to date", version());
+            case CURRENT -> t("Version %s is up to date", Shell.version());
             case AVAILABLE -> t("Version %s is available", release.version());
             case LOADING -> t("Loading %s… %s %%", release.version(), Math.round(progress * 100));
             case READY -> t("%s ready after restart", release.version());
+            case INSTALLING -> t("Installing %s…", release.version());
             case FAILED -> t("Update did not work");
         };
     }
 
     /** Button label, or null if there is nothing to do right now. */
     public static String action() {
-        return state == State.AVAILABLE ? t("Load now") : busy() || state == State.READY ? null : t("Search");
+        return state == State.AVAILABLE || state == State.READY ? t("Update") : busy() ? null : t("Search");
     }
 
     public static void act() {
+        if (state == State.AVAILABLE || state == State.READY) Compat.open(new UpdateScreen());
+        else search();
+    }
+
+    public static boolean ready() {
+        return state == State.READY;
+    }
+
+    public static boolean working() {
+        return busy();
+    }
+
+    public static boolean needsRestart() {
+        return needsRestart;
+    }
+
+    public static String next() {
+        return release == null ? "" : release.version();
+    }
+
+    /** Download only; the update is installed when the game closes. */
+    public static void download() {
         Release r = release;
         if (state == State.AVAILABLE) run(State.LOADING, () -> load(r));
-        else search();
+    }
+
+    /** Early access: replaces the running version without a restart. */
+    public static void installNow() {
+        Release r = release;
+        boolean loaded = state == State.READY;
+        if (!loaded && state != State.AVAILABLE) return;
+        run(loaded ? State.INSTALLING : State.LOADING, () -> {
+            if (!loaded) {
+                progress = 0;
+                Shell.stage(r.download(Shell.staging(), p -> progress = p));
+                set(State.INSTALLING);
+            }
+            if (!Shell.fits()) {
+                needsRestart = true;
+                set(State.READY);
+                return;
+            }
+            Minecraft.getInstance().execute(() -> {
+                try {
+                    Shell.install(r.version());
+                } catch (IOException | ReflectiveOperationException e) {
+                    HugoUtility.LOG.error("Could not install the update in the running game", e);
+                    needsRestart = true;
+                    set(State.READY);
+                }
+            });
+        });
     }
 
     /** Progress bar; while searching a piece moves back and forth. */
     public static void bar(Draw d, int x, int y, int w) {
         if (!busy() && state != State.READY) return;
         d.fill(x, y, w, 3, Theme.BLACK);
-        if (state == State.SEARCHING) {
+        if (state == State.SEARCHING || state == State.INSTALLING) {
             int part = w / 4;
             double swing = (1 - Math.cos((System.currentTimeMillis() - changedAt) / 350.0)) / 2;
             d.fill(x + (int) ((w - part) * swing), y, part, 3, Theme.accent);
@@ -175,7 +194,7 @@ public final class Updater {
         });
         ScreenMouseEvents.allowMouseClick(screen).register((s, e) -> {
             if (state != State.AVAILABLE || e.button() != InputConstants.MOUSE_BUTTON_LEFT || !inside(e.x(), e.y())) return true;
-            act();
+            download();
             return false;
         });
     }

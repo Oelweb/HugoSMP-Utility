@@ -1,7 +1,7 @@
 package de.hugoutility.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyReturnValue;
-import de.hugoutility.feature.Players;
+import de.hugoutility.shell.Shell;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
@@ -13,6 +13,6 @@ import org.spongepowered.asm.mixin.injection.At;
 abstract class NameTagMixin {
     @ModifyReturnValue(method = "getNameTag", at = @At("RETURN"))
     private Component hugoutility$tag(Component shown, Entity entity) {
-        return shown != null && entity instanceof Player p ? Players.nameTag(shown, p.getGameProfile().name()) : shown;
+        return shown != null && entity instanceof Player p ? Shell.hooks.nameTag(shown, p.getGameProfile().name()) : shown;
     }
 }

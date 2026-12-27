@@ -1,0 +1,5 @@
+{
+  "providers": [
+    { "type": "bitmap", "file": "hugoutility:font/logo.png", "height": 9, "ascent": 8, "chars": ["\uE000"] }
+  ]
+}

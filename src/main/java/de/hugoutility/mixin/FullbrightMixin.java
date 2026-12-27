@@ -1,7 +1,7 @@
 package de.hugoutility.mixin;
 
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
-import de.hugoutility.core.Modules;
+import de.hugoutility.shell.Shell;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
@@ -16,6 +16,6 @@ abstract class FullbrightMixin {
     @ModifyExpressionValue(method = "updateLightTexture", at = @At(value = "INVOKE", target = "Ljava/lang/Double;floatValue()F", ordinal = 1))
 *///?}
     private float hugoutility$gamma(float gamma) {
-        return Modules.FULLBRIGHT.on ? 15f : gamma;
+        return Shell.hooks.fullbright() ? 15f : gamma;
     }
 }

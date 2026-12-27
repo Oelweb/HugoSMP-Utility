@@ -75,6 +75,10 @@ public final class Friends {
         return Minecraft.getInstance().player == null ? t("Join a server first") : t("Connecting…");
     }
 
+    static void stop() {
+        THREAD.shutdown();
+    }
+
     public static void tick() {
         if (!Modules.FRIENDS.on) {
             circle = Circle.EMPTY;

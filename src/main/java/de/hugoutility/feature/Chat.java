@@ -8,8 +8,6 @@ import de.hugoutility.logic.ChatRules;
 import de.hugoutility.logic.Money;
 import java.util.Locale;
 import java.util.OptionalDouble;
-import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
-import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
@@ -21,14 +19,7 @@ public final class Chat {
 
     private Chat() {}
 
-    public static void init() {
-        ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> receive(message, overlay));
-        ClientReceiveMessageEvents.ALLOW_CHAT.register((message, signed, sender, type, time) -> receive(message, false));
-        ClientReceiveMessageEvents.MODIFY_GAME.register(Players::chat);
-        ClientSendMessageEvents.ALLOW_COMMAND.register(Chat::allowCommand);
-    }
-
-    private static boolean receive(Component message, boolean overlay) {
+    static boolean receive(Component message, boolean overlay) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return true;
         String text = message.getString();
@@ -51,7 +42,7 @@ public final class Chat {
         Toasts.alarm(text);
     }
 
-    private static boolean allowCommand(String command) {
+    static boolean allowCommand(String command) {
         if (Minecraft.getInstance().player == null) return true;
         String[] args = command.strip().split("\\s+");
         String name = args[0].toLowerCase(Locale.ROOT);

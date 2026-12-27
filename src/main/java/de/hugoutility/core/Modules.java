@@ -113,8 +113,8 @@ public final class Modules {
     public static final Setting.Text TRUSTED = PAY_GUARD.text("trusted", "Trusted players (comma)", "");
 
     public static final Module FRIENDS = module(CHAT, "friends", "Friends", Items.CAKE, true, "Requests, who has the mod",
-            "★ marks friends and H marks players with the mod, in the tab list and above the head. Your name goes to the HugoUtility server for this. Off = no connection.");
-    public static final Setting.Bool FRIENDS_BADGE = FRIENDS.bool("badge", "Show H next to players with the mod", true);
+            "★ marks friends and our logo marks players with the mod, in the tab list and above the head. Your name goes to the HugoUtility server for this. Off = no connection.");
+    public static final Setting.Bool FRIENDS_BADGE = FRIENDS.bool("badge", "Show the logo next to players with the mod", true);
     public static final Setting.Bool FRIENDS_ONLINE = FRIENDS.bool("online", "Report when friends come online", true);
 
     public static final Module PLAYERS = module(CHAT, "players", "Player notes", Items.WRITABLE_BOOK, true, "Friend, trader, scammer",

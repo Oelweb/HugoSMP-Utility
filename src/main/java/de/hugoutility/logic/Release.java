@@ -57,17 +57,8 @@ public record Release(String version, String fileName, String url, long size, St
         }
     }
 
-    public static boolean newer(String a, String b) {
-        String[] x = a.split("\\."), y = b.split("\\.");
-        for (int i = 0; i < Math.max(x.length, y.length); i++) {
-            int c = Integer.compare(i < x.length ? Integer.parseInt(x[i]) : 0, i < y.length ? Integer.parseInt(y[i]) : 0);
-            if (c != 0) return c > 0;
-        }
-        return false;
-    }
-
     /** Loads into a temporary file first; only a complete jar with the right checksum gets the real name. */
-    public void download(Path folder, DoubleConsumer progress) throws IOException, InterruptedException {
+    public Path download(Path folder, DoubleConsumer progress) throws IOException, InterruptedException {
         Path tmp = folder.resolve(TEMP);
         try (HttpClient http = client()) {
             HttpResponse<InputStream> r = http.send(request(url), HttpResponse.BodyHandlers.ofInputStream());
@@ -87,7 +78,7 @@ public record Release(String version, String fileName, String url, long size, St
                 }
                 if (!HexFormat.of().formatHex(sha.digest()).equals(sha256)) throw new IOException("Checksum does not match");
             }
-            Files.move(tmp, folder.resolve(fileName), StandardCopyOption.REPLACE_EXISTING);
+            return Files.move(tmp, folder.resolve(fileName), StandardCopyOption.REPLACE_EXISTING);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e); // Every Java has SHA-256.
         } finally {

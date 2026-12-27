@@ -9,8 +9,10 @@ Supports 26.4.1, 26.4, 26.3, 26.2, 26.1.2 and 1.21.11. Requires Fabric API.
 Download the jar for your Minecraft version from [Releases](https://github.com/Oelweb/HugoSMP-Utility/releases/latest) and put it into your `mods` folder together with the [Fabric API](https://modrinth.com/mod/fabric-api).
 
 ## Updates
-When the game starts, the mod asks GitHub for a new version and downloads it into the `mods` folder. It is active from the next start on, and the old jar is deleted then.
+When the game starts, the mod asks GitHub for a new version and downloads it into `.hugoutility` in the game folder. When you close the game, it replaces the old jar in `mods`, so there is only ever one.
 Under **General** you can switch this to "Notify only" or "Off" and search for updates yourself.
+
+**Early access:** while playing, **General → Update** can also install the update right away in the running game. Updates that change mixins, textures or the `shell` package still need a restart; the mod tells you so.
 
 ## Language
 The mod follows the game language: German if the game is German, English otherwise. You can choose the language yourself under **General → Language**.
@@ -33,7 +35,7 @@ Turn on the rest on their cards in the menu, or with a profile under **General**
 
 ## Friends
 **Friends** in the menu: send requests, accept them and see who is online. Both of you need the mod.
-In the tab list and above the head, ★ marks your friends and **H** marks everyone who is online with HugoUtility. Friends count as trusted for the Pay & TPA guard.
+In the tab list and above the head, ★ marks your friends and our logo marks everyone who is online with HugoUtility. Friends count as trusted for the Pay & TPA guard.
 
 For this the mod connects to `hugoutility.oel.best` while you are in a world. That server stores your player name, your UUID and your friend list. Other players with the mod can see your name while you are online.
 Mojang confirms that the account is yours; your access token goes only to Mojang. Turn the **Friends** module off and there is no connection and nobody sees you there. The server code is in [`server/`](server).
@@ -56,6 +58,7 @@ Texts such as commands and trusted players are not shared, so a stranger's code 
 
 ## Build
 `./gradlew build` builds and tests all versions; the jars end up in `build/libs`.
-Version differences are Stonecutter comments in `compat/` and `mixin/`. Texts are English in the code, German is in `assets/hugoutility/translations/de.json`.
+Version differences are Stonecutter comments in `compat/`, `mixin/` and `shell/`.
+Only `compat`, `core`, `feature`, `gui`, `logic` and the translations can be replaced in the running game. The rest reaches them only through `Shell.hooks` (a test checks this), and global events are registered only in `HugoUtility`. Texts are English in the code, German is in `assets/hugoutility/translations/de.json`.
 
 Settings: `config/hugoutility.json`, prices: `config/hugoutility-prices.json`.

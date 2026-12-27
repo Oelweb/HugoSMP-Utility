@@ -1,7 +1,7 @@
 package de.hugoutility.mixin;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import de.hugoutility.core.Keys;
+import de.hugoutility.shell.Shell;
 import net.minecraft.client.KeyboardHandler;
 import net.minecraft.client.input.KeyEvent;
 import org.spongepowered.asm.mixin.Mixin;
@@ -15,6 +15,6 @@ abstract class KeyboardHandlerMixin {
     private void hugoutility$keyPress(long window, int action, KeyEvent event, CallbackInfo ci) {
         //? if >=26.4
         if (event.repeat()) return;
-        if (action == InputConstants.PRESS && Keys.press(event)) ci.cancel();
+        if (action == InputConstants.PRESS && Shell.hooks.key(event)) ci.cancel();
     }
 }

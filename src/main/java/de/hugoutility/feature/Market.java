@@ -18,8 +18,6 @@ import java.util.Locale;
 import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.regex.Pattern;
-import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
-import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -58,13 +56,8 @@ public final class Market {
 
     private Market() {}
 
-    public static void init() {
-        ClientSendMessageEvents.COMMAND.register(Market::onCommand);
-        ItemTooltipCallback.EVENT.register((stack, ctx, flag, lines) -> tooltip(stack, lines));
-    }
-
     /** Remembers the command in case the screen title gives nothing away. */
-    public static void onCommand(String command) {
+    static void onCommand(String command) {
         String name = command.strip().split("\\s+")[0].toLowerCase(Locale.ROOT);
         commandContext = switch (name) {
             case "ah", "auction", "auctionhouse", "auktion", "auktionshaus" -> Context.AH;
@@ -141,7 +134,7 @@ public final class Market {
         if (!Modules.MARKET_CHAT.value || now - a.chatted < CHAT_PAUSE) return;
         a.chatted = now;
         String search = "/" + Copy.searchCommand(command, ItemPrices.icon(a.key.split("\\|")[0]));
-        Compat.chat(Component.literal("[HugoUtility] ").withStyle(ChatFormatting.RED)
+        Compat.chat(Component.empty().append(Players.logo()).append(Component.literal(" HugoUtility ").withStyle(ChatFormatting.RED))
                 .append(Component.literal(text + " ").withStyle(ChatFormatting.WHITE))
                 .append(Component.literal(t("[Open]")).withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD))
                 .withStyle(s -> s.withClickEvent(new ClickEvent.RunCommand(search)).withHoverEvent(new HoverEvent.ShowText(Component.literal(t("Click: %s", search))))));
@@ -180,7 +173,7 @@ public final class Market {
         return Modules.HIGHLIGHT_DEALS.value && PriceBook.isDeal(p.unit(), trustedMedian(stack)) ? Theme.YELLOW : 0;
     }
 
-    private static void tooltip(ItemStack stack, List<Component> lines) {
+    static void tooltip(ItemStack stack, List<Component> lines) {
         // The creative search index requests tooltips from another thread.
         if (!Modules.TOOLTIP.on && !Modules.SELL_HELP.on || stack.isEmpty() || !Minecraft.getInstance().isSameThread()) return;
         long now = System.currentTimeMillis(), window = ItemPrices.window();

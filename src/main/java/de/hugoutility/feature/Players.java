@@ -2,13 +2,14 @@ package de.hugoutility.feature;
 
 import static de.hugoutility.core.Lang.t;
 
+import de.hugoutility.HugoUtility;
 import de.hugoutility.core.Config;
 import de.hugoutility.core.Modules;
 import de.hugoutility.core.PlayerTag;
-import de.hugoutility.gui.Theme;
 import de.hugoutility.logic.ChatRules;
 import java.util.Locale;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.FontDescription;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
 
@@ -17,7 +18,14 @@ public final class Players {
     /** Stands for a friend without a tag of your own. */
     private static final Config.Player FRIEND = new Config.Player();
 
+    private static final FontDescription ICONS = new FontDescription.Resource(HugoUtility.id("icons"));
+
     private Players() {}
+
+    /** Our logo as a character, see assets/hugoutility/font/icons.json. */
+    static Component logo() {
+        return Component.literal("\uE000").withStyle(s -> s.withFont(ICONS).withColor(0xFFFFFF));
+    }
 
     public static Config.Player get(String name) {
         return name == null ? null : Config.players.get(name.toLowerCase(Locale.ROOT));
@@ -55,7 +63,7 @@ public final class Players {
         MutableComponent out = Component.empty();
         if (p != null) out.append(symbol(p));
         out.append(shown);
-        if (mod) out.append(Component.literal(" H").withStyle(s -> s.withBold(true).withColor(Theme.accentLight & 0xFFFFFF)));
+        if (mod) out.append(Component.literal(" ")).append(logo());
         return out;
     }
 
