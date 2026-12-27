@@ -174,6 +174,24 @@ class LogicTest {
     }
 
     @Test
+    void readsFriends() throws Exception {
+        String json = "{\"friends\":[{\"name\":\"Alex\",\"online\":%s}],\"incoming\":[%s],\"outgoing\":[%s],\"users\":[\"Alex\"]}";
+        Circle off = Circle.parse(json.formatted(false, "", "")), on = Circle.parse(json.formatted(true, "\"Ben\"", ""));
+        assertTrue(on.friendNames().contains("alex") && on.userNames().contains("alex"));
+        assertEquals(List.of("Alex"), on.cameOnline(off));
+        assertEquals(List.of(), on.cameOnline(on));
+        assertEquals(List.of(), on.cameOnline(Circle.EMPTY));
+        assertEquals(List.of("Ben"), on.newRequests(off));
+        assertEquals(List.of(), on.newRequests(on));
+        Circle asked = Circle.parse("{\"friends\":[],\"incoming\":[],\"outgoing\":[\"Alex\"],\"users\":[]}");
+        assertEquals(List.of("Alex"), on.newlyAccepted(asked));
+        assertEquals(List.of(), on.cameOnline(asked));
+        for (String bad : List.of("", "null", "{}", "[]", "<html>")) assertThrows(java.io.IOException.class, () -> Circle.parse(bad));
+        // The server calculates the same value in join_id().
+        assertEquals("9e29a1c7e189f8085e28348bc0efba1ea1bdbaa2", Circle.joinId("abc"));
+    }
+
+    @Test
     void filtersOnlyPlayerSpam() {
         ChatRules r = new ChatRules();
         List<String> none = List.of();

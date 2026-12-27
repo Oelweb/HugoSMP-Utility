@@ -5,8 +5,6 @@ import static de.hugoutility.core.Lang.t;
 import de.hugoutility.compat.BaseScreen;
 import de.hugoutility.compat.Draw;
 import de.hugoutility.core.Config;
-import de.hugoutility.core.Keys;
-import de.hugoutility.core.Modules;
 import de.hugoutility.core.PlayerTag;
 import de.hugoutility.feature.Players;
 import java.util.ArrayList;
@@ -14,7 +12,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.TreeSet;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 
 /** Tag players and write notes: the list on the left, the selected player on the right. */
@@ -143,15 +140,6 @@ public final class PlayersScreen extends BaseScreen {
             note.setValue("");
             builtAt = 0;
         });
-    }
-
-    @Override
-    public boolean keyPressed(KeyEvent e) {
-        if (!(getFocused() instanceof EditBox) && Keys.matches(Modules.PLAYERS_KEY, e)) {
-            onClose();
-            return true;
-        }
-        return super.keyPressed(e);
     }
 
     @Override

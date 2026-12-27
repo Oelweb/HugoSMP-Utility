@@ -1,0 +1,56 @@
+package de.hugoutility.logic;
+
+import com.google.gson.Gson;
+import com.google.gson.JsonParseException;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HashSet;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+/** What the friend server knows for us: friends, open requests and everyone who is online with the mod. */
+public record Circle(List<Friend> friends, List<String> incoming, List<String> outgoing, List<String> users, Set<String> friendNames, Set<String> userNames) {
+    public record Friend(String name, boolean online) {}
+
+    private record Answer(List<Friend> friends, List<String> incoming, List<String> outgoing, List<String> users) {}
+
+    public static final Circle EMPTY = new Circle(List.of(), List.of(), List.of(), List.of(), Set.of(), Set.of());
+
+    public static Circle parse(String json) throws IOException {
+        try {
+            Answer a = new Gson().fromJson(json, Answer.class);
+            Set<String> friendNames = new HashSet<>(), userNames = new HashSet<>();
+            a.friends.forEach(f -> friendNames.add(f.name.toLowerCase(Locale.ROOT)));
+            a.users.forEach(u -> userNames.add(u.toLowerCase(Locale.ROOT)));
+            return new Circle(List.copyOf(a.friends), List.copyOf(a.incoming), List.copyOf(a.outgoing), List.copyOf(a.users), friendNames, userNames);
+        } catch (JsonParseException | NullPointerException e) {
+            throw new IOException("Unexpected answer from the friend server", e);
+        }
+    }
+
+    public List<String> newRequests(Circle before) {
+        return incoming.stream().filter(n -> !before.incoming.contains(n)).toList();
+    }
+
+    public List<String> newlyAccepted(Circle before) {
+        return friends.stream().map(Friend::name).filter(before.outgoing::contains).toList();
+    }
+
+    /** Friends who were offline before; new friends do not count. */
+    public List<String> cameOnline(Circle before) {
+        return friends.stream().filter(f -> f.online && before.friends.contains(new Friend(f.name, false))).map(Friend::name).toList();
+    }
+
+    /** Hashed, so that the friend server can never pass on the login of a real Minecraft server. */
+    public static String joinId(String nonce) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(("hugoutility:" + nonce).getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e); // Every Java has SHA-1.
+        }
+    }
+}

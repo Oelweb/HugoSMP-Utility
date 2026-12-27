@@ -8,6 +8,7 @@
     "FullbrightMixin",
     "KeyboardHandlerMixin",
     "MinecraftMixin",
+    "NameTagMixin",
     "PlayerTabMixin",
     "ZoomMixin"
   ],

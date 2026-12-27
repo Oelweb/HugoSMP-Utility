@@ -16,7 +16,7 @@ Under **General** you can switch this to "Notify only" or "Off" and search for u
 The mod follows the game language: German if the game is German, English otherwise. You can choose the language yourself under **General → Language**.
 
 ## Modules
-At first only Copy name, Quick Search, Market window, Price tooltip, AH highlight, Player notes and Shulker preview are on.
+At first only Copy name, Quick Search, Market window, Price tooltip, AH highlight, Friends, Player notes and Shulker preview are on.
 Turn on the rest on their cards in the menu, or with a profile under **General**. Clicking a card opens its settings.
 
 ## Keys (can be changed on the page of each module)
@@ -26,11 +26,19 @@ Turn on the rest on their cards in the menu, or with a profile under **General**
 | CTRL + C | Copy the name of a block or item; in inventories with Shift the whole description |
 | CTRL + F / CTRL + G | Search the block or item in the AH / at the orders |
 | K | Market window |
-| N | Player list: tags and notes |
 | H | Sell helper for the item in your hand (turn on first) |
 | R | Command wheel (turn on first) |
 | J | Player lookup (turn on first) |
 | Hold X | Zoom (turn on first) |
+
+## Friends
+**Friends** in the menu: send requests, accept them and see who is online. Both of you need the mod.
+In the tab list and above the head, ★ marks your friends and **H** marks everyone who is online with HugoUtility. Friends count as trusted for the Pay & TPA guard.
+
+For this the mod connects to `hugoutility.oel.best` while you are in a world. That server stores your player name, your UUID and your friend list. Other players with the mod can see your name while you are online.
+Mojang confirms that the account is yours; your access token goes only to Mojang. Turn the **Friends** module off and there is no connection and nobody sees you there. The server code is in [`server/`](server).
+
+You can still write private tags and notes about any player under **Chat → Player notes**.
 
 ## Price filter and alerts
 In the market window choose **max**, **min** or **about** below the search and enter a unit price, e.g. `1.5k`.

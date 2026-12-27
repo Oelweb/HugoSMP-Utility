@@ -6,6 +6,7 @@ import de.hugoutility.core.Lang;
 import de.hugoutility.core.Modules;
 import de.hugoutility.feature.Chat;
 import de.hugoutility.feature.Containers;
+import de.hugoutility.feature.Friends;
 import de.hugoutility.feature.Hud;
 import de.hugoutility.feature.Market;
 import de.hugoutility.feature.Updater;
@@ -53,6 +54,7 @@ public final class HugoUtility implements ClientModInitializer {
             if (ticks % 10 == 0) {
                 Market.tick();
                 Wallet.tick();
+                Friends.tick();
             }
             if (ticks % 20 == 0) Hud.checkDurability();
             if (ticks % SAVE_TICKS == 0) saveAll();

@@ -9,7 +9,6 @@ import de.hugoutility.feature.SellHelp;
 import de.hugoutility.gui.CommandScreen;
 import de.hugoutility.gui.MarketScreen;
 import de.hugoutility.gui.MenuScreen;
-import de.hugoutility.gui.PlayersScreen;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -47,7 +46,6 @@ public final class Keys {
         else if (matches(Modules.MENU_KEY, e)) Compat.open(new MenuScreen());
         else if (matches(Modules.MARKET, Modules.MARKET_KEY, e)) Compat.open(new MarketScreen());
         else if (matches(Modules.COMMANDS, Modules.COMMANDS_KEY, e)) Compat.open(new CommandScreen());
-        else if (matches(Modules.PLAYERS, Modules.PLAYERS_KEY, e)) Compat.open(new PlayersScreen());
         else if (matches(Modules.SELL_HELP, Modules.SELL_KEY, e)) SellHelp.run();
         else if (matches(Modules.LOOKUP, Modules.LOOKUP_KEY, e)) Lookup.run();
         else return false;

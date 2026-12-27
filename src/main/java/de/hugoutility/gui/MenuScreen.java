@@ -13,10 +13,12 @@ import de.hugoutility.core.Lang;
 import de.hugoutility.core.Module;
 import de.hugoutility.core.Modules;
 import de.hugoutility.core.Setting;
+import de.hugoutility.feature.Friends;
 import de.hugoutility.feature.Market;
 import de.hugoutility.feature.Toasts;
 import de.hugoutility.feature.Updater;
 import de.hugoutility.feature.Wallet;
+import de.hugoutility.logic.Circle;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -40,7 +42,7 @@ public final class MenuScreen extends BaseScreen {
     private static Module opened;
 
     private final Map<Setting.Text, EditBox> boxes = new HashMap<>();
-    private EditBox search, profileName;
+    private EditBox search, profileName, friendName;
     /** Profile that is being renamed. */
     private Config.Profile renaming;
     private String query = "";
@@ -59,7 +61,7 @@ public final class MenuScreen extends BaseScreen {
         h = Math.min(height - 20, 272);
         x = (width - w) / 2;
         y = (height - h) / 2;
-        navH = Math.min(18, (h - 89) / (Module.Category.values().length + 2)); // Space between the title and the buttons at the bottom
+        navH = Math.min(18, (h - 89) / (Module.Category.values().length + 3)); // Space between the title and the buttons at the bottom
         search = addRenderableWidget(field(contentX() + 5, y + 15, contentWidth() - 10, t("Search module…")));
         search.setValue(query);
         search.setResponder(s -> {
@@ -68,12 +70,17 @@ public final class MenuScreen extends BaseScreen {
             scroll = scrollShown = 0;
         });
         boxes.clear();
-        profileName = null;
+        profileName = friendName = null;
         if (opened == null) return;
         if (opened == Modules.GENERAL) {
             profileName = addRenderableWidget(field(0, 0, settingWidth() - 92, t("Name for the new profile")));
             profileName.setMaxLength(20);
             profileName.setVisible(false);
+        }
+        if (opened == Modules.FRIENDS) {
+            friendName = addRenderableWidget(field(0, 0, settingWidth() - 92, t("Player name")));
+            friendName.setMaxLength(16);
+            friendName.setVisible(false);
         }
         for (Setting<?> s : opened.settings) {
             if (!(s instanceof Setting.Text t)) continue;
@@ -132,6 +139,7 @@ public final class MenuScreen extends BaseScreen {
     protected void draw(Draw d, int mx, int my) {
         boxes.values().forEach(b -> b.setVisible(false));
         if (profileName != null) profileName.setVisible(false);
+        if (friendName != null) friendName.setVisible(false);
         Theme.window(d, x, y, w, h);
         drawSidebar(d, mx, my);
         frameField(d, contentX(), y + 11, contentWidth(), getFocused() == search);
@@ -160,8 +168,8 @@ public final class MenuScreen extends BaseScreen {
         d.unclip();
 
         int count = Module.Category.values().length, navY = y + 66;
-        boolean general = opened == Modules.GENERAL;
-        int row = general ? count + 1 : category + 1;
+        boolean general = opened == Modules.GENERAL, friends = opened == Modules.FRIENDS;
+        int row = general ? count + 2 : friends ? count + 1 : category + 1;
         if (query.isEmpty()) {
             int ny = navY + (int) Math.round(anim.to("nav", row * navH, 0.4));
             d.fill(x, ny, SIDE, navH - 1, Theme.BLACK);
@@ -172,7 +180,12 @@ public final class MenuScreen extends BaseScreen {
         for (Module.Category c : Module.Category.values()) {
             nav(d, navY + (c.ordinal() + 1) * navH, t(c.title), c.icon, row == c.ordinal() + 1, mx, my, () -> category(c.ordinal()));
         }
-        nav(d, navY + (count + 1) * navH, t("General"), Modules.GENERAL.icon, general, mx, my, () -> {
+        int requests = Friends.circle().incoming().size();
+        nav(d, navY + (count + 1) * navH, t("Friends") + (requests > 0 ? " (" + requests + ")" : ""), Modules.FRIENDS.icon, friends, mx, my, () -> {
+            query = "";
+            show(Modules.FRIENDS);
+        });
+        nav(d, navY + (count + 2) * navH, t("General"), Modules.GENERAL.icon, general, mx, my, () -> {
             query = "";
             show(Modules.GENERAL);
         });
@@ -241,7 +254,7 @@ public final class MenuScreen extends BaseScreen {
         Module m = opened;
         int sw = settingWidth(), sx = contentX() + Math.round(24 * (1 - Anim.since(pageSince, 0, 190)));
         cy += 2;
-        if (m != Modules.GENERAL) {
+        if (m != Modules.GENERAL && m != Modules.FRIENDS) {
             button(d, sx, cy, 56, 15, t("‹ Back"), false, mx, my, () -> show(null));
             cy += 21;
         }
@@ -261,6 +274,7 @@ public final class MenuScreen extends BaseScreen {
             cy += 10;
         }
         cy += 7;
+        if (m == Modules.FRIENDS) cy = drawFriends(d, sx, cy, sw, top, height, mx, my);
         for (Setting<?> s : m.settings) {
             if (s == Modules.HUE && !Modules.COLOR.value.equals("Custom")) continue;
             cy = drawSetting(d, s, sx, cy, sw, top, height, mx, my) + 4;
@@ -284,6 +298,71 @@ public final class MenuScreen extends BaseScreen {
         }
         if (m == Modules.GENERAL) cy = drawOwnProfiles(d, sx, drawProfiles(d, sx, cy, sw, mx, my), sw, top, height, mx, my);
         return cy;
+    }
+
+    private int drawFriends(Draw d, int sx, int cy, int sw, int top, int height, int mx, int my) {
+        Circle c = Friends.circle();
+        frameField(d, sx, cy + 1, sw - 82, getFocused() == friendName);
+        placeBox(friendName, sx + 5, cy + 1, top, height);
+        button(d, sx + sw - 80, cy, 80, 18, t("Send request"), false, mx, my, () -> {
+            Friends.add(friendName.getValue().strip());
+            friendName.setValue("");
+        });
+        cy += 23;
+        String problem = Friends.problem();
+        if (problem != null) {
+            d.clipped(problem, sx, cy, sw, Theme.YELLOW);
+            cy += 14;
+        }
+        if (!c.incoming().isEmpty()) cy = heading(d, t("Requests"), sx, cy);
+        for (String name : c.incoming()) {
+            person(d, sx, cy, sw - 92, name, t("wants to be your friend"), Theme.YELLOW);
+            button(d, sx + sw - 90, cy, 72, 18, t("Accept"), false, mx, my, () -> Friends.add(name));
+            button(d, sx + sw - 16, cy, 16, 18, "x", false, mx, my, () -> Friends.remove(name));
+            cy += 21;
+        }
+        cy = heading(d, t("Friends"), sx, cy);
+        if (c.friends().isEmpty()) {
+            d.clipped(t("Nobody yet. Your friend needs HugoUtility too."), sx, cy, sw, Theme.MUTED);
+            cy += 14;
+        }
+        for (boolean online : new boolean[] {true, false}) {
+            for (Circle.Friend f : c.friends()) {
+                if (f.online() != online) continue;
+                person(d, sx, cy, sw - 18, f.name(), online ? "online" : "offline", online ? Theme.GREEN : Theme.LINE);
+                button(d, sx + sw - 16, cy, 16, 18, "x", false, mx, my, () -> {
+                    if (Market.confirmed("friend" + f.name(), t("Remove %s as a friend? Click again.", f.name()))) Friends.remove(f.name());
+                });
+                cy += 21;
+            }
+        }
+        for (String name : c.outgoing()) {
+            person(d, sx, cy, sw - 18, name, t("request sent"), Theme.MUTED);
+            button(d, sx + sw - 16, cy, 16, 18, "x", false, mx, my, () -> Friends.remove(name));
+            cy += 21;
+        }
+        cy = heading(d, t("Online with HugoUtility: %s", c.users().size()), sx, cy + 4);
+        for (String name : c.users()) {
+            boolean open = !Friends.isFriend(name) && !c.incoming().contains(name) && !c.outgoing().contains(name) && !name.equalsIgnoreCase(minecraft.getUser().getName());
+            person(d, sx, cy, open ? sw - 18 : sw, name, "", Theme.accent);
+            if (open) button(d, sx + sw - 16, cy, 16, 18, "+", false, mx, my, () -> Friends.add(name));
+            cy += 21;
+        }
+        return cy + 4;
+    }
+
+    private static int heading(Draw d, String text, int sx, int cy) {
+        d.text(text, sx, cy, Theme.accentLight);
+        return cy + 13;
+    }
+
+    private void person(Draw d, int px, int cy, int pw, String name, String state, int color) {
+        d.fill(px, cy, pw, 18, Theme.BLACK);
+        d.fill(px + 1, cy + 1, pw - 2, 16, Theme.CARD);
+        d.fill(px + 7, cy + 7, 4, 4, color);
+        int nw = font.width(name);
+        d.clipped(name, px + 17, cy + 5, pw - 22, Theme.TEXT);
+        if (pw - nw > 50) d.clipped(state, px + 23 + nw, cy + 5, pw - nw - 28, Theme.MUTED);
     }
 
     private int drawProfiles(Draw d, int sx, int cy, int sw, int mx, int my) {

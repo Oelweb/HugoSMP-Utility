@@ -1,0 +1,19 @@
+services:
+  hugoutility:
+    image: python:3.13-alpine
+    container_name: hugoutility
+    restart: unless-stopped
+    user: "1000:1000"
+    command: ["python", "-u", "/app/server.py"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    cpus: 0.5
+    volumes:
+      - ./server.py:/app/server.py:ro
+      - ./data:/data
+    networks: [proxy]
+networks:
+  proxy:
+    external: true

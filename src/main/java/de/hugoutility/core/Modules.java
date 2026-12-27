@@ -112,9 +112,13 @@ public final class Modules {
     public static final Setting.Bool TPA_ASK = PAY_GUARD.bool("tpa", "TPAs from strangers", true);
     public static final Setting.Text TRUSTED = PAY_GUARD.text("trusted", "Trusted players (comma)", "");
 
+    public static final Module FRIENDS = module(CHAT, "friends", "Friends", Items.CAKE, true, "Requests, who has the mod",
+            "★ marks friends and H marks players with the mod, in the tab list and above the head. Your name goes to the HugoUtility server for this. Off = no connection.");
+    public static final Setting.Bool FRIENDS_BADGE = FRIENDS.bool("badge", "Show H next to players with the mod", true);
+    public static final Setting.Bool FRIENDS_ONLINE = FRIENDS.bool("online", "Report when friends come online", true);
+
     public static final Module PLAYERS = module(CHAT, "players", "Player notes", Items.WRITABLE_BOOK, true, "Friend, trader, scammer",
             "Tag players and write notes. The symbol appears before the name in the tab list and chat, only you can see it. /pay always asks for scammers, friends count as trusted.");
-    public static final Setting.Key PLAYERS_KEY = PLAYERS.key("key", "Open player list", "key.keyboard.n");
     public static final Setting.Bool PLAYERS_CHAT = PLAYERS.bool("chat", "Show in chat", true);
     public static final Setting.Bool PLAYERS_NOTES = PLAYERS.bool("notes", "Note in the tab list", true);
 
@@ -160,7 +164,7 @@ public final class Modules {
 
     public static final List<Profile> PROFILES = List.of(
             new Profile("Minimal", Items.FEATHER, ALL.stream().filter(m -> m.onByDefault).toList()),
-            new Profile("Trader", Items.EMERALD, List.of(COPY, QUICK_SEARCH, MARKET, TOOLTIP, GUARD, HIGHLIGHT, SELL_HELP, INV_VALUE, WALLET, PLAYERS, COMMANDS, SHULKER)),
-            new Profile("PvP", Items.DIAMOND_SWORD, List.of(COPY, INFO, ARMOR, EFFECTS, TOTEMS, PLAYERS, ZOOM, SHULKER)),
-            new Profile("Streamer", Items.ENDER_EYE, List.of(COPY, QUICK_SEARCH, MARKET, TOOLTIP, HIGHLIGHT, SHULKER, PLAYERS, STREAMER, FILTER, CHAT_ALERT, PAY_GUARD)));
+            new Profile("Trader", Items.EMERALD, List.of(COPY, QUICK_SEARCH, MARKET, TOOLTIP, GUARD, HIGHLIGHT, SELL_HELP, INV_VALUE, WALLET, FRIENDS, PLAYERS, COMMANDS, SHULKER)),
+            new Profile("PvP", Items.DIAMOND_SWORD, List.of(COPY, INFO, ARMOR, EFFECTS, TOTEMS, FRIENDS, PLAYERS, ZOOM, SHULKER)),
+            new Profile("Streamer", Items.ENDER_EYE, List.of(COPY, QUICK_SEARCH, MARKET, TOOLTIP, HIGHLIGHT, SHULKER, FRIENDS, PLAYERS, STREAMER, FILTER, CHAT_ALERT, PAY_GUARD)));
 }

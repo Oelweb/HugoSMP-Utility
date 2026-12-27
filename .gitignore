@@ -5,3 +5,4 @@ run/
 *.iml
 versions/*/build/
 versions/*/run/
+__pycache__/
