@@ -182,6 +182,10 @@ class LogicTest {
         assertEquals(List.of("Alex"), on.newlyAccepted(asked));
         assertEquals(List.of(), on.cameOnline(asked));
         for (String bad : List.of("", "null", "{}", "[]", "<html>")) assertThrows(java.io.IOException.class, () -> Circle.parse(bad));
+        Circle.Message m = Circle.parse("{\"friends\":[],\"incoming\":[],\"outgoing\":[],\"users\":[],\"messages\":[{\"id\":7,\"from\":\"Alex\",\"text\":\"hi\",\"wave\":false,\"at\":5}]}").messages().getFirst();
+        assertEquals(new Circle.Message(7, "Alex", "hi", false, 5), m);
+        assertEquals("Alex", on.friend("ALEX").name());
+        assertNull(on.friend("Ben"));
         String id = "069a79f444e94726a5befca90e38aaf5";
         assertEquals("069a79f4-44e9-4726-a5be-fca90e38aaf5", Circle.parse("{\"friends\":[],\"incoming\":[],\"outgoing\":[],\"users\":[],\"ids\":{\"Alex\":\"" + id + "\"}}").ids().get("Alex").toString());
         // The server calculates the same value in join_id().

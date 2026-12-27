@@ -16,12 +16,17 @@ import java.util.Set;
 import java.util.UUID;
 
 /** What the friend server knows for us: friends, open requests and everyone who is online with the mod. */
-public record Circle(List<Friend> friends, List<String> incoming, List<String> outgoing, List<String> users, Set<String> friendNames, Set<String> userNames, Map<String, UUID> ids) {
-    public record Friend(String name, boolean online) {}
+public record Circle(List<Friend> friends, List<String> incoming, List<String> outgoing, List<String> users, Set<String> friendNames, Set<String> userNames, Map<String, UUID> ids,
+        List<Message> messages) {
+    /** @param seen last time online and since when we are friends, in seconds; 0 = unknown */
+    public record Friend(String name, boolean online, boolean busy, String status, long seen, long since) {}
 
-    private record Answer(List<Friend> friends, List<String> incoming, List<String> outgoing, List<String> users, Map<String, String> ids) {}
+    /** @param at seconds; wave has no text */
+    public record Message(long id, String from, String text, boolean wave, long at) {}
 
-    public static final Circle EMPTY = new Circle(List.of(), List.of(), List.of(), List.of(), Set.of(), Set.of(), Map.of());
+    private record Answer(List<Friend> friends, List<String> incoming, List<String> outgoing, List<String> users, Map<String, String> ids, List<Message> messages) {}
+
+    public static final Circle EMPTY = new Circle(List.of(), List.of(), List.of(), List.of(), Set.of(), Set.of(), Map.of(), List.of());
 
     public static Circle parse(String json) throws IOException {
         try {
@@ -31,10 +36,16 @@ public record Circle(List<Friend> friends, List<String> incoming, List<String> o
             a.users.forEach(u -> userNames.add(u.toLowerCase(Locale.ROOT)));
             Map<String, UUID> ids = new HashMap<>();
             if (a.ids != null) a.ids.forEach((name, id) -> ids.put(name, UUID.fromString(id.replaceFirst("(.{8})(.{4})(.{4})(.{4})(.{12})", "$1-$2-$3-$4-$5"))));
-            return new Circle(List.copyOf(a.friends), List.copyOf(a.incoming), List.copyOf(a.outgoing), List.copyOf(a.users), friendNames, userNames, ids);
+            return new Circle(List.copyOf(a.friends), List.copyOf(a.incoming), List.copyOf(a.outgoing), List.copyOf(a.users), friendNames, userNames, ids,
+                    a.messages == null ? List.of() : List.copyOf(a.messages));
         } catch (JsonParseException | NullPointerException | IllegalArgumentException e) {
             throw new IOException("Unexpected answer from the friend server", e);
         }
+    }
+
+    /** @return null if this player is not a friend */
+    public Friend friend(String name) {
+        return friends.stream().filter(f -> f.name.equalsIgnoreCase(name)).findFirst().orElse(null);
     }
 
     public List<String> newRequests(Circle before) {
@@ -47,7 +58,7 @@ public record Circle(List<Friend> friends, List<String> incoming, List<String> o
 
     /** Friends who were offline before; new friends do not count. */
     public List<String> cameOnline(Circle before) {
-        return friends.stream().filter(f -> f.online && before.friends.contains(new Friend(f.name, false))).map(Friend::name).toList();
+        return friends.stream().filter(f -> f.online).map(Friend::name).filter(n -> before.friend(n) != null && !before.friend(n).online).toList();
     }
 
     /** Hashed, so that the friend server can never pass on the login of a real Minecraft server. */

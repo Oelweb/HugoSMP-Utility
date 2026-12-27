@@ -11,21 +11,27 @@ import de.hugoutility.core.Modules;
 import de.hugoutility.gui.Anim;
 import de.hugoutility.gui.HudEditorScreen;
 import de.hugoutility.gui.Theme;
+import de.hugoutility.logic.Circle;
 import de.hugoutility.logic.Money;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ResolvableProfile;
 
 /** Movable in-game displays. */
 public final class Hud {
@@ -101,7 +107,8 @@ public final class Hud {
                     () -> List.of(new Row(new ItemStack(Items.DIAMOND_HELMET), "100 %", Theme.GREEN, true), new Row(new ItemStack(Items.DIAMOND_CHESTPLATE), "80 %", Theme.GREEN, true)), Hud::armor),
             new Widget("effects", "Potion timer", Modules.EFFECTS, 0.995, 0.15,
                     () -> List.of(Row.of(Items.POTION, t("Strength") + " 2  1:30"), Row.of(Items.POTION, t("Speed") + "  0:45")), Hud::effects),
-            new Widget("totems", "Totems", Modules.TOTEMS, 0.62, 0.99, () -> List.of(new Row(new ItemStack(Items.TOTEM_OF_UNDYING), "3", Theme.TEXT, true)), Hud::totems));
+            new Widget("totems", "Totems", Modules.TOTEMS, 0.62, 0.99, () -> List.of(new Row(new ItemStack(Items.TOTEM_OF_UNDYING), "3", Theme.TEXT, true)), Hud::totems),
+            new Widget("friends", "Friends online", Modules.FRIENDS_HUD, 0.005, 0.6, () -> List.of(Row.of(Items.PLAYER_HEAD, "Alex", Theme.TEXT), Row.of(Items.PLAYER_HEAD, "Steve", Theme.TEXT)), Hud::friends));
 
     private Hud() {}
 
@@ -216,6 +223,22 @@ public final class Hud {
                     !e.isInfiniteDuration() && seconds < 10 ? Theme.RED_LIGHT : Theme.TEXT));
         }
         return rows;
+    }
+
+    /** Heads as items; created once because this runs every frame. */
+    private static final Map<UUID, ItemStack> HEADS = new HashMap<>();
+
+    private static List<Row> friends() {
+        Circle c = Friends.circle();
+        return c.friends().stream().filter(Circle.Friend::online).limit(8).map(f -> {
+            UUID id = c.ids().get(f.name());
+            ItemStack head = id == null ? new ItemStack(Items.PLAYER_HEAD) : HEADS.computeIfAbsent(id, i -> {
+                ItemStack s = new ItemStack(Items.PLAYER_HEAD);
+                s.set(DataComponents.PROFILE, ResolvableProfile.createUnresolved(i));
+                return s;
+            });
+            return new Row(head, f.name() + (f.status().isEmpty() ? "" : " · " + f.status()), f.busy() ? Theme.YELLOW : Theme.TEXT, false);
+        }).toList();
     }
 
     private static List<Row> totems() {

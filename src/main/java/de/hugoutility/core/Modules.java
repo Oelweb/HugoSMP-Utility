@@ -93,6 +93,9 @@ public final class Modules {
     public static final Module TOTEMS = module(HUD, "totems", "Totem counter", Items.TOTEM_OF_UNDYING, false, "How many you carry",
             "How many totems you carry.");
 
+    public static final Module FRIENDS_HUD = module(HUD, "friends_hud", "Friends online", Items.PLAYER_HEAD, false, "Who is online right now",
+            "Your friends who are online, with head and status.");
+
     // Chat
     public static final Module FILTER = module(CHAT, "filter", "Chat filter", Items.HOPPER, false, "Hides spam",
             "Hides spam from players. Payments, TPAs and server messages always stay visible.");
@@ -116,9 +119,12 @@ public final class Modules {
             "★ marks friends and our logo marks players with the mod, in the tab list and above the head. Your name goes to the HugoUtility server for this. Off = no connection.");
     public static final Setting.Bool FRIENDS_BADGE = FRIENDS.bool("badge", "Show the logo next to players with the mod", true);
     public static final Setting.Bool FRIENDS_ONLINE = FRIENDS.bool("online", "Report when friends come online", true);
+    public static final Setting.Choice FRIENDS_MODE = FRIENDS.choice("mode", "I am", "Online", "Do not disturb", "Invisible");
+    public static final Setting.Text FRIENDS_STATUS = FRIENDS.text("status", "My status (only friends see it)", "");
+    public static final Setting.Key FRIENDS_REPLY = FRIENDS.key("reply", "Answer the last message", Setting.Key.NONE);
 
-    public static final Module PLAYERS = module(CHAT, "players", "Player notes", Items.WRITABLE_BOOK, true, "Friend, trader, scammer",
-            "Tag players and write notes. The symbol appears before the name in the tab list and chat, only you can see it. /pay always asks for scammers, friends count as trusted.");
+    public static final Module PLAYERS = module(CHAT, "players", "Player notes", Items.WRITABLE_BOOK, true, "Trader, scammer, notes",
+            "Tag players and write notes. The symbol appears before the name in the tab list and chat, only you can see it. /pay always asks for scammers.");
     public static final Setting.Bool PLAYERS_CHAT = PLAYERS.bool("chat", "Show in chat", true);
     public static final Setting.Bool PLAYERS_NOTES = PLAYERS.bool("notes", "Note in the tab list", true);
 

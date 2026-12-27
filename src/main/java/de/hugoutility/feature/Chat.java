@@ -66,6 +66,6 @@ public final class Chat {
     }
 
     private static boolean trusted(String player) {
-        return Players.is(player, PlayerTag.FRIEND) || ChatRules.words(Modules.TRUSTED.value).contains(player.toLowerCase(Locale.ROOT));
+        return Friends.isFriend(player) || ChatRules.words(Modules.TRUSTED.value).contains(player.toLowerCase(Locale.ROOT));
     }
 }

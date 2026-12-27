@@ -2,12 +2,16 @@ package de.hugoutility.feature;
 
 import static de.hugoutility.core.Lang.t;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 import com.mojang.authlib.exceptions.AuthenticationException;
 import de.hugoutility.HugoUtility;
+import de.hugoutility.compat.Compat;
+import de.hugoutility.core.Config;
 import de.hugoutility.core.Modules;
+import de.hugoutility.gui.FriendScreen;
 import de.hugoutility.logic.Circle;
 import java.io.IOException;
 import java.net.URI;
@@ -15,6 +19,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -28,7 +34,8 @@ import net.minecraft.client.User;
  */
 public final class Friends {
     private static final String SERVER = "https://hugoutility.oel.best";
-    private static final int SYNC = 15_000, RETRY = 60_000;
+    private static final int SYNC = 15_000, FAST = 5_000, TALKING = 2_000, RETRY = 60_000;
+    private static final int KEEP = 100;
 
     /** The server said no; the message is its error code. */
     private static final class Refused extends IOException {
@@ -52,6 +59,9 @@ public final class Friends {
     private static String problem;
     private static boolean connected, syncing;
     private static long next;
+    /** Received messages the server may delete now. */
+    private static final List<Long> GOT = new ArrayList<>();
+    private static String lastSender;
 
     private Friends() {}
 
@@ -89,7 +99,19 @@ public final class Friends {
         }
         if (syncing || System.currentTimeMillis() < next) return;
         syncing = true;
-        send("/sync", new JsonObject(), null);
+        JsonObject body = new JsonObject();
+        body.addProperty("mode", switch (Modules.FRIENDS_MODE.value) {
+            case "Do not disturb" -> "busy";
+            case "Invisible" -> "hidden";
+            default -> "online";
+        });
+        String status = Modules.FRIENDS_STATUS.value;
+        body.addProperty("status", status.substring(0, Math.min(40, status.length())));
+        JsonArray got = new JsonArray();
+        GOT.forEach(got::add);
+        body.add("got", got);
+        List<Long> sent = List.copyOf(GOT);
+        send("/sync", body, null, () -> GOT.removeAll(sent));
     }
 
     /** Sends or accepts a request. */
@@ -110,17 +132,95 @@ public final class Friends {
         JsonObject body = new JsonObject();
         body.addProperty("action", action);
         body.addProperty("name", name);
-        send("/friend", body, name);
+        send("/friend", body, name, () -> {
+            if (!action.equals("remove")) return;
+            Config.pinned.remove(name.toLowerCase(Locale.ROOT));
+            if (Config.talks.remove(name.toLowerCase(Locale.ROOT)) != null) Config.saveTalks();
+        });
     }
 
-    /** @param name player the click was about, or null for the regular sync */
-    private static void send(String path, JsonObject body, String name) {
+    // ---- Messages ----
+
+    public static Config.Talk talk(String name) {
+        return Config.talks.computeIfAbsent(name.toLowerCase(Locale.ROOT), k -> new Config.Talk());
+    }
+
+    public static int unread(String name) {
+        Config.Talk t = Config.talks.get(name.toLowerCase(Locale.ROOT));
+        return t == null ? 0 : t.unread;
+    }
+
+    public static int unread() {
+        return circle.friends().stream().mapToInt(f -> unread(f.name())).sum();
+    }
+
+    public static void message(String name, String text) {
+        say(name, text, false);
+    }
+
+    public static void wave(String name) {
+        say(name, "", true);
+    }
+
+    private static void say(String name, String text, boolean wave) {
+        JsonObject body = new JsonObject();
+        body.addProperty("to", name);
+        body.addProperty("text", text);
+        body.addProperty("wave", wave);
+        send("/message", body, name, () -> {
+            remember(name, new Config.Line(0, true, text, wave, System.currentTimeMillis() / 1000));
+            Config.saveTalks();
+        });
+    }
+
+    private static void remember(String name, Config.Line line) {
+        List<Config.Line> lines = talk(name).lines;
+        lines.add(line);
+        if (lines.size() > KEEP) lines.removeFirst();
+    }
+
+    /** Opens the conversation with whoever wrote last. */
+    public static void reply() {
+        if (lastSender == null || !isFriend(lastSender)) Toasts.info(t("Nobody has written to you yet"));
+        else Compat.openNextTick(new FriendScreen(lastSender));
+    }
+
+    /** Fetch new messages right away, e.g. when a conversation is opened. */
+    public static void hurry() {
+        next = Math.min(next, System.currentTimeMillis() + 300);
+    }
+
+    private static void receive(List<Circle.Message> messages) {
+        boolean quiet = Modules.FRIENDS_MODE.value.equals("Do not disturb"), any = false;
+        for (Circle.Message m : messages) {
+            if (!GOT.contains(m.id())) GOT.add(m.id());
+            // The server repeats a message until we have confirmed it.
+            if (talk(m.from()).lines.stream().anyMatch(l -> l.id() == m.id())) continue;
+            any = true;
+            lastSender = m.from();
+            remember(m.from(), new Config.Line(m.id(), false, m.text(), m.wave(), m.at()));
+            if (Compat.screen() instanceof FriendScreen s && s.with(m.from())) continue;
+            talk(m.from()).unread++;
+            if (!quiet) Toasts.alarm(m.wave() ? t("%s waves at you!", m.from()) : "✉ " + m.from() + ": " + m.text(), m.wave() ? "Bell" : "Chime");
+        }
+        if (any) Config.saveTalks();
+    }
+
+    private static int pause() {
+        return Compat.screen() instanceof FriendScreen ? TALKING : circle.friends().stream().anyMatch(Circle.Friend::online) ? FAST : SYNC;
+    }
+
+    /**
+     * @param name player the click was about, or null for the regular sync
+     * @param done only runs if the server accepted it
+     */
+    private static void send(String path, JsonObject body, String name, Runnable done) {
         Minecraft mc = Minecraft.getInstance();
         User user = mc.getUser();
         THREAD.execute(() -> {
             Circle answer = null;
             String error = null;
-            int wait = SYNC;
+            int wait = 0;
             try {
                 if (token == null || !user.getProfileId().equals(owner)) login(user);
                 try {
@@ -138,6 +238,8 @@ public final class Friends {
                     case "no_mod" -> "%s does not use HugoUtility yet";
                     case "yourself" -> "That is you";
                     case "full" -> "Too many friends or requests";
+                    case "no_friend" -> "You are not friends with %s";
+                    case "inbox_full" -> "%s has too many unread messages";
                     case "slow_down" -> "Too fast, wait a moment";
                     case "not_verified" -> "Your Minecraft account could not be confirmed";
                     default -> "Friend server not reachable";
@@ -150,26 +252,29 @@ public final class Friends {
             }
             Circle c = answer;
             String failed = error;
-            long at = System.currentTimeMillis() + wait;
+            int retry = wait;
             mc.execute(() -> {
                 if (name == null) {
                     syncing = false;
-                    next = at;
+                    next = System.currentTimeMillis() + (retry > 0 ? retry : pause());
                     problem = failed;
                 } else if (failed != null) {
                     Toasts.info(t(failed, name));
                 }
-                if (c != null) accept(c);
+                if (c == null || !Modules.FRIENDS.on) return;
+                done.run();
+                accept(c);
             });
         });
     }
 
     private static void accept(Circle now) {
-        if (!Modules.FRIENDS.on) return;
         Circle before = circle;
         circle = now;
         connected = true;
         problem = null;
+        receive(now.messages());
+        if (Modules.FRIENDS_MODE.value.equals("Do not disturb")) return;
         now.newRequests(before).forEach(n -> Toasts.alarm(t("%s wants to be your friend", n)));
         now.newlyAccepted(before).forEach(n -> Toasts.alarm(t("%s is now your friend", n)));
         if (Modules.FRIENDS_ONLINE.value) now.cameOnline(before).forEach(n -> Toasts.alarm(t("★ %s is now online", n), "Chime"));

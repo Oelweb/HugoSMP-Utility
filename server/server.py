@@ -1,4 +1,4 @@
-"""Friends and "who has the mod" for HugoUtility. Standard library only; HTTPS is done by the reverse proxy in front.
+"""Friends, their messages and "who has the mod" for HugoUtility. Standard library only; HTTPS is done by the reverse proxy in front.
 
 A player proves who they are the same way a Minecraft server checks it: the client tells Mojang that it joins
 a one-time ID and we ask Mojang whether that is true. The game's access token never reaches this server.
@@ -15,11 +15,14 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-ONLINE = 45  # Seconds after the last sync; clients sync every 15.
+ONLINE = 45  # Seconds after the last sync; clients sync every 2 to 15.
 NONCE_LIFE = 60
-MAX_BODY = 1024
+MAX_BODY = 2048
 MAX_FRIENDS = 200  # Per player, requests included.
-RATE = 60  # Requests per minute and address.
+RATE = 180  # Requests per minute and address.
+MESSAGE_RATE = 20  # Messages per minute and player.
+MESSAGE_LIFE = 7 * 86400  # Undelivered messages are deleted after a week.
+MAX_WAITING = 50  # Undelivered messages from one player to another.
 NAME = re.compile(r"\w{1,16}", re.ASCII)
 
 
@@ -38,6 +41,13 @@ def join_id(nonce):
     return hashlib.sha1(("hugoutility:" + nonce).encode()).hexdigest()
 
 
+def clean(text, length):
+    """One line without control characters and Minecraft color codes."""
+    if not isinstance(text, str):
+        raise Problem(400, "bad_request")
+    return "".join(c for c in text if c.isprintable() and c != "\u00a7").strip()[:length]
+
+
 def digest(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
@@ -53,7 +63,7 @@ class Service:
         self.verify, self.clock = verify, clock
         self.lock = threading.Lock()
         self.nonces = {}  # nonce -> expires
-        self.online = {}  # uuid -> last sync
+        self.online = {}  # uuid -> (last sync, "online" / "busy" / "hidden", status text)
         self.hits = {}  # address -> (minute, count)
         self.db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         self.db.executescript("""
@@ -62,9 +72,14 @@ class Service:
             CREATE INDEX IF NOT EXISTS user_names ON users(name);
             CREATE TABLE IF NOT EXISTS friends(sender TEXT NOT NULL, target TEXT NOT NULL, accepted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(sender, target));
             CREATE INDEX IF NOT EXISTS friend_targets ON friends(target);
+            CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY AUTOINCREMENT, sender TEXT NOT NULL, target TEXT NOT NULL, text TEXT NOT NULL, wave INTEGER NOT NULL, at INTEGER NOT NULL);
+            CREATE INDEX IF NOT EXISTS message_targets ON messages(target);
         """)
+        for table, column in (("users", "seen"), ("friends", "since")):
+            if column not in [r[1] for r in self.db.execute(f"PRAGMA table_info({table})")]:
+                self.db.execute(f"ALTER TABLE {table} ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0")
 
-    def limit(self, address):
+    def limit(self, address, rate=RATE):
         minute = int(self.clock() // 60)
         with self.lock:
             if len(self.hits) > 5000:
@@ -72,7 +87,7 @@ class Service:
             last, count = self.hits.get(address, (minute, 0))
             count = count + 1 if last == minute else 1
             self.hits[address] = (minute, count)
-        if count > RATE:
+        if count > rate:
             raise Problem(429, "slow_down")
 
     def start(self):
@@ -102,7 +117,7 @@ class Service:
         with self.lock:
             # Names can change hands; the newest verified owner has it.
             self.db.execute("UPDATE users SET name='' WHERE name=? AND uuid<>?", (real, uuid))
-            self.db.execute("INSERT INTO users VALUES(?,?,?) ON CONFLICT(uuid) DO UPDATE SET name=excluded.name, token=excluded.token",
+            self.db.execute("INSERT INTO users(uuid, name, token) VALUES(?,?,?) ON CONFLICT(uuid) DO UPDATE SET name=excluded.name, token=excluded.token",
                             (uuid, real, digest(token)))
         return {"token": token}
 
@@ -112,31 +127,67 @@ class Service:
             raise Problem(401, "login")
         return row[0]
 
-    def sync(self, token):
+    def sync(self, token, mode="online", status="", got=()):
+        status = clean(status, 40)
+        if mode not in ("online", "busy", "hidden") or not isinstance(got, (list, tuple)) or len(got) > 50 or not all(type(i) is int and 0 < i < 2**53 for i in got):
+            raise Problem(400, "bad_request")
         with self.lock:
             me, now = self.user(token), self.clock()
-            self.online[me] = now
-            self.online = {u: t for u, t in self.online.items() if now - t < ONLINE}
+            self.online[me] = (now, mode, status)
+            self.online = {u: o for u, o in self.online.items() if now - o[0] < ONLINE}
+            if mode != "hidden":
+                self.db.execute("UPDATE users SET seen=? WHERE uuid=? AND seen<?", (int(now), me, now - 60))
+            self.db.executemany("DELETE FROM messages WHERE id=? AND target=?", [(i, me) for i in got])
+            self.db.execute("DELETE FROM messages WHERE target=? AND at<?", (me, now - MESSAGE_LIFE))
+            waiting = self.db.execute("SELECT m.id, u.name, m.text, m.wave, m.at FROM messages m JOIN users u ON u.uuid=m.sender WHERE m.target=? ORDER BY m.id LIMIT 20", (me,))
+            messages = [{"id": i, "from": n, "text": t, "wave": bool(w), "at": a} for i, n, t, w, a in waiting]
+            return {**self.state(me), "messages": messages}
+
+    def visible(self, uuid):
+        o = self.online.get(uuid)
+        return o if o and o[1] != "hidden" else None
+
+    def message(self, token, name, text, wave):
+        text = clean(text, 200)
+        if not isinstance(name, str) or not NAME.fullmatch(name) or not isinstance(wave, bool) or not text and not wave:
+            raise Problem(400, "bad_request")
+        with self.lock:
+            me = self.user(token)
+            row = self.db.execute("""SELECT u.uuid FROM users u JOIN friends f ON f.accepted=1 AND ((f.sender=? AND f.target=u.uuid) OR (f.target=? AND f.sender=u.uuid))
+                WHERE u.name=?""", (me, me, name)).fetchone()
+        if not row:
+            raise Problem(403, "no_friend")
+        self.limit("message:" + me, MESSAGE_RATE)
+        with self.lock:
+            now = self.clock()
+            self.db.execute("DELETE FROM messages WHERE at<?", (now - MESSAGE_LIFE,))
+            if self.db.execute("SELECT COUNT(*) FROM messages WHERE sender=? AND target=?", (me, row[0])).fetchone()[0] >= MAX_WAITING:
+                raise Problem(409, "inbox_full")
+            self.db.execute("INSERT INTO messages(sender, target, text, wave, at) VALUES(?,?,?,?,?)", (me, row[0], text, wave, int(now)))
             return self.state(me)
 
     def state(self, me):
         rows = self.db.execute("""
-            SELECT u.uuid, u.name, f.accepted, f.sender=:me FROM friends f
+            SELECT u.uuid, u.name, f.accepted, f.sender=:me, u.seen, f.since FROM friends f
             JOIN users u ON u.uuid = CASE WHEN f.sender=:me THEN f.target ELSE f.sender END
             WHERE (f.sender=:me OR f.target=:me) AND u.name<>'' ORDER BY u.name""", {"me": me}).fetchall()
         # shortcut: everyone gets the whole online list, ask per server once thousands play at the same time.
-        marks = list(self.online)
+        marks = [u for u in self.online if self.visible(u)]
         names = []
         for i in range(0, len(marks), 500):
             part = marks[i:i + 500]
             names += self.db.execute(f"SELECT name, uuid FROM users WHERE name<>'' AND uuid IN ({','.join('?' * len(part))})", part).fetchall()
         return {
-            "friends": [{"name": n, "online": u in self.online} for u, n, ok, _ in rows if ok],
-            "incoming": [n for _, n, ok, mine in rows if not ok and not mine],
-            "outgoing": [n for _, n, ok, mine in rows if not ok and mine],
+            "friends": [self.about(u, n, seen, since) for u, n, ok, _, seen, since in rows if ok],
+            "incoming": [n for _, n, ok, mine, _, _ in rows if not ok and not mine],
+            "outgoing": [n for _, n, ok, mine, _, _ in rows if not ok and mine],
             "users": sorted((n for n, _ in names), key=str.lower),
-            "ids": {**dict(names), **{n: u for u, n, _, _ in rows}},  # For the heads
+            "ids": {**dict(names), **{n: u for u, n, *_ in rows}},  # For the heads
         }
+
+    def about(self, uuid, name, seen, since):
+        o = self.visible(uuid)
+        return {"name": name, "online": bool(o), "busy": bool(o) and o[1] == "busy", "status": o[2] if o else "", "seen": seen, "since": since}
 
     def friend(self, token, action, name):
         if action not in ("add", "remove") or not isinstance(name, str) or not NAME.fullmatch(name):
@@ -150,8 +201,11 @@ class Service:
             if other == me:
                 raise Problem(400, "yourself")
             if action == "remove":  # Also declines and takes back requests.
-                self.db.execute("DELETE FROM friends WHERE (sender=? AND target=?) OR (sender=? AND target=?)", (me, other, other, me))
-            elif not self.db.execute("UPDATE friends SET accepted=1 WHERE sender=? AND target=?", (other, me)).rowcount:
+                for table in ("friends", "messages"):
+                    self.db.execute(f"DELETE FROM {table} WHERE (sender=? AND target=?) OR (sender=? AND target=?)", (me, other, other, me))
+            elif self.db.execute("SELECT 1 FROM friends WHERE sender=? AND target=? AND accepted=1", (other, me)).fetchone():
+                pass  # Already friends
+            elif not self.db.execute("UPDATE friends SET accepted=1, since=? WHERE sender=? AND target=? AND accepted=0", (int(self.clock()), other, me)).rowcount:
                 for who in (me, other):
                     if self.db.execute("SELECT COUNT(*) FROM friends WHERE sender=? OR target=?", (who, who)).fetchone()[0] >= MAX_FRIENDS:
                         raise Problem(409, "full")
@@ -192,7 +246,9 @@ class Handler(BaseHTTPRequestHandler):
             case "/login":
                 return self.service.login(body.get("name"), body.get("nonce"))
             case "/sync":
-                return self.service.sync(token)
+                return self.service.sync(token, body.get("mode", "online"), body.get("status", ""), body.get("got", []))
+            case "/message":
+                return self.service.message(token, body.get("to"), body.get("text", ""), body.get("wave", False))
             case "/friend":
                 return self.service.friend(token, body.get("action"), body.get("name"))
         raise Problem(404, "not_found")

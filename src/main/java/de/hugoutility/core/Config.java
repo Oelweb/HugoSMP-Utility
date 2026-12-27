@@ -23,7 +23,9 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import net.fabricmc.loader.api.FabricLoader;
 
 public final class Config {
@@ -59,8 +61,17 @@ public final class Config {
 
     public static final class Player {
         public String name, note = "";
-        public PlayerTag tag = PlayerTag.FRIEND;
+        public PlayerTag tag = PlayerTag.NOTE;
     }
+
+    /** Conversation with a friend. */
+    public static final class Talk {
+        public List<Line> lines = new ArrayList<>();
+        public int unread;
+    }
+
+    /** @param id number on the server for received lines, 0 for our own */
+    public record Line(long id, boolean mine, String text, boolean wave, long at) {}
 
     public static final class Profile {
         public String name;
@@ -75,6 +86,7 @@ public final class Config {
     private static final Gson COMPACT = new Gson();
     private static final Path DIR = FabricLoader.getInstance().getConfigDir();
     private static final Path SETTINGS = DIR.resolve("hugoutility.json");
+    private static final Path TALKS = DIR.resolve("hugoutility-friends.json");
     private static final Path PRICES = DIR.resolve("hugoutility-prices.json");
 
     /** Widget ID → x fraction, y fraction, scale. */
@@ -84,6 +96,10 @@ public final class Config {
     /** Lower-case name → tag. */
     public static Map<String, Player> players = new TreeMap<>();
     public static List<Profile> profiles = new ArrayList<>();
+    /** Lower-case name → conversation. */
+    public static Map<String, Talk> talks = new TreeMap<>();
+    /** Lower-case names of friends at the top. */
+    public static Set<String> pinned = new TreeSet<>();
     public static Map<String, Day> days = new TreeMap<>();
     public static PriceBook prices = new PriceBook();
 
@@ -115,9 +131,19 @@ public final class Config {
             }
             if (o.has("wants")) wants = GSON.fromJson(o.get("wants"), new TypeToken<ArrayList<Want>>() {}.getType());
             if (o.has("players")) players = GSON.fromJson(o.get("players"), new TypeToken<TreeMap<String, Player>>() {}.getType());
-            players.values().removeIf(p -> p.tag == null);
+            for (Player p : players.values()) {
+                if (p.tag != null) continue;
+                // Up to 1.7 "Friend" was also a tag that needed nobody's consent. Keep the entry as a plain note.
+                p.tag = PlayerTag.NOTE;
+                if (p.note.isEmpty()) p.note = "Friend";
+            }
             if (o.has("profiles")) profiles = GSON.fromJson(o.get("profiles"), new TypeToken<ArrayList<Profile>>() {}.getType());
             if (o.has("days")) days = GSON.fromJson(o.get("days"), new TypeToken<TreeMap<String, Day>>() {}.getType());
+        });
+        read(TALKS, json -> {
+            JsonObject o = json.getAsJsonObject();
+            talks = COMPACT.fromJson(o.get("talks"), new TypeToken<TreeMap<String, Talk>>() {}.getType());
+            pinned = COMPACT.fromJson(o.get("pinned"), new TypeToken<TreeSet<String>>() {}.getType());
         });
         read(PRICES, json -> prices = COMPACT.fromJson(json, PriceBook.class));
     }
@@ -245,6 +271,13 @@ public final class Config {
         o.add("profiles", GSON.toJsonTree(profiles));
         o.add("days", GSON.toJsonTree(days));
         write(SETTINGS, GSON.toJson(o));
+    }
+
+    public static void saveTalks() {
+        JsonObject o = new JsonObject();
+        o.add("talks", COMPACT.toJsonTree(talks));
+        o.add("pinned", COMPACT.toJsonTree(pinned));
+        write(TALKS, COMPACT.toJson(o));
     }
 
     public static void savePrices() {

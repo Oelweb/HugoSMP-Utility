@@ -2,9 +2,9 @@ package de.hugoutility.core;
 
 import de.hugoutility.gui.Theme;
 
-/** Your own tag for a player. */
+/** Your own tag for a player. Friends are not here: both sides have to agree to that. */
 public enum PlayerTag {
-    FRIEND("Friend", "★", Theme.GREEN), TRADER("Trader", "◆", Theme.YELLOW), SCAMMER("Scammer", "⚠", Theme.RED), NOTE("Note", "✎", Theme.PURPLE);
+    TRADER("Trader", "◆", Theme.YELLOW), SCAMMER("Scammer", "⚠", Theme.RED), NOTE("Note", "✎", Theme.PURPLE);
 
     public final String title, symbol;
     public final int color;

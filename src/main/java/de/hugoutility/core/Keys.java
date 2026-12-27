@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import de.hugoutility.compat.Compat;
 import de.hugoutility.feature.Containers;
 import de.hugoutility.feature.Copy;
+import de.hugoutility.feature.Friends;
 import de.hugoutility.feature.Lookup;
 import de.hugoutility.feature.SellHelp;
 import de.hugoutility.gui.CommandScreen;
@@ -46,6 +47,7 @@ public final class Keys {
         else if (matches(Modules.MENU_KEY, e)) Compat.open(new MenuScreen());
         else if (matches(Modules.MARKET, Modules.MARKET_KEY, e)) Compat.open(new MarketScreen());
         else if (matches(Modules.COMMANDS, Modules.COMMANDS_KEY, e)) Compat.open(new CommandScreen());
+        else if (matches(Modules.FRIENDS, Modules.FRIENDS_REPLY, e)) Friends.reply();
         else if (matches(Modules.SELL_HELP, Modules.SELL_KEY, e)) SellHelp.run();
         else if (matches(Modules.LOOKUP, Modules.LOOKUP_KEY, e)) Lookup.run();
         else return false;

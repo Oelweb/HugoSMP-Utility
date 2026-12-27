@@ -214,7 +214,7 @@ public final class Market {
 
     public static String age(long ms) {
         long min = ms / 60_000;
-        return min < 1 ? t("just now") : min < 60 ? t("%s min ago", min) : t("%s h ago", min / 60);
+        return min < 1 ? t("just now") : min < 60 ? t("%s min ago", min) : min < 48 * 60 ? t("%s h ago", min / 60) : t("%s days ago", min / 1440);
     }
 
     /** @return false stops the click */

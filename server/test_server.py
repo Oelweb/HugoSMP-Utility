@@ -1,6 +1,9 @@
+import os
+import sqlite3
+import tempfile
 import unittest
 
-from server import MAX_FRIENDS, ONLINE, RATE, Problem, Service, join_id
+from server import MAX_FRIENDS, MESSAGE_LIFE, MESSAGE_RATE, ONLINE, RATE, Problem, Service, join_id
 
 
 class ServerTest(unittest.TestCase):
@@ -18,6 +21,76 @@ class ServerTest(unittest.TestCase):
         with self.assertRaises(Problem) as p:
             call(*args)
         self.assertEqual(code, p.exception.code)
+
+    def names(self, state):
+        return [(f["name"], f["online"]) for f in state["friends"]]
+
+    def friends(self):
+        a, b = self.login("Alex"), self.login("Ben")
+        self.s.friend(a, "add", "Ben")
+        self.s.friend(b, "add", "Alex")
+        return a, b
+
+    def test_messages_only_between_friends(self):
+        a, b = self.login("Alex"), self.login("Ben")
+        self.fails("no_friend", self.s.message, a, "Ben", "hi", False)
+        self.s.friend(a, "add", "Ben")
+        self.fails("no_friend", self.s.message, a, "Ben", "hi", False)  # Not accepted yet
+        self.fails("no_friend", self.s.message, b, "Alex", "hi", False)
+        self.s.friend(b, "add", "Alex")
+        self.s.message(a, "ben", " h\u00a7ci\n" + "x" * 300, False)
+        self.s.message(a, "Ben", "", True)
+        self.fails("bad_request", self.s.message, a, "Ben", " \n", False)
+        self.assertEqual([], self.s.sync(a)["messages"])
+        got = self.s.sync(b)["messages"]
+        self.assertEqual(["hcix", False, "Alex"], [got[0]["text"][:4], got[0]["wave"], got[0]["from"]])
+        self.assertEqual((200, True), (len(got[0]["text"]), got[1]["wave"]))
+        self.s.sync(a, got=[got[0]["id"]])  # Somebody else's confirmation does nothing
+        self.assertEqual(2, len(self.s.sync(b)["messages"]))
+        self.assertEqual([got[1]], self.s.sync(b, got=[got[0]["id"]])["messages"])
+        self.s.friend(b, "remove", "Alex")
+        self.assertEqual([], self.s.sync(b)["messages"])
+
+    def test_message_limits(self):
+        a, b = self.friends()
+        for _ in range(MESSAGE_RATE):
+            self.s.message(a, "Ben", "x", False)
+        self.fails("slow_down", self.s.message, a, "Ben", "x", False)
+        for _ in range(2):
+            self.now += 60
+            for _ in range(15):
+                self.s.message(a, "Ben", "x", False)
+        self.now += 60
+        self.fails("inbox_full", self.s.message, a, "Ben", "x", False)
+        self.now += MESSAGE_LIFE + 1
+        self.assertEqual([], self.s.sync(b)["messages"])
+
+    def test_status_and_hidden(self):
+        a, b = self.friends()
+        self.s.sync(a, "busy", "Farming")
+        f = self.s.sync(b)["friends"][0]
+        self.assertEqual((True, True, "Farming", 1000, 1000), (f["online"], f["busy"], f["status"], f["seen"], f["since"]))
+        self.now += 100
+        self.s.sync(a, "hidden", "Farming")
+        state = self.s.sync(b)
+        f = state["friends"][0]
+        self.assertEqual((False, False, "", 1000), (f["online"], f["busy"], f["status"], f["seen"]))
+        self.assertEqual(["Ben"], state["users"])
+        for bad in (("away", ""), ("online", 5), ("online", "", ["x"]), ("online", "", 3)):
+            self.fails("bad_request", self.s.sync, a, *bad)
+
+    def test_keeps_an_older_database(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "f.db")
+            db = sqlite3.connect(path)
+            db.executescript("""CREATE TABLE users(uuid TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE, token TEXT NOT NULL UNIQUE);
+                CREATE TABLE friends(sender TEXT NOT NULL, target TEXT NOT NULL, accepted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(sender, target));
+                INSERT INTO users VALUES('a','Alex','x'),('b','Ben','y'); INSERT INTO friends VALUES('a','b',1);""")
+            db.close()
+            for _ in range(2):
+                s = Service(path)
+                self.assertEqual([("Ben", False)], self.names(s.state("a")))
+                s.db.close()
 
     def test_login_needs_mojang_and_a_fresh_nonce(self):
         nonce = self.s.start()["nonce"]
@@ -39,8 +112,8 @@ class ServerTest(unittest.TestCase):
         self.assertEqual([], self.s.sync(a)["friends"])
         self.assertEqual(["Alex"], self.s.sync(b)["incoming"])
         self.assertEqual([], self.s.sync(c)["incoming"])
-        self.assertEqual([{"name": "Alex", "online": True}], self.s.friend(b, "add", "Alex")["friends"])
-        self.assertEqual([{"name": "Ben", "online": True}], self.s.sync(a)["friends"])
+        self.assertEqual([("Alex", True)], self.names(self.s.friend(b, "add", "Alex")))
+        self.assertEqual([("Ben", True)], self.names(self.s.sync(a)))
         self.s.friend(c, "remove", "Alex")
         self.assertEqual(1, len(self.s.sync(a)["friends"]))
         self.assertEqual([], self.s.friend(a, "remove", "Ben")["friends"])
@@ -76,7 +149,7 @@ class ServerTest(unittest.TestCase):
         self.s.limit("x")
         a = self.login("Alex")
         self.login("Ben")
-        self.s.db.executemany("INSERT INTO friends VALUES(?,?,0)", [("id-Alex", str(i)) for i in range(MAX_FRIENDS)])
+        self.s.db.executemany("INSERT INTO friends(sender, target) VALUES(?,?)", [("id-Alex", str(i)) for i in range(MAX_FRIENDS)])
         self.fails("full", self.s.friend, a, "add", "Ben")
 
 

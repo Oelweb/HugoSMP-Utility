@@ -61,6 +61,11 @@ public final class MenuScreen extends BaseScreen {
         super("HugoUtility");
     }
 
+    static MenuScreen friends() {
+        opened = Modules.FRIENDS;
+        return new MenuScreen();
+    }
+
     @Override
     protected void init() {
         w = Math.min(width - 20, 460);
@@ -95,7 +100,7 @@ public final class MenuScreen extends BaseScreen {
         for (Setting<?> s : opened.settings) {
             if (!(s instanceof Setting.Text t)) continue;
             EditBox box = field(0, 0, settingWidth() - 22, "");
-            box.setMaxLength(512);
+            box.setMaxLength(t == Modules.FRIENDS_STATUS ? 40 : 512);
             box.setValue(t.value);
             box.setResponder(v -> t.value = v);
             box.setVisible(false);
@@ -190,7 +195,7 @@ public final class MenuScreen extends BaseScreen {
         for (Module.Category c : Module.Category.values()) {
             nav(d, navY + (c.ordinal() + 1) * navH, t(c.title), c.icon, row == c.ordinal() + 1, mx, my, () -> category(c.ordinal()));
         }
-        int requests = Friends.circle().incoming().size();
+        int requests = Friends.circle().incoming().size() + Friends.unread();
         nav(d, navY + (count + 1) * navH, t("Friends") + (requests > 0 ? " (" + requests + ")" : ""), Modules.FRIENDS.icon, friends, mx, my, () -> {
             query = "";
             show(Modules.FRIENDS);
@@ -355,7 +360,8 @@ public final class MenuScreen extends BaseScreen {
             return cy;
         }
 
-        List<String> friends = c.friends().stream().sorted(Comparator.comparing(f -> !f.online())).map(Circle.Friend::name).toList();
+        List<String> friends = c.friends().stream().sorted(Comparator.comparing((Circle.Friend f) -> !Config.pinned.contains(f.name().toLowerCase(Locale.ROOT)))
+                .thenComparing(f -> !f.online())).map(Circle.Friend::name).toList();
         Set<String> names = new LinkedHashSet<>();
         if (!q.isEmpty() || friendTab == 1) names.addAll(c.incoming());
         if (!q.isEmpty() || friendTab == 0) names.addAll(friends);
@@ -397,7 +403,9 @@ public final class MenuScreen extends BaseScreen {
     private void person(Draw d, Circle c, String name, int px, int py, int pw, int mx, int my) {
         boolean friend = Friends.isFriend(name), incoming = c.incoming().contains(name), outgoing = c.outgoing().contains(name);
         boolean online = Friends.hasMod(name), self = name.equalsIgnoreCase(minecraft.getUser().getName());
-        float hover = anim.to("person" + name, hit(px, py, pw, 31, mx, my, () -> { }));
+        float hover = anim.to("person" + name, hit(px, py, pw, 31, mx, my, () -> {
+            if (friend) Compat.open(new FriendScreen(name));
+        }));
         d.fill(px, py, pw, 31, Theme.BLACK);
         d.fill(px + 1, py + 1, pw - 2, 29, Theme.mix(Theme.CARD, Theme.HOVER, hover));
         d.fill(px + 1, py + 1, 2, 29, incoming ? Theme.YELLOW : friend && online ? Theme.GREEN : Theme.LINE);
@@ -405,21 +413,22 @@ public final class MenuScreen extends BaseScreen {
         d.head(c.ids().get(name), px + 7, py + 5, 21);
         if (!online) d.fill(px + 7, py + 5, 21, 21, 0x90100B14);
         d.fill(px + 24, py + 22, 7, 7, Theme.BLACK);
-        d.fill(px + 25, py + 23, 5, 5, online ? Theme.GREEN : Theme.MUTED);
+        d.fill(px + 25, py + 23, 5, 5, !online ? Theme.MUTED : friend && c.friend(name).busy() ? Theme.YELLOW : Theme.GREEN);
 
         int right = px + pw - 5;
         if (!self) {
-            if (friend || incoming || outgoing) {
+            if (incoming || outgoing) {
                 right -= 16;
-                button(d, right, py + 7, 16, 17, "x", false, mx, my, () -> {
-                    if (!friend || Market.confirmed("friend" + name, t("Remove %s as a friend? Click again.", name))) Friends.remove(name);
-                });
+                button(d, right, py + 7, 16, 17, "x", false, mx, my, () -> Friends.remove(name));
             }
-            if (friend && online) {
-                right -= 27;
-                button(d, right, py + 7, 25, 17, "TPA", false, mx, my, () -> Compat.open(new ChatScreen("/tpa " + name, false)));
-                right -= 18;
-                button(d, right, py + 7, 16, 17, "✉", false, mx, my, () -> Compat.open(new ChatScreen("/msg " + name + " ", false)));
+            if (friend) {
+                int unread = Friends.unread(name);
+                right -= unread > 0 ? 26 : 16;
+                button(d, right, py + 7, unread > 0 ? 26 : 16, 17, "✉" + (unread > 0 ? " " + Math.min(99, unread) : ""), unread > 0, mx, my, () -> Compat.open(new FriendScreen(name)));
+                if (online) {
+                    right -= 27;
+                    button(d, right, py + 7, 25, 17, "TPA", false, mx, my, () -> Compat.open(new ChatScreen("/tpa " + name, false)));
+                }
             } else if (incoming) {
                 right -= 18;
                 button(d, right, py + 7, 16, 17, "✔", true, mx, my, () -> Friends.add(name));
@@ -429,8 +438,11 @@ public final class MenuScreen extends BaseScreen {
             }
         }
         int nx = px + 36, nw = right - nx - 3;
-        d.clipped(name, nx, py + 6, nw, Theme.TEXT);
-        d.clipped(self ? t("You") : incoming ? t("Wants to be your friend") : outgoing ? t("Request sent") : friend ? online ? "Online" : "Offline" : t("Has the mod"),
+        boolean pinned = friend && Config.pinned.contains(name.toLowerCase(Locale.ROOT));
+        if (pinned) d.text("★", nx, py + 6, Theme.YELLOW);
+        d.clipped(name, nx + (pinned ? 10 : 0), py + 6, nw - (pinned ? 10 : 0), Theme.TEXT);
+        Circle.Friend f = c.friend(name);
+        d.clipped(self ? t("You") : incoming ? t("Wants to be your friend") : outgoing ? t("Request sent") : friend ? FriendScreen.state(f, true) : t("Has the mod"),
                 nx, py + 17, nw, incoming ? Theme.YELLOW : friend && online ? Theme.GREEN : Theme.MUTED);
     }
 

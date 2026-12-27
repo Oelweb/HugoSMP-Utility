@@ -35,9 +35,11 @@ Turn on the rest on their cards in the menu, or with a profile under **General**
 
 ## Friends
 **Friends** in the menu: send requests, accept them and see who is online. Both of you need the mod.
-In the tab list and above the head, ★ marks your friends and our logo marks everyone who is online with HugoUtility. Friends count as trusted for the Pay & TPA guard.
+In the tab list and above the head, ★ marks your friends and our logo marks everyone who is online with HugoUtility. Friends count as trusted for the Pay & TPA guard. Nobody is your friend until they have accepted; there is no local "friend" tag.
 
-For this the mod connects to `hugoutility.oel.best` while you are in a world. That server stores your player name, your UUID and your friend list. Other players with the mod can see your name while you are online.
+Click a friend to write messages, wave, pin them or fill in your coordinates. You can set a status text and be "Do not disturb" or "Invisible". **Friends online** in the HUD category shows who is there.
+
+For this the mod connects to `hugoutility.oel.best` while you are in a world. That server stores your player name, your UUID, your friend list and when you were last online (not while you are invisible). Messages are stored there until they are delivered, at most 7 days, and are not end-to-end encrypted. Other players with the mod can see your name while you are online.
 Mojang confirms that the account is yours; your access token goes only to Mojang. Turn the **Friends** module off and there is no connection and nobody sees you there. The server code is in [`server/`](server).
 
 You can still write private tags and notes about any player under **Chat → Player notes**.
@@ -61,4 +63,4 @@ Texts such as commands and trusted players are not shared, so a stranger's code 
 Version differences are Stonecutter comments in `compat/`, `mixin/` and `shell/`.
 Only `compat`, `core`, `feature`, `gui`, `logic` and the translations can be replaced in the running game. The rest reaches them only through `Shell.hooks` (a test checks this), and global events are registered only in `HugoUtility`. Texts are English in the code, German is in `assets/hugoutility/translations/de.json`.
 
-Settings: `config/hugoutility.json`, prices: `config/hugoutility-prices.json`.
+Settings: `config/hugoutility.json`, conversations: `config/hugoutility-friends.json`, prices: `config/hugoutility-prices.json`.
