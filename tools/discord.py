@@ -2,7 +2,7 @@
 
 python tools/discord.py intro
 python tools/discord.py release 1.8.0 [--restart]    after the GitHub release; --restart = cannot be installed in the running game
-Add --dry to only print the message.
+Add --dry to only print the message, or --edit=<message ID> to change one that is already posted.
 """
 import json
 import re
@@ -41,7 +41,7 @@ def box(color, *components):
     return {"type": 17, "accent_color": color, "components": list(components)}
 
 
-UPDATER = """### 🔄 In-game updater
+UPDATER = """### In-game updater
 The mod finds new versions **by itself** when you start the game. You never have to download it again.
 > **Safe way:** it is installed as soon as you close the game
 > **Early access:** `Right Shift` → **General** → **Update** → **Right now in the game**, no restart needed"""
@@ -51,20 +51,20 @@ def intro():
     return [box(PURPLE,
         header("# HugoUtility\nThe utility mod for **HugoSMP**: auction house prices, alerts, friends, HUD and more in one menu.\n-# Client-side Fabric mod · English and German · Unofficial, not made by HugoSMP"),
         line(),
-        text("""### 💰 Trading
+        text("""### Trading
 Market window with auction house, orders and flips · price alerts · shopping list · price tooltips · good listings glow
-### 👥 Friends
+### Friends
 Requests, messages, status and who is online. Our logo marks everyone who uses the mod
-### 🖥️ HUD & comfort
+### HUD & comfort
 FPS, coordinates, armor, potions, totems · copy block names · shulker preview · zoom · command wheel
-### 💬 Chat
+### Chat
 Spam filter, alerts for your name, protection against wrong payments, notes about players"""),
         line(),
         text(UPDATER),
         line(),
         text("### 📦 Install\n1. Install **Fabric** and put the **Fabric API** into your `mods` folder\n2. Add the HugoUtility file for your Minecraft version\n3. Press `Right Shift` in the game\n\n**Minecraft versions:** " + " · ".join(f"`{v}`" for v in MINECRAFT)),
         line(),
-        text("""### 🕓 Versions so far
+        text("""### Versions so far
 ```diff
 + 1.8.0  Friend messages, waving, status, friends HUD
 + 1.7.0  New friends page with heads, updates in the running game
@@ -102,12 +102,12 @@ def release(version, restart):
     missing = [f.name for f in files if not f.is_file()]
     if missing:
         raise SystemExit(f"Missing: {missing}")
-    how = ("⚠️ This update needs a restart: close the game and it is installed." if restart
-           else "✅ This update can also be installed **right in the running game** if you have 1.7.0 or newer.")
+    how = ("This update needs a restart: close the game and it is installed." if restart
+           else "This update can also be installed **right in the running game** if you have 1.7.0 or newer.")
     return [box(RED,
         header(f"# HugoUtility {version}\n**New update!** Here is what changed.\n-# For Minecraft " + " · ".join(MINECRAFT)),
         line(),
-        text("### 📝 Changelog\n" + changelog(notes)),
+        text("### Changelog\n" + changelog(notes)),
         line(),
         text(UPDATER + "\n" + how),
         line(),
@@ -128,8 +128,9 @@ def post(components, files):
     parts += [(f'name="files[{i}]"; filename="{f.name}"\r\nContent-Type: application/java-archive', f.read_bytes()) for i, f in enumerate(files)]
     body = b"".join(f"--{mark}\r\nContent-Disposition: form-data; {head}\r\n\r\n".encode() + data + b"\r\n" for head, data in parts) + f"--{mark}--\r\n".encode()
     webhook = (ROOT / "discord-webhook.txt").read_text(encoding="utf-8").strip()
-    request = urllib.request.Request(webhook + "?wait=true&with_components=true", body,
-                                     {"Content-Type": f"multipart/form-data; boundary={mark}", "User-Agent": "HugoUtility-Release"})
+    edit = next((a[7:] for a in sys.argv if a.startswith("--edit=")), None)
+    request = urllib.request.Request(webhook + (f"/messages/{edit}" if edit else "") + "?wait=true&with_components=true", body,
+                                     {"Content-Type": f"multipart/form-data; boundary={mark}", "User-Agent": "HugoUtility-Release"}, method="PATCH" if edit else "POST")
     try:
         with urllib.request.urlopen(request, timeout=60) as r:
             message = json.load(r)
