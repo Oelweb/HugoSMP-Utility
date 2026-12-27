@@ -18,7 +18,14 @@ public final class LoreParser {
     private static final Pattern AMOUNT_LABEL = Pattern.compile("menge|anzahl|amount|quantity|gesucht|benötigt|verbleib|remaining|offen");
     private static final Pattern SELLER = Pattern.compile("(?:verkäufer|seller|anbieter|von|by)\\s*[:»]\\s*(\\.?\\w{2,20})");
 
+    private static final Pattern ENDER_CHEST = Pattern.compile("ender[ -]?(chest|truhe|kiste)", Pattern.CASE_INSENSITIVE);
+
     private LoreParser() {}
+
+    /** Title of an ender chest, also from plugins, e.g. "Ender-Chest (Page 1)". */
+    public static boolean enderChest(String title) {
+        return ENDER_CHEST.matcher(Money.clean(title)).find();
+    }
 
     public record Listing(double unit, double total, String seller) {}
 

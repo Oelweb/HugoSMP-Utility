@@ -8,6 +8,7 @@ import de.hugoutility.compat.Draw;
 import de.hugoutility.core.Config;
 import de.hugoutility.core.Modules;
 import de.hugoutility.gui.Theme;
+import de.hugoutility.logic.LoreParser;
 import de.hugoutility.logic.Money;
 import de.hugoutility.mixin.ContainerScreenAccessor;
 import java.util.List;
@@ -17,6 +18,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
@@ -26,6 +28,8 @@ public final class Containers {
     private static long valuedAt, markedAt;
     private static int[] marks = {};
     private static double own, other;
+    /** Stacks in the chest without a known price. */
+    private static int unknown;
 
     private Containers() {}
 
@@ -56,7 +60,10 @@ public final class Containers {
     }
 
     private static void draw(AbstractContainerScreen<?> screen, Draw d) {
-        if (Modules.INV_VALUE.on && !(screen instanceof CreativeModeInventoryScreen)) drawValue(screen, d);
+        boolean ender = Market.context() == Market.Context.NONE && enderChest(screen);
+        if ((Modules.INV_VALUE.on || ender) && !(screen instanceof CreativeModeInventoryScreen)) count(screen);
+        if (Modules.INV_VALUE.on && !(screen instanceof CreativeModeInventoryScreen)) drawValue(screen, d, ender);
+        if (ender) drawEnderChest(screen, d);
         if (Modules.HIGHLIGHT.on) drawMarks(screen, d);
         ItemStack hovered = hoveredStack(screen);
         if (Modules.SHULKER.on && ItemPrices.contents(hovered).findAny().isPresent()) drawShulker(hovered, d);
@@ -81,18 +88,48 @@ public final class Containers {
         }
     }
 
-    private static void drawValue(AbstractContainerScreen<?> screen, Draw d) {
+    private static boolean enderChest(AbstractContainerScreen<?> screen) {
+        String title = screen.getTitle().getString();
+        // The second check covers every other game language.
+        return LoreParser.enderChest(title) || title.equals(Component.translatable("container.enderchest").getString());
+    }
+
+    private static void count(AbstractContainerScreen<?> screen) {
         long now = System.currentTimeMillis();
-        if (now - valuedAt > 500) {
-            valuedAt = now;
-            own = other = 0;
-            for (Slot s : screen.getMenu().slots) {
-                if (s.container == Minecraft.getInstance().player.getInventory()) own += ItemPrices.value(s.getItem());
-                else other += ItemPrices.value(s.getItem());
+        if (now - valuedAt <= 500) return;
+        valuedAt = now;
+        own = other = unknown = 0;
+        for (Slot s : screen.getMenu().slots) {
+            double value = ItemPrices.value(s.getItem());
+            if (s.container == Minecraft.getInstance().player.getInventory()) {
+                own += value;
+            } else {
+                other += value;
+                if (value <= 0 && s.hasItem()) unknown++;
             }
         }
-        // In market and sell menus a "chest value" would be misleading.
-        boolean chest = other > 0 && Market.context() == Market.Context.NONE;
+    }
+
+    /** Always there, in the title row of the ender chest; "+" means that some prices are missing. */
+    private static void drawEnderChest(AbstractContainerScreen<?> screen, Draw d) {
+        ContainerScreenAccessor pos = (ContainerScreenAccessor) screen;
+        String text = other <= 0 && unknown > 0 ? t("No prices yet") : Money.format(other) + (unknown > 0 ? "+" : "");
+        int w = Draw.font().width(text) + 8, x = pos.hugoutility$left() + 169 - w, y = pos.hugoutility$top() + 4;
+        // Long titles from plugins need the row for themselves.
+        if (Draw.font().width(screen.getTitle()) + w > 156) y = Math.max(0, pos.hugoutility$top() - 13);
+        d.fill(x, y, w, 12, Theme.PANEL);
+        d.text(text, x + 4, y + 2, other > 0 ? Theme.GREEN : Theme.MUTED);
+        if (unknown == 0 || mouseX < x || mouseX >= x + w || mouseY < y || mouseY >= y + 12) return;
+        String hint = t("%s without a known price. Look at them in /ah once.", unknown);
+        int hw = Draw.font().width(hint) + 8, hx = Math.clamp(x + w - hw, 0, Math.max(0, d.screenWidth() - hw));
+        d.layer();
+        d.fill(hx, y + 13, hw, 13, Theme.BLACK);
+        d.text(hint, hx + 4, y + 16, Theme.TEXT);
+    }
+
+    private static void drawValue(AbstractContainerScreen<?> screen, Draw d, boolean ender) {
+        // In market and sell menus a "chest value" would be misleading; the ender chest shows it in its title row.
+        boolean chest = !ender && other > 0 && Market.context() == Market.Context.NONE;
         if (own <= 0 && !chest) return;
         String text = (own > 0 ? t("Inventory %s", Money.format(own)) : "") + (own > 0 && chest ? "  ·  " : "") + (chest ? t("Chest %s", Money.format(other)) : "");
         ContainerScreenAccessor pos = (ContainerScreenAccessor) screen;

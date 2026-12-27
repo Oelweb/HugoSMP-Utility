@@ -169,6 +169,12 @@ class LogicTest {
     }
 
     @Test
+    void recognizesEnderChests() {
+        for (String title : List.of("Ender Chest", "Endertruhe", "§5ᴇɴᴅᴇʀᴄʜᴇѕᴛ".replace('ѕ', 's'), "Ender-Chest (Seite 1)", "ENDERCHEST #2")) assertTrue(LoreParser.enderChest(title), title);
+        for (String title : List.of("Chest", "Truhe", "Shulker Box", "Ender")) assertFalse(LoreParser.enderChest(title), title);
+    }
+
+    @Test
     void readsFriends() throws Exception {
         String json = "{\"friends\":[{\"name\":\"Alex\",\"online\":%s}],\"incoming\":[%s],\"outgoing\":[%s],\"users\":[\"Alex\"]}";
         Circle off = Circle.parse(json.formatted(false, "", "")), on = Circle.parse(json.formatted(true, "\"Ben\"", ""));
