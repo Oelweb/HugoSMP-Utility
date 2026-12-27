@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.language.LanguageManager;
 
 /** Texts are written in English in the code; German comes from translations/de.json. Not a vanilla language file, because the language can be chosen separately from the game. */
 public final class Lang {
@@ -32,7 +33,10 @@ public final class Lang {
         german = switch (Modules.LANGUAGE.value) {
             case "Deutsch" -> true;
             case "English" -> false;
-            default -> Minecraft.getInstance().getLanguageManager().getSelected().startsWith("de_");
+            default -> {
+                LanguageManager languages = Minecraft.getInstance().getLanguageManager(); // null while the game starts
+                yield languages != null && languages.getSelected().startsWith("de_");
+            }
         };
         Money.locale = german ? Locale.GERMANY : Locale.US;
     }

@@ -29,8 +29,8 @@ public final class Core implements Hooks {
 
     @Override
     public void start() {
+        // Runs while Minecraft is still being created: no language, player, screen or font here.
         Config.load();
-        Lang.update();
     }
 
     @Override
