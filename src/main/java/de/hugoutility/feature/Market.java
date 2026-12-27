@@ -13,8 +13,10 @@ import de.hugoutility.logic.PriceRule;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -42,6 +44,9 @@ public final class Market {
             "dein|eigene|\\byour|\\bmy\\b|bestätig|confirm|erstell|create|verkauf|sell|abgelaufen|expired|gekauft|abhol|liefer|histor|verlauf");
     private static final Pattern SELLING = Pattern.compile("erstell|create|verkauf|\\bsell|einstell|\\blist\\b");
     private static final Pattern CONFIRM = Pattern.compile("bestätig|confirm|erstell|einstell|akzept|accept");
+
+    /** Matching listings on one page, so that they become a single ping. */
+    private record Found(String name, double unit, int count) {}
 
     private static final long ANY_PAUSE = 5 * 60_000, CHAT_PAUSE = 10_000;
     private static final Set<ItemStack> SCANNED = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -99,6 +104,7 @@ public final class Market {
         if (!list || !(current instanceof AbstractContainerScreen<?> screen)) return;
         long now = System.currentTimeMillis();
         boolean scanned = false;
+        Map<Config.Alert, Found> found = new LinkedHashMap<>();
         for (Slot slot : screen.getMenu().slots) {
             ItemStack stack = slot.getItem();
             if (stack.isEmpty() || slot.container == Minecraft.getInstance().player.getInventory() || !SCANNED.add(stack)) continue;
@@ -108,35 +114,44 @@ public final class Market {
                 LoreParser.Listing p = LoreParser.listing(lore, stack.getCount());
                 if (p == null) continue;
                 String key = ItemPrices.key(stack), name = ItemPrices.name(stack);
-                if (Config.prices.addListing(key, ItemPrices.id(stack), name, p, stack.getCount(), now)) checkAlerts(key, name, p, now);
+                if (Config.prices.addListing(key, ItemPrices.id(stack), name, p, stack.getCount(), now)) checkAlerts(key, name, p, found);
             } else {
                 LoreParser.Order p = LoreParser.order(lore);
                 if (p != null) Config.prices.addOrder(ItemPrices.key(stack), ItemPrices.id(stack), ItemPrices.name(stack), p, now);
             }
         }
+        found.forEach((a, f) -> {
+            if (a.rule == PriceRule.ANY && now - a.pinged < ANY_PAUSE) return;
+            a.pinged = now;
+            ping(a, f.name, f.unit, f.count, "ah", now);
+        });
         if (scanned) checkRisen(now);
     }
 
-    private static void checkAlerts(String key, String name, LoreParser.Listing p, long now) {
+    private static void checkAlerts(String key, String name, LoreParser.Listing p, Map<Config.Alert, Found> found) {
         if (!Modules.MARKET.on || !Modules.MARKET_ALERTS.value) return;
         for (Config.Alert a : Config.alerts) {
             if (a.rule == PriceRule.ABOVE || !a.is(key) || !a.rule.matches(p.unit(), a.max, Modules.MARKET_ABOUT.value)) continue;
-            if (a.rule == PriceRule.ANY && now - a.pinged < ANY_PAUSE) continue;
-            a.pinged = now;
-            ping(a, a.rule == PriceRule.ANY ? t("Back in stock: %s for %s each", name, Money.format(p.unit()))
-                    : t("Price alert: %s for %s each", name, Money.format(p.unit())), "ah", now);
+            found.merge(a, new Found(name, p.unit(), 1), (x, y) -> new Found(x.unit <= y.unit ? x.name : y.name, Math.min(x.unit, y.unit), x.count + 1));
         }
     }
 
+    /** The alert in words, e.g. "$1.5K or less". */
+    public static String label(Config.Alert a) {
+        return t(a.rule.words, Money.format(a.max));
+    }
+
     /** Toast with sound plus a chat line: clicking it searches for the item. */
-    private static void ping(Config.Alert a, String text, String command, long now) {
-        Toasts.alarm(text, a.sound);
+    private static void ping(Config.Alert a, String name, double unit, int count, String command, long now) {
+        ItemStack icon = ItemPrices.icon(a.key.split("\\|")[0]);
+        String title = t(a.rule.news, name), price = t("%s each", Money.format(unit)) + (count > 1 ? " · " + t("%s listings", count) : "");
+        Toasts.alarm(icon, title, price + (a.rule == PriceRule.ANY ? "" : " · " + t("wanted: %s", label(a))), a.sound);
         if (!Modules.MARKET_CHAT.value || now - a.chatted < CHAT_PAUSE) return;
         a.chatted = now;
-        String search = "/" + Copy.searchCommand(command, ItemPrices.icon(a.key.split("\\|")[0]));
-        Compat.chat(Component.empty().append(Players.logo()).append(Component.literal(" HugoUtility ").withStyle(ChatFormatting.RED))
-                .append(Component.literal(text + " ").withStyle(ChatFormatting.WHITE))
-                .append(Component.literal(t("[Open]")).withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD))
+        String search = "/" + Copy.searchCommand(command, icon);
+        Compat.chat(Component.empty().append(Players.logo()).append(Component.literal(" " + title + " ").withStyle(ChatFormatting.WHITE))
+                .append(Component.literal(price + " ").withStyle(ChatFormatting.GREEN))
+                .append(Component.literal(t("[Open]")).withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD))
                 .withStyle(s -> s.withClickEvent(new ClickEvent.RunCommand(search)).withHoverEvent(new HoverEvent.ShowText(Component.literal(t("Click: %s", search))))));
     }
 
@@ -149,7 +164,7 @@ public final class Market {
             double price = PriceBook.reached(e, a.rule, a.max, 0, now, ItemPrices.window());
             if (price > 0 && !a.reported) {
                 PriceBook.Order o = PriceBook.bestOrder(e, now, ItemPrices.window());
-                ping(a, t("Price alert: %s rose to %s each", a.name, Money.format(price)), o != null && o.unit == price ? "order" : "ah", now);
+                ping(a, a.name, price, 1, o != null && o.unit == price ? "order" : "ah", now);
             }
             a.reported = price > 0;
         }

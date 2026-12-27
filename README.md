@@ -46,9 +46,10 @@ You can still write private tags and notes about any player under **Chat → Pla
 
 ## Price filter and alerts
 In the market window choose **max**, **min** or **about** below the search and enter a unit price, e.g. `1.5k`.
-Alerts work the same way: select an item and open **Alert** on the right. Leave the price empty to be pinged as soon as the item shows up at all.
+For an alert, select an item, open **Alert** on the right and choose when you want the ping: **in the AH** (at any price), **cheaper**, **pricier** or **around** a price. The buttons below fill in the current price or 10 / 20 % better.
+The **Alerts** tab lists all of them: green ones fit right now and are at the top. Click one to change it, **x** deletes it.
 Items nobody is selling right now can be found through the search in the **Alerts** and **List** tabs. How exact "about" is can be set in the market window settings.
-Every alert also writes a chat line. Open the chat and click it to search for the item (can be turned off).
+All matches on a page become one ping with the best price. Every alert also writes a chat line. Open the chat and click it to search for the item (can be turned off).
 The mod only knows prices you have seen yourself in `/ah` or `/order`, and it only reports while you browse there.
 
 ## Ender chest value
