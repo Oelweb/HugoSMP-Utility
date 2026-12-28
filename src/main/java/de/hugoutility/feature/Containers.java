@@ -73,7 +73,7 @@ public final class Containers {
         if ((Modules.INV_VALUE.on || ender) && !(screen instanceof CreativeModeInventoryScreen)) count(screen);
         if (Modules.INV_VALUE.on && !(screen instanceof CreativeModeInventoryScreen)) drawValue(screen, d, ender);
         if (ender) drawEnderChest(screen, d);
-        if (Modules.HIGHLIGHT.on) drawMarks(screen, d);
+        if (Modules.HIGHLIGHT.on || Market.context() != Market.Context.NONE) drawMarks(screen, d);
         ItemStack hovered = hoveredStack(screen);
         if (Modules.SHULKER.on && ItemPrices.contents(hovered).findAny().isPresent()) drawShulker(hovered, d);
         Toasts.draw(d);
@@ -85,7 +85,7 @@ public final class Containers {
         if (now - markedAt > 250) {
             markedAt = now;
             List<Config.Want> open = Market.context() == Market.Context.AH ? Shopping.open() : List.of();
-            marks = slots.stream().mapToInt(s -> s.container == Minecraft.getInstance().player.getInventory() ? 0 : Market.highlight(screen, s.getItem(), open)).toArray();
+            marks = slots.stream().mapToInt(s -> s.container == Minecraft.getInstance().player.getInventory() ? 0 : Live.marked(s) ? Theme.TEXT : !Modules.HIGHLIGHT.on ? 0 : Market.highlight(screen, s.getItem(), open)).toArray();
         }
         ContainerScreenAccessor pos = (ContainerScreenAccessor) screen;
         float pulse = Modules.ANIMATIONS.value ? 0.75f + 0.25f * (float) Math.sin(now % 100_000 / 250.0) : 1;

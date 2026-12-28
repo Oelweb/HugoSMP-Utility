@@ -46,6 +46,10 @@ Mojang confirms that the account is yours; your access token goes only to Mojang
 
 You can still write private tags and notes about any player under **Chat → Player notes**.
 
+## Live search
+**Live** in the menu searches `/ah` or `/order` once when you press Enter and shows the page as a clear list: best price first, compared with the usual price. Click an offer to see it marked in the original window, where you can buy it. **Refresh** and the page buttons each do exactly what one click or command of yours would do; nothing repeats by itself.
+The item page of the market window also has a button that opens the official price page on hugosmp.net in your browser. The mod does not read that website.
+
 ## Price filter and alerts
 The market window starts with a plain list. Click an item for its own page with the prices, the chart and the buttons for alerts, the shopping list and the search. **Back** or Escape leads one step back.
 

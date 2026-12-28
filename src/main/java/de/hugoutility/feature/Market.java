@@ -5,6 +5,7 @@ import static de.hugoutility.core.Lang.t;
 import de.hugoutility.compat.Compat;
 import de.hugoutility.core.Config;
 import de.hugoutility.core.Modules;
+import de.hugoutility.gui.LiveScreen;
 import de.hugoutility.gui.Theme;
 import de.hugoutility.logic.EnchantMatch;
 import de.hugoutility.logic.LoreParser;
@@ -80,8 +81,9 @@ public final class Market {
     }
 
     public static void onScreen(Screen screen) {
-        if (screen == current) return; // Only the window size changed.
-        if (!(screen instanceof AbstractContainerScreen<?>) || screen instanceof InventoryScreen || screen instanceof CreativeModeInventoryScreen) {
+        // Only the window size changed, or our window shows the page that is still open.
+        if (screen == current || screen instanceof LiveScreen) return;
+        if (!(screen instanceof AbstractContainerScreen<?> container) || screen instanceof InventoryScreen || screen instanceof CreativeModeInventoryScreen) {
             context = Context.NONE;
             current = screen;
             return;
@@ -97,11 +99,13 @@ public final class Market {
         list = (context == Context.AH || context == Context.ORDER) && !NOT_A_LIST.matcher(title).find();
         current = screen;
         SCANNED.clear();
+        Live.take(container, list);
         ScreenEvents.remove(screen).register(s -> closedAt = System.currentTimeMillis());
     }
 
     public static void tick() {
-        if (Compat.screen() == null || Compat.screen() != current) return;
+        Screen shown = Compat.screen();
+        if (shown == null || shown != current && !(shown instanceof LiveScreen && Live.open())) return;
         if (context == Context.SELL) Wallet.selling();
         if (!list || !(current instanceof AbstractContainerScreen<?> screen)) return;
         long now = System.currentTimeMillis();

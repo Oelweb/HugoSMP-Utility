@@ -214,6 +214,13 @@ class LogicTest {
     }
 
     @Test
+    void recognizesPageButtons() {
+        for (String s : List.of("§aNächste Seite", "Next Page »", "Weiter")) assertEquals(1, LoreParser.page(s), s);
+        for (String s : List.of("Vorherige Seite", "« Previous page")) assertEquals(-1, LoreParser.page(s), s);
+        for (String s : List.of("Zurück", "Schließen", "Diamant", "Aktualisieren")) assertEquals(0, LoreParser.page(s), s);
+    }
+
+    @Test
     void recognizesEnderChests() {
         for (String title : List.of("Ender Chest", "Endertruhe", "§5ᴇɴᴅᴇʀᴄʜᴇѕᴛ".replace('ѕ', 's'), "Ender-Chest (Seite 1)", "ENDERCHEST #2")) assertTrue(LoreParser.enderChest(title), title);
         for (String title : List.of("Chest", "Truhe", "Shulker Box", "Ender")) assertFalse(LoreParser.enderChest(title), title);

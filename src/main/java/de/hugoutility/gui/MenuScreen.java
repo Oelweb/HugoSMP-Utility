@@ -73,7 +73,7 @@ public final class MenuScreen extends BaseScreen {
         h = Math.min(height - 20, 272);
         x = (width - w) / 2;
         y = (height - h) / 2;
-        navH = Math.min(18, (h - 89) / (Module.Category.values().length + 3)); // Space between the title and the buttons at the bottom
+        navH = Math.min(18, (h - 108) / (Module.Category.values().length + 3)); // Space between the title and the buttons at the bottom
         search = addRenderableWidget(field(contentX() + 5, y + 15, contentWidth() - 10, t("Search module…")));
         search.setValue(query);
         search.setResponder(s -> {
@@ -206,6 +206,8 @@ public final class MenuScreen extends BaseScreen {
             show(Modules.GENERAL);
         });
         int half = (SIDE - 11) / 2;
+        button(d, x + 4, y + h - 40, SIDE - 8, 16, "Live", false, mx, my, () -> Compat.open(new LiveScreen()));
+        d.fill(x + SIDE / 2 - 20, y + h - 34, 4, 4, Theme.mix(Theme.RED, Theme.BLACK, Modules.ANIMATIONS.value ? 0.3f + 0.3f * (float) Math.sin(System.currentTimeMillis() % 100_000 / 300.0) : 0));
         button(d, x + 4, y + h - 21, half, 16, t("Market"), false, mx, my, () -> Compat.open(new MarketScreen()));
         button(d, x + 7 + half, y + h - 21, half, 16, "HUD", false, mx, my, () -> Compat.open(new HudEditorScreen()));
     }
@@ -213,8 +215,8 @@ public final class MenuScreen extends BaseScreen {
     private void nav(Draw d, int ny, String title, Item icon, boolean active, int mx, int my, Runnable run) {
         float hover = anim.to("nav" + title, hit(x, ny, SIDE, navH, mx, my, run));
         int shift = active ? 3 : Math.round(3 * hover);
-        d.item(new ItemStack(icon), x + 7 + shift, ny + 3, 11);
-        d.text(title, x + 23 + shift, ny + 5, active ? Theme.TEXT : Theme.mix(Theme.MUTED, Theme.TEXT, hover));
+        d.item(new ItemStack(icon), x + 7 + shift, ny + (navH - 12) / 2, 11);
+        d.text(title, x + 23 + shift, ny + (navH - 8) / 2, active ? Theme.TEXT : Theme.mix(Theme.MUTED, Theme.TEXT, hover));
     }
 
     // ---- Cards ----

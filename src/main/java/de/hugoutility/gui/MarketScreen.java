@@ -3,12 +3,14 @@ package de.hugoutility.gui;
 import static de.hugoutility.core.Lang.t;
 
 import de.hugoutility.compat.BaseScreen;
+import de.hugoutility.compat.Compat;
 import de.hugoutility.compat.Draw;
 import de.hugoutility.core.Config;
 import de.hugoutility.core.Keys;
 import de.hugoutility.core.Modules;
 import de.hugoutility.feature.Copy;
 import de.hugoutility.feature.ItemPrices;
+import de.hugoutility.feature.Live;
 import de.hugoutility.feature.Market;
 import de.hugoutility.feature.Shopping;
 import de.hugoutility.feature.Toasts;
@@ -16,6 +18,7 @@ import de.hugoutility.logic.EnchantMatch;
 import de.hugoutility.logic.Money;
 import de.hugoutility.logic.PriceBook;
 import de.hugoutility.logic.PriceRule;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -27,6 +30,7 @@ import java.util.OptionalDouble;
 import java.util.Set;
 import java.util.TreeMap;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -194,7 +198,7 @@ public final class MarketScreen extends BaseScreen {
     }
 
     /** Name without the enchantments, which have their own line. */
-    private static String plain(String key, String name) {
+    static String plain(String key, String name) {
         int bracket = name.indexOf(" [");
         return bracket < 0 || EnchantMatch.parse(key).isEmpty() ? name : name.substring(0, bracket);
     }
@@ -206,7 +210,7 @@ public final class MarketScreen extends BaseScreen {
     }
 
     /** Enchantments in the game language, or the other text for items without any. */
-    private static String variant(String key, String otherwise) {
+    static String variant(String key, String otherwise) {
         Map<String, Integer> have = EnchantMatch.parse(key);
         return have.isEmpty() ? otherwise : Market.enchantments(EnchantMatch.AT_LEAST, have);
     }
@@ -498,11 +502,24 @@ public final class MarketScreen extends BaseScreen {
         cy += 13;
         ItemStack icon = ItemPrices.icon(itemId(selected));
         long alerts = alertsHere().size();
-        int columns = w < 440 ? 2 : 4, bw = (lw - 3 * (columns - 1)) / columns, by = y + h - 4 - 18 * (4 / columns);
-        String[] titles = {alerts > 0 ? t("Alerts (%s)", alerts) : t("Set alert"), want() == null ? t("Add to list") : t("On the list"), t("Find in AH"), t("Find orders")};
-        List<Runnable> actions = List.of(() -> open(Page.ALERT, selected, null), () -> go(Page.WANT), () -> Copy.search("ah", icon), () -> Copy.search("order", icon));
-        for (int i = 0; i < 4; i++) button(d, lx + i % columns * (bw + 3), by + i / columns * 18, bw, 16, titles[i], i == 0, mx, my, actions.get(i));
+        int bw = (lw - 6) / 3, by = y + h - 40;
+        String[] titles = {alerts > 0 ? t("Alerts (%s)", alerts) : t("Set alert"), want() == null ? t("Add to list") : t("On the list"), t("Live search"), t("Find in AH"), t("Find orders"), "hugosmp.net"};
+        List<Runnable> actions = List.of(() -> open(Page.ALERT, selected, null), () -> go(Page.WANT), () -> live(Copy.itemName(icon)), () -> Copy.search("ah", icon), () -> Copy.search("order", icon), this::website);
+        for (int i = 0; i < titles.length; i++) button(d, lx + i % 3 * (bw + 3), by + i / 3 * 18, bw, 16, titles[i], i == 0, mx, my, actions.get(i));
         drawChart(d, e, lx, cy, lw, by - 5 - cy);
+    }
+
+    private void live(String name) {
+        Live.orders = false;
+        Live.query = name;
+        Compat.open(new LiveScreen());
+        Live.ask();
+    }
+
+    /** Official price page in the browser. Its data must not be read automatically (terms of hugosmp.net), so this only opens it. */
+    private void website() {
+        String path = itemId(selected).replaceFirst("^minecraft:", "").replace('_', '-');
+        ConfirmLinkScreen.confirmLinkNow(this, URI.create("https://www.hugosmp.net/market/" + (path.matches("[a-z0-9-]+") ? path + "/" : "")));
     }
 
     private void card(Draw d, int cx, int cy, int cw, String label, double value, int color, String note) {

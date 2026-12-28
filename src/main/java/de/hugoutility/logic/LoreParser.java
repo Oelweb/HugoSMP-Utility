@@ -20,6 +20,9 @@ public final class LoreParser {
 
     private static final Pattern ENDER_CHEST = Pattern.compile("ender[ -]?(chest|truhe|kiste)", Pattern.CASE_INSENSITIVE);
 
+    private static final Pattern NEXT = Pattern.compile("\\bn(ä|ae)chste|\\bnext\\b|\\bweiter\\b|seite vor\\b");
+    private static final Pattern PREVIOUS = Pattern.compile("\\bvorherige|\\bvorige|\\bletzte seite|\\bseite zurück|\\bprevious\\b|\\bprev\\b");
+
     private LoreParser() {}
 
     /** Title of an ender chest, also from plugins, e.g. "Ender-Chest (Page 1)". */
@@ -79,6 +82,12 @@ public final class LoreParser {
         }
         double price = unit > 0 ? unit : labelled > 0 ? labelled : any;
         return price > 0 ? new Order(price, remaining) : null;
+    }
+
+    /** @return 1 for a button to the next page, -1 for the previous one, otherwise 0 */
+    public static int page(String name) {
+        String s = Money.clean(name).toLowerCase(Locale.ROOT);
+        return NEXT.matcher(s).find() ? 1 : PREVIOUS.matcher(s).find() ? -1 : 0;
     }
 
     private static OptionalDouble afterLabel(String line) {

@@ -12,6 +12,11 @@ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvent;
+//? if >=26.1 {
+import net.minecraft.world.inventory.ContainerInput;
+//?} else {
+/*import net.minecraft.world.inventory.ClickType;
+*///?}
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemContainerContents;
 
@@ -71,6 +76,15 @@ public final class Compat {
         Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(sound, pitch, 1f));
         //?} else
         /*Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(sound.value(), pitch, 1f));*/
+    }
+
+    /** Left click on a slot of the open container. */
+    public static void click(int container, int slot) {
+        Minecraft mc = Minecraft.getInstance();
+        //? if >=26.1 {
+        mc.gameMode.handleContainerInput(container, slot, 0, ContainerInput.PICKUP, mc.player);
+        //?} else
+        /*mc.gameMode.handleInventoryMouseClick(container, slot, 0, ClickType.PICKUP, mc.player);*/
     }
 
     public static Stream<ItemStack> contents(ItemContainerContents c) {
