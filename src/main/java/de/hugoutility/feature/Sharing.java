@@ -18,15 +18,17 @@ import net.minecraft.client.gui.screens.Screen;
 
 /**
  * Prices a player sees in /ah and /order also reach the others with the mod. It only passes on pages somebody opened;
- * it never opens one itself, because the server forbids macros.
+ * it never opens one itself, because the server forbids macros. Searches on request are done by our bot, which the HugoSMP team allowed.
  */
 public final class Sharing {
-    private static final int PAUSE = 15_000, WATCHING = 5_000, SOON = 1_000, RETRY = 60_000, PAGE = 100, MAX_WAITING = 1000;
+    private static final int PAUSE = 15_000, WATCHING = 5_000, SOON = 1_000, SEARCHING = 30_000, RETRY = 60_000, PAGE = 100, MAX_WAITING = 1000;
 
     /** Seen, but not sent yet. The key leaves out the open amount of an order, so only the newest one is sent. */
     private static final Map<String, SharedPrice> WAITING = new LinkedHashMap<>();
     private static long since, next;
-    private static boolean busy, asked;
+    private static boolean busy, asked, bot;
+    /** The bot was asked to look something up. */
+    private static long lookedUpAt;
 
     private Sharing() {}
 
@@ -58,6 +60,24 @@ public final class Sharing {
         return host.equals("hugosmp.net") || host.endsWith(".hugosmp.net");
     }
 
+    public static boolean canLookUp() {
+        return bot && active();
+    }
+
+    public static boolean lookingUp() {
+        return System.currentTimeMillis() - lookedUpAt < SEARCHING;
+    }
+
+    /** Asks the bot to go through all pages for this item. What it finds arrives like every other shared price. */
+    public static void lookUp(String item, boolean order) {
+        if (!canLookUp()) return;
+        lookedUpAt = System.currentTimeMillis();
+        JsonObject body = new JsonObject();
+        body.addProperty("item", item);
+        body.addProperty("order", order);
+        Friends.call("/want", body, s -> s, s -> next = Math.min(next, System.currentTimeMillis() + SOON), () -> lookedUpAt = 0);
+    }
+
     static void saw(SharedPrice p) {
         if (!p.valid() || !active()) return;
         if (WAITING.size() < MAX_WAITING) WAITING.put(p.order() + p.key() + (p.order() ? "" : "x" + p.amount()) + "=" + p.price() + "#" + p.twin(), p);
@@ -66,6 +86,7 @@ public final class Sharing {
     static void tick() {
         if (!active()) {
             WAITING.clear();
+            bot = false;
             return;
         }
         if (busy || System.currentTimeMillis() < next) return;
@@ -80,11 +101,12 @@ public final class Sharing {
             busy = false;
             sent.forEach(e -> WAITING.remove(e.getKey(), e.getValue()));
             since = answer.next();
+            bot = answer.bot();
             boolean watching = Compat.screen() instanceof MarketScreen || Compat.screen() instanceof LiveScreen;
-            next = System.currentTimeMillis() + (answer.more() || !WAITING.isEmpty() ? SOON : watching ? WATCHING : PAUSE);
+            next = System.currentTimeMillis() + (answer.more() || !WAITING.isEmpty() || lookingUp() ? SOON : watching ? WATCHING : PAUSE);
             if (active()) Market.shared(answer.prices());
         }, () -> {
-            busy = false;
+            busy = bot = false;
             next = System.currentTimeMillis() + RETRY;
         });
     }

@@ -29,7 +29,7 @@ public final class Live {
     /** @param remaining open amount of an order, -1 if unknown @param usual median, -1 with too few offers */
     public record Offer(Slot slot, ItemStack stack, String key, String name, double unit, long remaining, double usual, EnchantMatch.Maxed maxed) {}
 
-    private static final long TIMEOUT = 8000, PAUSE = 1000;
+    private static final long TIMEOUT = 8000, PAUSE = 1000, JUST_NOW = 2 * 60_000;
     public static boolean orders;
     /** Only enchanted items, the most complete ones first. */
     private static boolean enchanted;
@@ -38,7 +38,7 @@ public final class Live {
     private static Best best;
     private static int pageNumber = 1;
     /** Name that was searched for, if it is the full name of an item; otherwise null. */
-    private static String exact;
+    private static String exact, itemId;
     public static String query = "";
     private static AbstractContainerScreen<?> page;
     private static boolean waiting;
@@ -61,7 +61,10 @@ public final class Live {
         close();
         best = null;
         pageNumber = 1;
-        exact = BuiltInRegistries.ITEM.stream().anyMatch(i -> named(i, query)) ? query : null;
+        Item item = BuiltInRegistries.ITEM.stream().filter(i -> named(i, query)).findFirst().orElse(null);
+        exact = item == null ? null : query;
+        itemId = item == null ? null : BuiltInRegistries.ITEM.getKey(item).toString();
+        if (item != null) Sharing.lookUp(itemId, orders);
         expect(now);
         Copy.send(((orders ? "order " : "ah ") + query).strip());
         return true;
@@ -138,6 +141,17 @@ public final class Live {
     /** Best price of all pages opened in this search, -1 without one. With the enchantment filter only complete items count. */
     public static double best() {
         return best == null ? -1 : best.unit;
+    }
+
+    /** Best price on any page a moment ago, if it beats everything opened here; otherwise -1. */
+    public static double elsewhere() {
+        if (itemId == null || enchanted()) return -1;
+        PriceBook.Entry all = Config.prices.find(itemId, true);
+        if (all == null) return -1;
+        long now = System.currentTimeMillis();
+        PriceBook.Order order = PriceBook.bestOrder(all, now, JUST_NOW);
+        double price = !orders ? PriceBook.low(all, now, JUST_NOW) : order == null ? -1 : order.unit;
+        return price > 0 && (best == null || (orders ? price > best.unit : price < best.unit)) ? price : -1;
     }
 
     /** Page with the best price, 0 if it is the open one. */

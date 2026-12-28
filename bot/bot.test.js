@@ -1,0 +1,61 @@
+const test = require('node:test')
+const assert = require('node:assert')
+const mc = require('minecraft-protocol')
+const nbt = require('prismarine-nbt')
+const registry = require('prismarine-registry')('1.21.11')
+const { connect, search } = require('./bot')
+
+const text = s => nbt.comp({ text: nbt.string(s) })
+const component = (type, data) => ({ type, data })
+function stack (name, count, lore, title, enchantments) {
+  const components = [component('lore', lore.map(text))]
+  if (title) components.push(component('custom_name', text(title)))
+  if (enchantments) components.push(component('enchantments', { enchantments }))
+  return { itemCount: count, itemId: registry.itemsByName[name].id, addedComponentCount: components.length, removedComponentCount: 0, components, removeComponents: [] }
+}
+const NONE = { itemCount: 0 }
+
+test('searches all pages and only clicks the sort and page buttons', { timeout: 30000 }, async t => {
+  const pages = [
+    [stack('elytra', 1, ['Preis: $790M'], null, [{ id: 1, level: 3 }, { id: 0, level: 1 }]), stack('elytra', 1, ['Preis: $1B']), stack('elytra', 1, ['Preis: $1B']), stack('player_head', 1, ['Preis: $5'])],
+    // Somebody sells an item that is called like the button.
+    [stack('elytra', 1, ['Preis: $2B']), stack('arrow', 1, ['Preis: $1'], 'Nächste Seite')]
+  ]
+  const clicks = []; const commands = []
+  const server = mc.createServer({ 'online-mode': false, version: '1.21.11', port: 0, host: '127.0.0.1' })
+  t.after(() => server.close())
+  server.on('playerJoin', client => {
+    client.write('login', { ...registry.loginPacket, entityId: 1 })
+    client.write('position', { teleportId: 1, x: 0, y: 64, z: 0, dx: 0, dy: 0, dz: 0, yaw: 0, pitch: 0, flags: {} })
+    client.write('update_health', { health: 20, food: 20, foodSaturation: 5 })
+    let page = 0; let sorted = false
+    // Like HugoSMP: the window first shows only its buttons, the offers follow one by one, and the button stays on the last page.
+    const fill = () => {
+      const button = stack('paper', 1, [], '§aNächste Seite')
+      const filter = stack('paper', 1, sorted ? ['Neueste Auktionen', '> Niedrigster Preis'] : ['> Neueste Auktionen', 'Niedrigster Preis'], 'Filter')
+      client.write('window_items', { windowId: 1, stateId: 1, items: Array(90).fill(NONE).with(50, button).with(49, filter), carriedItem: NONE })
+      const offers = sorted ? pages[page] : [stack('elytra', 1, ['Preis: $9B'])]
+      offers.forEach((item, i) => setTimeout(() => client.write('set_slot', { windowId: 1, stateId: 1, slot: page && i ? 48 : i, item }), 300 + 30 * i))
+    }
+    const show = () => {
+      client.write('open_window', { windowId: 1, inventoryType: 5, windowTitle: text('ꐭ') })
+      fill()
+    }
+    client.on('chat_command', p => { commands.push(p.command); show() })
+    client.on('chat_command_signed', p => { commands.push(p.command); show() })
+    client.on('window_click', p => { clicks.push(p.slot); if (p.slot === 49) { sorted = true; fill() } else if (page + 1 < pages.length) { page++; fill() } })
+  })
+  await new Promise(resolve => server.once('listening', resolve))
+  const { bot, reader } = connect({ host: '127.0.0.1', port: server.socketServer.address().port, username: 'Bot', auth: 'offline' })
+  t.after(() => bot.end())
+  await new Promise((resolve, reject) => { bot.once('spawn', resolve); bot.once('error', reject); bot.once('kicked', reject) })
+  reader.enchantments = ['mending', 'unbreaking']
+  const found = []
+  assert.equal(await search(bot, reader, { order: false, item: 'minecraft:elytra' }, async f => { found.push(...f) }), 2)
+  assert.deepEqual(commands, ['ah Elytra'])
+  assert.deepEqual(clicks, [49, 50, 50])
+  assert.deepEqual(found, [
+    [false, 'minecraft:elytra|mending=1,unbreaking=3', 1, 790e6, 0], [false, 'minecraft:elytra', 1, 1e9, 0], [false, 'minecraft:elytra', 1, 1e9, 1],
+    [false, 'minecraft:elytra', 1, 2e9, 0], [false, 'minecraft:arrow', 1, 1, 0]])
+  assert.equal(bot.currentWindow, null)
+})

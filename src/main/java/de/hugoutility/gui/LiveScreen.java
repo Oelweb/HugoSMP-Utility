@@ -232,7 +232,7 @@ public final class LiveScreen extends BaseScreen {
 
     private void drawStatus(Draw d, List<Live.Offer> offers, int lx, int ty, int lw) {
         if (Live.checking()) d.clipped(t("Price check %s of %s · everything together %s", Live.done(), Live.size(), Live.total()), lx, ty, lw, Theme.GREEN);
-        else d.clipped(status(offers), lx, ty, lw, Live.otherPage() != 0 ? Theme.YELLOW : Theme.MUTED);
+        else d.clipped(status(offers), lx, ty, lw, Live.otherPage() != 0 || Live.elsewhere() > 0 ? Theme.YELLOW : Theme.MUTED);
     }
 
     private void market() {
@@ -260,6 +260,7 @@ public final class LiveScreen extends BaseScreen {
 
     private static String status(List<Live.Offer> offers) {
         int other = Live.otherPage();
+        if (Live.elsewhere() > 0) return t("Best price on all pages: %s", Money.format(Live.elsewhere()));
         // Worth going back for.
         if (Live.best() > 0 && (other != 0 || Live.enchanted())) {
             String where = other == 0 ? t("on this page") : t("on page %s", other);

@@ -21,8 +21,8 @@ public record SharedPrice(boolean order, String key, long amount, double price, 
     private static final Pattern KEY = Pattern.compile("minecraft:[a-z0-9_]{1,60}(\\|[a-z0-9_.:/-]{1,60}=\\d{1,3}(,[a-z0-9_.:/-]{1,60}=\\d{1,3}){0,40})?(\\|minecraft:[a-z0-9_]{1,60})?");
     private static final int TWINS = 10;
 
-    /** @param next where the next request continues @param more there is more to fetch right away */
-    public record Answer(long next, boolean more, List<SharedPrice> prices) {}
+    /** @param next where the next request continues @param more there is more to fetch right away @param bot can prices be looked up on request? */
+    public record Answer(long next, boolean more, boolean bot, List<SharedPrice> prices) {}
 
     public boolean valid() {
         return KEY.matcher(key).matches() && Double.isFinite(price) && price > 0 && price <= 1e15 && twin >= 0 && twin < TWINS && age >= 0
@@ -48,6 +48,6 @@ public record SharedPrice(boolean order, String key, long amount, double price, 
             SharedPrice p = new SharedPrice(a.get(0).getAsBoolean(), a.get(1).getAsString(), a.get(2).getAsLong(), a.get(3).getAsDouble(), a.get(4).getAsInt(), a.get(5).getAsLong());
             if (p.valid()) prices.add(p);
         }
-        return new Answer(o.get("next").getAsLong(), o.get("more").getAsBoolean(), prices);
+        return new Answer(o.get("next").getAsLong(), o.get("more").getAsBoolean(), o.has("bot") && o.get("bot").getAsBoolean(), prices);
     }
 }

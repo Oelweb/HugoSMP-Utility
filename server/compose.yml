@@ -10,10 +10,28 @@ services:
     security_opt: [no-new-privileges:true]
     mem_limit: 128m
     cpus: 0.5
+    environment: [BOT_KEY]
     volumes:
       - ./server.py:/app/server.py:ro
       - ./data:/data
     networks: [proxy]
+  # Only with permission of the Minecraft server, see bot/README.md. Before the first start: npm ci in ./bot, BOT_KEY in .env.
+  bot:
+    image: node:24-alpine
+    container_name: hugoutility-bot
+    restart: unless-stopped
+    user: "1000:1000"
+    command: ["node", "/app/bot.js"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 512m
+    cpus: 0.5
+    environment: [BOT_KEY, LOGIN=/login]
+    logging: {driver: json-file, options: {max-size: 5m, max-file: "2"}}
+    volumes:
+      - ./bot:/app:ro
+      - ./login:/login
 networks:
   proxy:
     external: true

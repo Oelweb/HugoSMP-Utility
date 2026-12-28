@@ -3,14 +3,14 @@ import sqlite3
 import tempfile
 import unittest
 
-from server import PRICE_LIFE, PRICE_PAGE, PRICE_RATE, MAX_FRIENDS, MESSAGE_LIFE, MESSAGE_RATE, ONLINE, RATE, Problem, Service, join_id
+from server import BOT_AWAY, PRICE_LIFE, PRICE_PAGE, PRICE_RATE, MAX_FRIENDS, MESSAGE_LIFE, MESSAGE_RATE, ONLINE, RATE, Problem, Service, join_id
 
 
 class ServerTest(unittest.TestCase):
     def setUp(self):
         self.now = 1000.0
         self.joined = {}  # What "Mojang" knows: (name, server ID) -> profile
-        self.s = Service(":memory:", lambda n, i: self.joined.get((n, i)), lambda: self.now)
+        self.s = Service(":memory:", lambda n, i: self.joined.get((n, i)), lambda: self.now, "key")
 
     def login(self, name, uuid=None):
         nonce = self.s.start()["nonce"]
@@ -85,6 +85,30 @@ class ServerTest(unittest.TestCase):
         self.now += PRICE_LIFE
         self.assertEqual([], self.s.share(b)["prices"])
         self.fails("login", self.s.share, a)
+
+    def test_bot(self):
+        a = self.login("Alex")
+        self.assertFalse(self.s.share(a)["bot"])
+        self.fails("no_bot", self.s.want, a, "minecraft:elytra", False)
+        for wrong in ("", "nope", "k\u00e4y"):
+            self.fails("forbidden", self.s.bot, wrong)
+        self.assertEqual([], self.s.bot("key")["wanted"])
+        for bad in ("elytra", "minecraft:elytra x", "minecraft:elytra\n", None):
+            self.fails("bad_request", self.s.want, a, bad, False)
+        self.fails("login", self.s.want, "x", "minecraft:elytra", False)
+        self.s.want(a, "minecraft:elytra", False)
+        self.s.want(a, "minecraft:elytra", False)
+        self.s.want(a, "minecraft:elytra", True)
+        found = [False, "minecraft:elytra", 1, 790, 0]
+        self.assertEqual([], self.s.bot("key", [found], True)["wanted"])
+        self.assertEqual([{"order": False, "item": "minecraft:elytra"}, {"order": True, "item": "minecraft:elytra"}], self.s.bot("key")["wanted"])
+        self.assertEqual([], self.s.bot("key")["wanted"])
+        answer = self.s.share(a)
+        self.assertEqual(([found + [0]], True), (answer["prices"], answer["bot"]))
+        self.now += BOT_AWAY
+        self.assertFalse(self.s.share(a)["bot"])
+        self.s.bot_key = ""
+        self.fails("forbidden", self.s.bot, "")
 
     def test_prices_are_checked(self):
         a = self.login("Alex")

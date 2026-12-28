@@ -12,6 +12,7 @@ import de.hugoutility.feature.Copy;
 import de.hugoutility.feature.ItemPrices;
 import de.hugoutility.feature.Live;
 import de.hugoutility.feature.Market;
+import de.hugoutility.feature.Sharing;
 import de.hugoutility.feature.Shopping;
 import de.hugoutility.feature.Toasts;
 import de.hugoutility.logic.EnchantMatch;
@@ -552,7 +553,8 @@ public final class MarketScreen extends BaseScreen {
         boolean beside = split();
         int bw = root() ? -6 : beside ? 16 : font.width(t("Back")) + 20, tx = lx + bw + 36, tw = lx + lw - tx;
         if (!root()) button(d, lx, py + 13, bw, 16, beside ? "‹" : "< " + t("Back"), false, mx, my, this::back);
-        else if (page != Page.ITEM) tw = buttonLeft(d, lx + lw, py + 12, t("Prices"), false, mx, my, () -> go(Page.ITEM)) - tx;
+        if (root() && page != Page.ITEM) tw = buttonLeft(d, lx + lw, py + 12, t("Prices"), false, mx, my, () -> go(Page.ITEM)) - tx;
+        if (page == Page.ITEM && Sharing.canLookUp()) tw = lookUp(d, lx + lw, mx, my) - tx;
         d.fill(lx + bw + 6, py + 8, 26, 26, Theme.BLACK);
         d.fill(lx + bw + 7, py + 9, 24, 24, Theme.CARD);
         d.item(ItemPrices.icon(itemId(selected)), lx + bw + 9, py + 11, 20);
@@ -569,6 +571,14 @@ public final class MarketScreen extends BaseScreen {
         d.clipped(own ? plain(selected, nameOf(selected)) : full(selected, nameOf(selected)), tx, py + (wrapped.size() > 1 ? 8 : 12), tw, Theme.TEXT);
         for (int i = 0; i < Math.min(2, wrapped.size()); i++) d.text(wrapped.get(i), tx, py + (wrapped.size() > 1 ? 18 : 23) + i * 9, Theme.MUTED);
         if (!beside) d.fill(lx, py + 38, lw, 1, Theme.LINE);
+    }
+
+    /** Our bot goes through all pages for this item. Returns where the button starts. */
+    private int lookUp(Draw d, int right, int mx, int my) {
+        boolean running = Sharing.lookingUp();
+        return buttonLeft(d, right, py + 12, running ? t("Searching…") : t("Refresh"), running, mx, my, () -> {
+            if (!running) Sharing.lookUp(itemId(selected), tab == Tab.ORDERS);
+        });
     }
 
     /** Everything known about the price, and what you can do with the item. */

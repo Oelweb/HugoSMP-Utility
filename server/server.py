@@ -4,6 +4,7 @@ A player proves who they are the same way a Minecraft server checks it: the clie
 a one-time ID and we ask Mojang whether that is true. The game's access token never reaches this server.
 """
 import hashlib
+import hmac
 import json
 import math
 import os
@@ -28,6 +29,11 @@ PRICE_BODY = 32768
 PRICE_LIFE = 12 * 3600  # As long as the mod can use a price at most.
 MAX_PRICES, MAX_OWN = 10000, 4000  # All shared prices, and those of one player.
 PRICE_RATE = 3000  # Prices per minute and player.
+BOT_AWAY = 30  # Seconds without a word from the bot.
+WANT_RATE = 10  # Searches by the bot per minute and player.
+WANT_PAUSE = 30  # The same search again is pointless before that.
+MAX_WANTED = 20
+WANTED = re.compile(r"minecraft:[a-z0-9_]{1,60}")
 PRICE_PAGE = 1000  # Prices in one answer.
 # Item, enchantments, potion. No free text, so that nobody can send names or messages this way.
 ITEM = re.compile(r"minecraft:[a-z0-9_]{1,60}(\|[a-z0-9_.:/-]{1,60}=\d{1,3}(,[a-z0-9_.:/-]{1,60}=\d{1,3}){0,40})?(\|minecraft:[a-z0-9_]{1,60})?")
@@ -79,8 +85,11 @@ class Problem(Exception):
 
 
 class Service:
-    def __init__(self, path, verify=mojang, clock=time.time):
-        self.verify, self.clock = verify, clock
+    def __init__(self, path, verify=mojang, clock=time.time, bot_key=""):
+        self.verify, self.clock, self.bot_key = verify, clock, bot_key
+        self.wanted = []  # (order?, item) the bot should search next
+        self.searched = {}  # (order?, item) -> time
+        self.bot_seen = -BOT_AWAY
         self.lock = threading.Lock()
         self.nonces = {}  # nonce -> expires
         self.online = {}  # uuid -> (last sync, "online" / "busy" / "hidden", status text)
@@ -178,21 +187,10 @@ class Service:
             self.limit("prices:" + me, PRICE_RATE, len(seen))
         with self.lock:
             now = self.clock()
-            for key, amount in seen:
-                old = self.prices.get(key)
-                if old and now - old[1] < 60 and old[3] == amount:
-                    continue  # Everyone knows that already.
-                self.prices.pop(key, None)
-                self.number += 1
-                self.prices[key] = (self.number, now, me, amount)
+            self.record(me, seen)
             own = [k for k, p in self.prices.items() if p[2] == me] if seen else []
             for key in own[:max(0, len(own) - MAX_OWN)]:
                 del self.prices[key]
-            while self.prices:
-                first = next(iter(self.prices))
-                if len(self.prices) <= MAX_PRICES and now - self.prices[first][1] < PRICE_LIFE:
-                    break
-                del self.prices[first]
             fresh = []
             for key, p in reversed(self.prices.items()):
                 if p[0] <= since:
@@ -203,8 +201,61 @@ class Service:
             return {
                 "next": page[-1][1][0] if page else max(since, self.number),
                 "more": len(fresh) > len(page),
+                "bot": now - self.bot_seen < BOT_AWAY,
                 "prices": [[order, item, p[3], value, twin, int(now - p[1])] for (order, item, _, value, twin), p in page if p[2] != me],
             }
+
+    def record(self, who, seen):
+        now = self.clock()
+        for key, amount in seen:
+            old = self.prices.get(key)
+            if old and now - old[1] < 60 and old[3] == amount:
+                continue  # Everyone knows that already.
+            self.prices.pop(key, None)
+            self.number += 1
+            self.prices[key] = (self.number, now, who, amount)
+        while self.prices:
+            first = next(iter(self.prices))
+            if len(self.prices) <= MAX_PRICES and now - self.prices[first][1] < PRICE_LIFE:
+                break
+            del self.prices[first]
+
+    def want(self, token, item, order):
+        """A player asks the bot to look something up. Only item IDs, because the bot types them into a command."""
+        if not isinstance(item, str) or not WANTED.fullmatch(item) or type(order) is not bool:
+            raise Problem(400, "bad_request")
+        with self.lock:
+            me = self.user(token)
+        self.limit("want:" + me, WANT_RATE)
+        with self.lock:
+            now = self.clock()
+            if now - self.bot_seen >= BOT_AWAY:
+                raise Problem(503, "no_bot")
+            self.searched = {w: t for w, t in self.searched.items() if now - t < WANT_PAUSE}
+            if (order, item) in self.searched:
+                return {}
+            if len(self.wanted) >= MAX_WANTED:
+                raise Problem(503, "busy")
+            self.searched[(order, item)] = now
+            self.wanted.append((order, item))
+        return {}
+
+    def bot(self, key, seen=(), busy=False):
+        """The bot hands in what it found and takes the next searches, unless it is still busy."""
+        if not self.bot_key or not hmac.compare_digest(key.encode(), self.bot_key.encode()):
+            raise Problem(403, "forbidden")
+        if not isinstance(seen, (list, tuple)) or len(seen) > 100:
+            raise Problem(400, "bad_request")
+        seen = [price(e) for e in seen]
+        with self.lock:
+            if self.clock() - self.bot_seen >= BOT_AWAY:
+                self.wanted = []  # Nobody waits for these any more.
+            self.bot_seen = self.clock()
+            self.record("bot", seen)
+            if busy:
+                return {"wanted": []}
+            wanted, self.wanted = self.wanted, []
+        return {"wanted": [{"order": o, "item": i} for o, i in wanted]}
 
     def delete(self, token):
         """Everything about this player, also the friendships and messages others see."""
@@ -300,7 +351,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         try:
             # Set by the proxy; the port is not reachable from outside.
-            self.service.limit(self.headers.get("X-Real-IP") or self.client_address[0])
+            if self.path != "/bot":  # Has a key and reports every page.
+                self.service.limit(self.headers.get("X-Real-IP") or self.client_address[0])
             self.answer(200, self.route())
         except Problem as p:
             self.answer(p.status, {"error": p.code})
@@ -308,7 +360,7 @@ class Handler(BaseHTTPRequestHandler):
     def route(self):
         try:
             length = int(self.headers.get("Content-Length") or 0)
-            if not 0 <= length <= (PRICE_BODY if self.path == "/prices" else MAX_BODY):
+            if not 0 <= length <= (PRICE_BODY if self.path in ("/prices", "/bot") else MAX_BODY):
                 raise Problem(413, "too_large")
             body = json.loads(self.rfile.read(length) or b"{}")
         except ValueError:
@@ -325,6 +377,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.service.sync(token, body.get("mode", "online"), body.get("status", ""), body.get("got", []))
             case "/prices":
                 return self.service.share(token, body.get("seen", []), body.get("since", 0))
+            case "/want":
+                return self.service.want(token, body.get("item"), body.get("order", False))
+            case "/bot":
+                return self.service.bot(token, body.get("seen", []), body.get("busy", False))
             case "/delete":
                 return self.service.delete(token)
             case "/message":
@@ -346,5 +402,5 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    Handler.service = Service(os.environ.get("DB", "/data/friends.db"))
+    Handler.service = Service(os.environ.get("DB", "/data/friends.db"), bot_key=os.environ.get("BOT_KEY", ""))
     ThreadingHTTPServer(("0.0.0.0", 8080), Handler).serve_forever()

@@ -9,3 +9,6 @@ __pycache__/
 # Secret: anyone with this address can post in the channel
 discord-webhook.txt
 logs/
+node_modules/
+login/
+.env
