@@ -24,13 +24,13 @@ import net.minecraft.world.item.component.ResolvableProfile;
 /** Thin layer over the drawing API, whose methods were renamed in 26.1. */
 public final class Draw {
     //? if >=26.1 {
-    private final GuiGraphicsExtractor g;
+    final GuiGraphicsExtractor g;
 
     public Draw(GuiGraphicsExtractor g) {
         this.g = g;
     }
     //?} else {
-    /*private final GuiGraphics g;
+    /*final GuiGraphics g;
 
     public Draw(GuiGraphics g) {
         this.g = g;

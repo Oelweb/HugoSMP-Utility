@@ -13,7 +13,7 @@ import net.minecraft.world.entity.Entity;
 /** Poses for the own player, chosen in the command wheel. */
 public final class Emotes {
     /** From the feet to the underside of the stretched out legs. */
-    private static final double SIT_DOWN = 0.58;
+    public static final float SIT_DOWN = 0.58f;
     /** Who is sitting, null if nobody. A new object after every respawn and change of world. */
     private static LocalPlayer sitting;
     private static CameraType before;

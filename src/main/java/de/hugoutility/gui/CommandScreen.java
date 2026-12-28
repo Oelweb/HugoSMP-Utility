@@ -6,6 +6,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import de.hugoutility.compat.BaseScreen;
 import de.hugoutility.compat.Compat;
 import de.hugoutility.compat.Draw;
+import de.hugoutility.compat.Figure;
 import de.hugoutility.core.Keys;
 import de.hugoutility.core.Modules;
 import de.hugoutility.feature.Copy;
@@ -18,14 +19,29 @@ import net.minecraft.client.input.MouseButtonEvent;
 
 /** Commands as a wheel: move the mouse in a direction and click. A click on the logo switches to the emotes and back. */
 public final class CommandScreen extends BaseScreen {
-    private static final int W = 72, H = 18, DEAD_ZONE = 22;
+    private static final int W = 72, H = 18, FIGURE = 60, DEAD_ZONE = 22;
     private final List<String> commands = CommandList.parse(Modules.COMMANDS_LIST.value).stream().limit(CommandList.MAX).toList();
-    private static final List<Emote> EMOTES = List.of(new Emote("Sit", Emotes::sit));
-    private long since = System.currentTimeMillis();
+    private static final List<Emote> EMOTES = List.of(new Emote("Sit", Emotes::sit, CommandScreen::sitting));
+    private long since = System.currentTimeMillis(), selectedAt = since;
     private int selected = -1;
     private boolean emotes;
 
-    private record Emote(String name, Runnable start) {}
+    private record Emote(String name, Runnable start, Preview preview) {}
+
+    /** Draws the figure into the box. */
+    private interface Preview {
+        /** @param playing milliseconds since the mouse is on it, -1 without the mouse */
+        void draw(Draw d, int x, int y, int w, int h, long playing);
+    }
+
+    /** Sits still; with the mouse on it, it sits down again and again. */
+    private static void sitting(Draw d, int x, int y, int w, int h, long playing) {
+        long at = playing % 2600;
+        boolean stands = playing >= 0 && at < 500;
+        float fall = playing < 0 ? 1 : stands ? 0 : Math.min(1, (at - 500) / 180f);
+        float turn = playing < 0 ? 30 : 30 * (float) Math.cos(playing / 700d);
+        Figure.draw(d, x, y, w, h, playing < 0 ? 24 : 29, turn, !stands, Emotes.SIT_DOWN * fall * fall);
+    }
 
     public CommandScreen() {
         super("Commands");
@@ -75,7 +91,9 @@ public final class CommandScreen extends BaseScreen {
 
     @Override
     protected void draw(Draw d, int mx, int my) {
-        selected = pick(mx, my);
+        int now = pick(mx, my);
+        if (now != selected) selectedAt = System.currentTimeMillis();
+        selected = now;
         int cx = width / 2, cy = height / 2;
         float open = Anim.since(since, 0, 200);
         Theme.rings(d, cx, cy, 34 * open, 24 * open);
@@ -88,6 +106,8 @@ public final class CommandScreen extends BaseScreen {
             d.push(bx, by, (0.6f + 0.4f * out) * (1 + 0.12f * hover));
             Theme.button(d, -W / 2, -H / 2, W, H, label(i), hover, hover);
             d.pop();
+            // On the side of the center, where there is always room.
+            if (emotes) EMOTES.get(i).preview.draw(d, bx - W / 2, by < cy ? by + H / 2 + 2 : by - H / 2 - 2 - FIGURE, W, FIGURE, i == selected ? System.currentTimeMillis() - selectedAt : -1);
         }
         if (!emotes && commands.isEmpty()) d.centered(t("No commands entered"), cx, cy + 34, Theme.MUTED);
     }
@@ -101,6 +121,7 @@ public final class CommandScreen extends BaseScreen {
         }
         if (i < 0) {
             emotes = !emotes;
+            selected = -1;
             since = System.currentTimeMillis();
             return true;
         }
