@@ -1,0 +1,91 @@
+package de.hugoutility.feature;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import de.hugoutility.compat.Compat;
+import de.hugoutility.core.Config;
+import de.hugoutility.core.Modules;
+import de.hugoutility.gui.ConsentScreen;
+import de.hugoutility.gui.LiveScreen;
+import de.hugoutility.gui.MarketScreen;
+import de.hugoutility.logic.SharedPrice;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+
+/**
+ * Prices a player sees in /ah and /order also reach the others with the mod. It only passes on pages somebody opened;
+ * it never opens one itself, because the server forbids macros.
+ */
+public final class Sharing {
+    private static final int PAUSE = 15_000, WATCHING = 5_000, SOON = 1_000, RETRY = 60_000, PAGE = 100, MAX_WAITING = 1000;
+
+    /** Seen, but not sent yet. The key leaves out the open amount of an order, so only the newest one is sent. */
+    private static final Map<String, SharedPrice> WAITING = new LinkedHashMap<>();
+    private static long since, next;
+    private static boolean busy, asked;
+
+    private Sharing() {}
+
+    /** Turned on, but the player has not agreed yet. */
+    static boolean asks() {
+        return Modules.MARKET.on && Modules.MARKET_SHARE.value && !Config.sharingAsked;
+    }
+
+    static boolean asked() {
+        return asked;
+    }
+
+    static void ask(Screen title) {
+        asked = true;
+        Compat.open(ConsentScreen.prices(title));
+    }
+
+    public static void answer(boolean on) {
+        Modules.MARKET_SHARE.value = on;
+        Config.sharingAsked = true;
+        Config.save();
+    }
+
+    /** Other servers have prices of their own. */
+    private static boolean active() {
+        var server = Minecraft.getInstance().getCurrentServer();
+        if (server == null || !Modules.MARKET.on || !Modules.MARKET_SHARE.value || asks()) return false;
+        String host = server.ip.toLowerCase(Locale.ROOT).replaceFirst("\\.?(:\\d+)?$", "");
+        return host.equals("hugosmp.net") || host.endsWith(".hugosmp.net");
+    }
+
+    static void saw(SharedPrice p) {
+        if (!p.valid() || !active()) return;
+        if (WAITING.size() < MAX_WAITING) WAITING.put(p.order() + p.key() + (p.order() ? "" : "x" + p.amount()) + "=" + p.price() + "#" + p.twin(), p);
+    }
+
+    static void tick() {
+        if (!active()) {
+            WAITING.clear();
+            return;
+        }
+        if (busy || System.currentTimeMillis() < next) return;
+        busy = true;
+        List<Map.Entry<String, SharedPrice>> sent = WAITING.entrySet().stream().limit(PAGE).map(Map.Entry::copyOf).toList();
+        JsonArray seen = new JsonArray();
+        sent.forEach(e -> seen.add(e.getValue().json()));
+        JsonObject body = new JsonObject();
+        body.addProperty("since", since);
+        body.add("seen", seen);
+        Friends.call("/prices", body, SharedPrice::parse, answer -> {
+            busy = false;
+            sent.forEach(e -> WAITING.remove(e.getKey(), e.getValue()));
+            since = answer.next();
+            boolean watching = Compat.screen() instanceof MarketScreen || Compat.screen() instanceof LiveScreen;
+            next = System.currentTimeMillis() + (answer.more() || !WAITING.isEmpty() ? SOON : watching ? WATCHING : PAUSE);
+            if (active()) Market.shared(answer.prices());
+        }, () -> {
+            busy = false;
+            next = System.currentTimeMillis() + RETRY;
+        });
+    }
+}

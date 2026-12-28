@@ -1,10 +1,11 @@
-"""Friends, their messages and "who has the mod" for HugoUtility. Standard library only; HTTPS is done by the reverse proxy in front.
+"""Friends, their messages, "who has the mod" and shared market prices for HugoUtility. Standard library only; HTTPS is done by the reverse proxy in front.
 
 A player proves who they are the same way a Minecraft server checks it: the client tells Mojang that it joins
 a one-time ID and we ask Mojang whether that is true. The game's access token never reaches this server.
 """
 import hashlib
 import json
+import math
 import os
 import re
 import secrets
@@ -23,6 +24,13 @@ RATE = 180  # Requests per minute and address.
 MESSAGE_RATE = 20  # Messages per minute and player.
 MESSAGE_LIFE = 7 * 86400  # Undelivered messages are deleted after a week.
 MAX_WAITING = 50  # Undelivered messages from one player to another.
+PRICE_BODY = 32768
+PRICE_LIFE = 12 * 3600  # As long as the mod can use a price at most.
+MAX_PRICES, MAX_OWN = 10000, 4000  # All shared prices, and those of one player.
+PRICE_RATE = 3000  # Prices per minute and player.
+PRICE_PAGE = 1000  # Prices in one answer.
+# Item, enchantments, potion. No free text, so that nobody can send names or messages this way.
+ITEM = re.compile(r"minecraft:[a-z0-9_]{1,60}(\|[a-z0-9_.:/-]{1,60}=\d{1,3}(,[a-z0-9_.:/-]{1,60}=\d{1,3}){0,40})?(\|minecraft:[a-z0-9_]{1,60})?")
 NAME = re.compile(r"\w{1,16}", re.ASCII)
 
 
@@ -48,6 +56,18 @@ def clean(text, length):
     return "".join(c for c in text if c.isprintable() and c != "\u00a7").strip()[:length]
 
 
+def price(entry):
+    """Checks [order?, item, amount, price, twin] and returns what identifies it and the amount of an order."""
+    if not isinstance(entry, list) or len(entry) != 5:
+        raise Problem(400, "bad_request")
+    order, item, amount, value, twin = entry
+    if type(order) is not bool or not isinstance(item, str) or not ITEM.fullmatch(item) or type(amount) is not int or type(twin) is not int \
+            or type(value) not in (int, float) or not math.isfinite(value) or not 0 < value <= 1e15 or not 0 <= twin < 10 \
+            or not (-1 <= amount < 2**53 if order else 1 <= amount <= 99):
+        raise Problem(400, "bad_request")
+    return (order, item, 0 if order else amount, value, twin), amount
+
+
 def digest(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
@@ -64,6 +84,9 @@ class Service:
         self.lock = threading.Lock()
         self.nonces = {}  # nonce -> expires
         self.online = {}  # uuid -> (last sync, "online" / "busy" / "hidden", status text)
+        # What players saw in /ah and /order, oldest first: identity -> (number, time, uuid of who saw it, amount). Never saved.
+        self.prices = {}
+        self.number = int(clock() * 1000)  # Keeps growing after a restart, so that nobody misses anything.
         self.hits = {}  # address -> (minute, count)
         self.db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         self.db.executescript("""
@@ -80,13 +103,13 @@ class Service:
             if column not in [r[1] for r in self.db.execute(f"PRAGMA table_info({table})")]:
                 self.db.execute(f"ALTER TABLE {table} ADD COLUMN {column} INTEGER NOT NULL DEFAULT 0")
 
-    def limit(self, address, rate=RATE):
+    def limit(self, address, rate=RATE, by=1):
         minute = int(self.clock() // 60)
         with self.lock:
             if len(self.hits) > 5000:
                 self.hits = {a: h for a, h in self.hits.items() if h[0] == minute}
             last, count = self.hits.get(address, (minute, 0))
-            count = count + 1 if last == minute else 1
+            count = count + by if last == minute else by
             self.hits[address] = (minute, count)
         if count > rate:
             raise Problem(429, "slow_down")
@@ -144,6 +167,45 @@ class Service:
             messages = [{"id": i, "from": n, "text": t, "wave": bool(w), "at": a} for i, n, t, w, a in waiting]
             return {**self.state(me), "messages": messages}
 
+    def share(self, token, seen=(), since=0):
+        """Takes the prices this player saw and returns what others saw after the number since."""
+        if not isinstance(seen, (list, tuple)) or len(seen) > 100 or type(since) is not int:
+            raise Problem(400, "bad_request")
+        seen = [price(e) for e in seen]
+        with self.lock:
+            me = self.user(token)
+        if seen:
+            self.limit("prices:" + me, PRICE_RATE, len(seen))
+        with self.lock:
+            now = self.clock()
+            for key, amount in seen:
+                old = self.prices.get(key)
+                if old and now - old[1] < 60 and old[3] == amount:
+                    continue  # Everyone knows that already.
+                self.prices.pop(key, None)
+                self.number += 1
+                self.prices[key] = (self.number, now, me, amount)
+            own = [k for k, p in self.prices.items() if p[2] == me] if seen else []
+            for key in own[:max(0, len(own) - MAX_OWN)]:
+                del self.prices[key]
+            while self.prices:
+                first = next(iter(self.prices))
+                if len(self.prices) <= MAX_PRICES and now - self.prices[first][1] < PRICE_LIFE:
+                    break
+                del self.prices[first]
+            fresh = []
+            for key, p in reversed(self.prices.items()):
+                if p[0] <= since:
+                    break
+                fresh.append((key, p))
+            fresh.reverse()
+            page = fresh[:PRICE_PAGE]
+            return {
+                "next": page[-1][1][0] if page else max(since, self.number),
+                "more": len(fresh) > len(page),
+                "prices": [[order, item, p[3], value, twin, int(now - p[1])] for (order, item, _, value, twin), p in page if p[2] != me],
+            }
+
     def delete(self, token):
         """Everything about this player, also the friendships and messages others see."""
         with self.lock:
@@ -154,6 +216,7 @@ class Service:
             self.db.execute("DELETE FROM users WHERE uuid=?", (me,))
             self.db.execute("COMMIT")
             self.online.pop(me, None)
+            self.prices = {k: (n, at, None if who == me else who, amount) for k, (n, at, who, amount) in self.prices.items()}
         return {}
 
     def visible(self, uuid):
@@ -245,7 +308,7 @@ class Handler(BaseHTTPRequestHandler):
     def route(self):
         try:
             length = int(self.headers.get("Content-Length") or 0)
-            if not 0 <= length <= MAX_BODY:
+            if not 0 <= length <= (PRICE_BODY if self.path == "/prices" else MAX_BODY):
                 raise Problem(413, "too_large")
             body = json.loads(self.rfile.read(length) or b"{}")
         except ValueError:
@@ -260,6 +323,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.service.login(body.get("name"), body.get("nonce"))
             case "/sync":
                 return self.service.sync(token, body.get("mode", "online"), body.get("status", ""), body.get("got", []))
+            case "/prices":
+                return self.service.share(token, body.get("seen", []), body.get("since", 0))
             case "/delete":
                 return self.service.delete(token)
             case "/message":

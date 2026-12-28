@@ -26,6 +26,8 @@ import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.User;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -93,17 +95,22 @@ public final class Friends {
 
     /** Once per start, on the title screen: nobody should be interrupted while playing. */
     static void askOnce() {
-        if (asked || !asks() || !(Compat.screen() instanceof TitleScreen title)) return;
-        asked = true;
-        Compat.open(new ConsentScreen(title));
+        if (asks() ? asked : Sharing.asked()) return;
+        if (!asks() && !Sharing.asks() || !(Compat.screen() instanceof TitleScreen title)) return;
+        if (asks()) {
+            asked = true;
+            Compat.open(new ConsentScreen(title));
+        } else {
+            Sharing.ask(title);
+        }
     }
 
     /** Removes everything about this account from the server and turns the friends off. */
     public static void deleteData() {
         Minecraft mc = Minecraft.getInstance();
         User user = mc.getUser();
-        boolean before = Modules.FRIENDS.on;
-        Modules.FRIENDS.on = false; // Otherwise the next sync would sign in again.
+        boolean before = Modules.FRIENDS.on, shared = Modules.MARKET_SHARE.value;
+        Modules.FRIENDS.on = Modules.MARKET_SHARE.value = false; // Otherwise the next sync would sign in again.
         THREAD.execute(() -> {
             boolean done = false;
             try {
@@ -119,6 +126,7 @@ public final class Friends {
             mc.execute(() -> {
                 if (!deleted) {
                     Modules.FRIENDS.on = before;
+                    Modules.MARKET_SHARE.value = shared;
                     Toasts.warn(t("Not deleted: the friend server is not reachable"));
                     return;
                 }
@@ -290,14 +298,7 @@ public final class Friends {
             String error = null;
             int wait = 0;
             try {
-                if (token == null || !user.getProfileId().equals(owner)) login(user);
-                try {
-                    answer = Circle.parse(post(path, body));
-                } catch (Refused e) {
-                    if (e.status != 401) throw e;
-                    login(user);
-                    answer = Circle.parse(post(path, body));
-                }
+                answer = Circle.parse(request(user, path, body));
             } catch (AuthenticationException e) {
                 error = "Your Minecraft account could not be confirmed";
                 wait = 5 * RETRY;
@@ -333,6 +334,33 @@ public final class Friends {
                 done.run();
                 accept(c);
             });
+        });
+    }
+
+    /** Signs in first if needed. Only on THREAD. */
+    private static String request(User user, String path, JsonObject body) throws IOException, InterruptedException, AuthenticationException {
+        if (token == null || !user.getProfileId().equals(owner)) login(user);
+        try {
+            return post(path, body);
+        } catch (Refused e) {
+            if (e.status != 401) throw e;
+            login(user);
+            return post(path, body);
+        }
+    }
+
+    /** For the shared prices, which use the same server and login. Both answers arrive on the game thread. */
+    static <T> void call(String path, JsonObject body, Function<String, T> parse, Consumer<T> done, Runnable failed) {
+        Minecraft mc = Minecraft.getInstance();
+        User user = mc.getUser();
+        THREAD.execute(() -> {
+            try {
+                T answer = parse.apply(request(user, path, body));
+                mc.execute(() -> done.accept(answer));
+            } catch (AuthenticationException | IOException | InterruptedException | RuntimeException e) {
+                HugoUtility.LOG.debug("Shared prices", e);
+                mc.execute(failed);
+            }
         });
     }
 

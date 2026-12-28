@@ -3,7 +3,7 @@ import sqlite3
 import tempfile
 import unittest
 
-from server import MAX_FRIENDS, MESSAGE_LIFE, MESSAGE_RATE, ONLINE, RATE, Problem, Service, join_id
+from server import PRICE_LIFE, PRICE_PAGE, PRICE_RATE, MAX_FRIENDS, MESSAGE_LIFE, MESSAGE_RATE, ONLINE, RATE, Problem, Service, join_id
 
 
 class ServerTest(unittest.TestCase):
@@ -63,6 +63,54 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(0, self.s.db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])
         self.fails("no_mod", self.s.friend, b, "add", "Alex")
         self.assertEqual([], self.s.sync(self.login("Alex"))["friends"])  # Starts from zero
+
+    def test_prices(self):
+        a, b = self.login("Alex"), self.login("Ben")
+        start = self.s.share(b)["next"]
+        bow, order = [False, "minecraft:bow|power=5,unbreaking=3", 1, 52000.5, 0], [True, "minecraft:diamond", 640, 90, 0]
+        self.assertEqual([], self.s.share(a, [bow, order])["prices"])  # Not the own ones
+        self.now += 10
+        got = self.s.share(b, since=start)
+        self.assertEqual(([bow + [10], order + [10]], False), (got["prices"], got["more"]))
+        self.assertEqual([], self.s.share(b, since=got["next"])["prices"])
+        self.s.share(a, [bow])  # Just seen
+        self.assertEqual([], self.s.share(b, since=got["next"])["prices"])
+        order[2] = 600
+        self.now += 60
+        self.s.share(a, [bow, order])
+        self.assertEqual([bow + [0], order + [0]], self.s.share(b, since=got["next"])["prices"])
+        self.assertEqual(2, len(self.s.prices))
+        self.s.delete(a)
+        self.assertNotIn("id-Alex", str(self.s.prices))
+        self.now += PRICE_LIFE
+        self.assertEqual([], self.s.share(b)["prices"])
+        self.fails("login", self.s.share, a)
+
+    def test_prices_are_checked(self):
+        a = self.login("Alex")
+        good = [False, "minecraft:bow", 1, 5, 0]
+        for i, bad in ((0, 1), (1, "bow"), (1, "minecraft:bow|hello you"), (1, "minecraft:player_head|Ben"), (1, None), (2, 0), (2, 100), (2, True), (2, 1.5), (3, 0), (3, -1), (3, float("nan")),
+                       (3, float("inf")), (3, 1e16), (3, "5"), (4, 10), (4, -1)):
+            self.fails("bad_request", self.s.share, a, [good[:i] + [bad] + good[i + 1:]])
+        for bad in ("x", [5], [[1]], [good] * 101):
+            self.fails("bad_request", self.s.share, a, bad)
+        self.fails("bad_request", self.s.share, a, [], "x")
+        self.assertEqual({}, self.s.prices)
+
+    def test_many_prices(self):
+        a, b = self.login("Alex"), self.login("Ben")
+        def page(n):
+            return [[False, "minecraft:bow", 1, n * 100 + i + 1, 0] for i in range(100)]
+        for n in range(PRICE_RATE // 100):
+            self.s.share(a, page(n))
+        self.fails("slow_down", self.s.share, a, page(0))
+        first = self.s.share(b)
+        self.assertEqual((PRICE_PAGE, True, 1), (len(first["prices"]), first["more"], first["prices"][0][3]))
+        self.assertEqual(PRICE_PAGE + 1, self.s.share(b, since=first["next"])["prices"][0][3])
+        self.now += 60
+        for n in range(30, 60):
+            self.s.share(a, page(n))
+        self.assertEqual(4000, len(self.s.prices))
 
     def test_message_limits(self):
         a, b = self.friends()

@@ -63,6 +63,7 @@ public final class Core implements Hooks {
             Market.tick();
             Wallet.tick();
             Friends.tick();
+            Sharing.tick();
         }
         if (ticks % 20 == 0) Hud.checkDurability();
         if (ticks % SAVE_TICKS == 0) save();

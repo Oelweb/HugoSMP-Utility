@@ -12,6 +12,7 @@ import de.hugoutility.logic.LoreParser;
 import de.hugoutility.logic.Money;
 import de.hugoutility.logic.PriceBook;
 import de.hugoutility.logic.PriceRule;
+import de.hugoutility.logic.SharedPrice;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -51,7 +52,7 @@ public final class Market {
     /** Matching listings on one page, so that they become a single ping. */
     private record Found(String name, double unit, int count) {}
 
-    private static final long ANY_PAUSE = 5 * 60_000, CHAT_PAUSE = 10_000;
+    private static final long ANY_PAUSE = 5 * 60_000, CHAT_PAUSE = 10_000, FRESH = 2 * 60_000;
     private static final Set<ItemStack> SCANNED = Collections.newSetFromMap(new IdentityHashMap<>());
     private static Context context = Context.NONE;
     private static Context commandContext = Context.NONE;
@@ -122,18 +123,43 @@ public final class Market {
                 if (p == null) continue;
                 String key = ItemPrices.key(stack), name = ItemPrices.name(stack);
                 if (Config.prices.addListing(key, ItemPrices.id(stack), name, p, stack.getCount(), now)) checks.add(() -> checkAlerts(key, name, p, found));
+                Sharing.saw(new SharedPrice(false, key, stack.getCount(), p.total(), Config.prices.twin(key, p, stack.getCount(), now), 0));
             } else {
                 LoreParser.Order p = LoreParser.order(lore);
-                if (p != null) Config.prices.addOrder(ItemPrices.key(stack), ItemPrices.id(stack), ItemPrices.name(stack), p, now);
+                if (p == null) continue;
+                Config.prices.addOrder(ItemPrices.key(stack), ItemPrices.id(stack), ItemPrices.name(stack), p, now);
+                Sharing.saw(new SharedPrice(true, ItemPrices.key(stack), p.remaining(), p.unit(), 0, 0));
             }
         }
+        report(checks, found, now);
+        if (scanned) checkRisen(now);
+    }
+
+    /** Prices other players saw. Alerts only ring for what was there a moment ago. */
+    static void shared(List<SharedPrice> prices) {
+        long now = System.currentTimeMillis();
+        Map<Config.Alert, Found> found = new LinkedHashMap<>();
+        List<Runnable> checks = new ArrayList<>();
+        for (SharedPrice p : prices) {
+            String item = p.key().split("\\|")[0];
+            if (ItemPrices.icon(item).isEmpty()) continue; // From a newer Minecraft version.
+            PriceBook.Entry known = Config.prices.items.get(p.key());
+            String name = known != null ? known.name : ItemPrices.nameOf(p.key());
+            if (Config.prices.addShared(p, item, name, now) && !p.order() && p.age() * 1000 < FRESH) {
+                checks.add(() -> checkAlerts(p.key(), name, new LoreParser.Listing(p.price() / p.amount(), p.price(), ""), found));
+            }
+        }
+        report(checks, found, now);
+        if (!prices.isEmpty()) checkRisen(now);
+    }
+
+    private static void report(List<Runnable> checks, Map<Config.Alert, Found> found, long now) {
         checks.forEach(Runnable::run);
         found.forEach((a, f) -> {
             if (a.rule == PriceRule.ANY && now - a.pinged < ANY_PAUSE) return;
             a.pinged = now;
             ping(a, f.name, f.unit, f.count, "ah", now);
         });
-        if (scanned) checkRisen(now);
     }
 
     private static void checkAlerts(String key, String name, LoreParser.Listing p, Map<Config.Alert, Found> found) {

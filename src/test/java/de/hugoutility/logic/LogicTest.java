@@ -304,4 +304,38 @@ class LogicTest {
         assertEquals("Alex", ChatRules.sender("[VIP] Alex: hi"));
         assertNull(ChatRules.sender("Willkommen auf dem Server!"));
     }
+
+    @Test
+    void takesSharedPrices() {
+        long now = 10 * PriceBook.HOUR;
+        PriceBook b = new PriceBook();
+        String bow = "minecraft:bow|power=5";
+        SharedPrice first = new SharedPrice(false, bow, 2, 100, 0, 60), second = new SharedPrice(false, bow, 2, 100, 1, 0);
+        assertTrue(b.addShared(first, "minecraft:bow", "Bow", now));
+        assertFalse(b.addShared(first, "minecraft:bow", "Bow", now));
+        assertTrue(b.addShared(second, "minecraft:bow", "Bow", now));
+        var listings = b.items.get(bow).listings;
+        assertEquals(java.util.List.of(now - 60_000, now), listings.stream().map(l -> l.seen).toList());
+        assertEquals(50, listings.getFirst().unit);
+        // Seen with our own eyes: no duplicates, no second alert, and the sellers are known now.
+        for (String seller : java.util.List.of("a", "b")) assertFalse(b.addListing(bow, "minecraft:bow", "Bow", new LoreParser.Listing(50, 100, seller), 2, now));
+        assertTrue(b.addListing(bow, "minecraft:bow", "Bow", new LoreParser.Listing(50, 100, "c"), 2, now));
+        assertEquals(3, listings.size());
+        assertEquals(java.util.Set.of(0, 1, 2), java.util.stream.Stream.of("a", "b", "c").map(s -> b.twin(bow, new LoreParser.Listing(50, 100, s), 2, now)).collect(java.util.stream.Collectors.toSet()));
+        assertEquals(1, b.items.get(bow).history.size());
+
+        b.addShared(new SharedPrice(true, bow, 5, 70, 0, 0), "minecraft:bow", "Bow", now);
+        assertFalse(b.addShared(new SharedPrice(true, bow, 9, 70, 0, 30), "minecraft:bow", "Bow", now)); // Older than what we know
+        assertEquals(5, PriceBook.bestOrder(b.items.get(bow), now, PriceBook.HOUR).remaining);
+    }
+
+    @Test
+    void readsSharedPrices() {
+        SharedPrice p = new SharedPrice(false, "minecraft:potion|minecraft:long_swiftness", 1, 1234.5, 0, 0);
+        String json = p.json().toString();
+        assertEquals("[false,\"minecraft:potion|minecraft:long_swiftness\",1,1234.5,0]", json);
+        SharedPrice.Answer a = SharedPrice.parse("{\"next\":7,\"more\":true,\"prices\":[" + json.replace("]", ",9]") + ",[false,\"minecraft:player_head|Ben\",1,5,0,0],[false,\"minecraft:bow\",0,5,0,0]]}");
+        assertEquals(new SharedPrice.Answer(7, true, java.util.List.of(new SharedPrice(false, p.key(), 1, 1234.5, 0, 9))), a);
+        assertFalse(new SharedPrice(false, "minecraft:white_shulker_box|gefüllt", 1, 5, 0, 0).valid());
+    }
 }

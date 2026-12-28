@@ -101,6 +101,19 @@ public final class ItemPrices {
         return ench.isEmpty() ? name : name + " [" + ench + "]";
     }
 
+    /** Name for a key without the item itself, in the same form as name(). */
+    static String nameOf(String key) {
+        ItemStack stack = icon(key.split("\\|")[0]);
+        String name = stack.getItemName().getString(), ench = EnchantMatch.parse(key).entrySet().stream().map(e -> e.getKey() + " " + e.getValue()).collect(Collectors.joining(", "));
+        int last = key.lastIndexOf('|');
+        if (ench.isEmpty() && last > 0) {
+            // As the game names it: the longer and stronger ones have no name of their own.
+            String potion = shortId(key.substring(last + 1)).replaceFirst("^(long|strong)_", "");
+            name = Language.getInstance().getOrDefault(stack.getItem().getDescriptionId() + ".effect." + potion, name);
+        }
+        return ench.isEmpty() ? name : name + " [" + ench + "]";
+    }
+
     /** All Minecraft items: ID → name in the game language. */
     public static Map<String, String> catalog() {
         Map<String, String> out = new LinkedHashMap<>();

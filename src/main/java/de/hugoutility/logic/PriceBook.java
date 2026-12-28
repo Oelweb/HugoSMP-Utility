@@ -13,6 +13,8 @@ public final class PriceBook {
     private static final long KEEP_LIVE = 24 * HOUR;
     /** So many times the usual price is a joke. */
     private static final double JOKE = 5;
+    /** Listings seen within this time belong to the same look through the auction house. */
+    private static final long SAME_VISIT = 10 * 60_000;
     private static final long KEEP_HISTORY = 30 * 24 * HOUR;
 
     public static final class Listing {
@@ -57,7 +59,12 @@ public final class PriceBook {
         Entry e = entry(key, item, name);
         Listing found = null;
         for (Listing l : e.listings) {
-            if (l.total == p.total() && l.count == count && l.seller.equals(p.seller())) found = l;
+            if (l.total != p.total() || l.count != count) continue;
+            if (l.seller.equals(p.seller())) {
+                found = l;
+                break;
+            }
+            if (l.seller.isEmpty()) found = l; // From another player, who does not send the seller.
         }
         boolean isNew = found == null;
         if (isNew) {
@@ -65,11 +72,45 @@ public final class PriceBook {
             found.unit = p.unit();
             found.total = p.total();
             found.count = count;
-            found.seller = p.seller();
             e.listings.add(found);
         }
+        found.seller = p.seller();
         found.seen = now;
         updateHistory(e, now);
+        return isNew;
+    }
+
+    /** Which one of the listings with the same amount and price this is. */
+    public int twin(String key, LoreParser.Listing p, int count, long now) {
+        int n = 0;
+        for (Listing l : items.get(key).listings) {
+            if (l.total != p.total() || l.count != count || now - l.seen > SAME_VISIT) continue;
+            if (l.seller.equals(p.seller())) break;
+            n++;
+        }
+        return n;
+    }
+
+    /** A price another player saw. @return true if it is new here */
+    public boolean addShared(SharedPrice p, String item, String name, long now) {
+        long seen = now - p.age() * 1000;
+        Entry e = entry(p.key(), item, name);
+        if (p.order()) {
+            if (e.orders.stream().anyMatch(o -> o.unit == p.price() && o.seen >= seen)) return false;
+            addOrder(p.key(), item, name, new LoreParser.Order(p.price(), p.amount()), seen);
+            return true;
+        }
+        List<Listing> same = e.listings.stream().filter(l -> l.total == p.price() && l.count == p.amount()).toList();
+        boolean isNew = same.size() <= p.twin();
+        Listing l = isNew ? new Listing() : same.get(p.twin());
+        if (isNew) {
+            l.unit = p.price() / p.amount();
+            l.total = p.price();
+            l.count = (int) p.amount();
+            e.listings.add(l);
+        }
+        l.seen = Math.max(l.seen, seen);
+        if (now - seen < HOUR) updateHistory(e, now);
         return isNew;
     }
 

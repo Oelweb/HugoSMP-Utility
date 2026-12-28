@@ -2,7 +2,7 @@
 
 Last updated: December 28, 2026
 
-This policy covers the HugoUtility mod and its friends server at `hugoutility.oel.best`. HugoUtility is a free community project. It is not run by HugoSMP, Mojang or Microsoft.
+This policy covers the HugoUtility mod and its server at `hugoutility.oel.best`. HugoUtility is a free community project. It is not run by HugoSMP, Mojang or Microsoft.
 
 ## Who is responsible
 [Oelweb](https://github.com/Oelweb), who maintains this project and runs the friends server.
@@ -10,11 +10,11 @@ This policy covers the HugoUtility mod and its friends server at `hugoutility.oe
 Contact: [open an issue](https://github.com/Oelweb/HugoSMP-Utility/issues). Issues are public, so please do not post private information there. Just write that you have a privacy request.
 
 ## In short
-- Only the **Friends** module sends data about you to our server. From version 1.18.0 on, the mod asks before it connects for the first time. Turn the module off and the mod no longer connects to that server.
+- Only two things connect to our server: the **Friends** module and **sharing prices** (from version 1.21.0 on). The mod asks separately before each of them connects for the first time. Turn both off and the mod no longer connects to that server.
 - No ads, no analytics, no tracking, no selling of data.
 - Your Minecraft access token is never sent to us.
 
-## What the friends server processes
+## What the server processes for Friends
 
 | Data | Why | How long |
 | --- | --- | --- |
@@ -32,22 +32,36 @@ Messages are encrypted on their way to the server, but not end-to-end. The opera
 
 **Who can see it:** other players using the Friends module can see your name and UUID and that you are online, unless you are invisible. Only accepted friends see your status text and when you were last online. People you send a request to see your name.
 
-**Delete it yourself:** open **Friends → ⚙ → Delete my data** in the mod (from version 1.18.0 on). This removes your name, UUID, friends, requests and waiting messages from the friends server right away and turns the module off.
+## What the server processes for shared prices
+If you agree, the mod sends the prices on the pages of `/ah` and `/order` that you open on HugoSMP, and receives those other players saw.
+
+| Data | Why | How long |
+| --- | --- | --- |
+| Item, enchantments or potion type, amount, price and time | To show current prices to everyone who shares | In memory only, at most 12 hours |
+| Your UUID next to the prices you sent | To limit abuse and not to send you your own prices | In memory only, at most 12 hours |
+| Player name, UUID and hash of your login token | To check that a real Minecraft account is behind it | Until you delete it |
+| IP address | As above | As above |
+
+Names of sellers and buyers are not sent, and other players do not see who saw a price. To stop, turn off **Market window → Share prices with other players**.
+
+## Delete your data
+**Delete it yourself:** open **Friends → ⚙ → Delete my data** in the mod (from version 1.18.0 on). This removes your name, UUID, friends, requests and waiting messages from our server right away, removes the link between you and shared prices, and turns the Friends module and sharing off.
 
 ## What stays on your computer
-Settings, recorded market prices, alerts, the shopping list and your notes about players are saved only in your Minecraft folder. We do not receive them. Delete the `hugoutility` files in the `config` folder to remove them.
+Settings, your price history, alerts, the shopping list and your notes about players are saved only in your Minecraft folder. We do not receive them, apart from the prices described above if you share them. Delete the `hugoutility` files in the `config` folder to remove them.
 
 ## Other services
-- **Mojang / Microsoft:** when you sign in to the friends server, your game confirms to Mojang that the account is yours, and our server asks Mojang for the result. [Privacy statement](https://privacy.microsoft.com/privacystatement)
+- **Mojang / Microsoft:** when you sign in to our server, your game confirms to Mojang that the account is yours, and our server asks Mojang for the result. [Privacy statement](https://privacy.microsoft.com/privacystatement)
 - **GitHub:** the mod looks for updates on GitHub and downloads them there. GitHub receives your IP address. [Privacy statement](https://docs.github.com/site-policy/privacy-policies/github-privacy-statement)
 
 These companies may process data outside the EU, including in the USA, under their own privacy policies. Links you open from the mod, such as hugosmp.net, are also covered by the policies of those sites.
 
 ## Legal basis
 - Friend list, requests and messages: providing the function you use (Art. 6(1)(b) GDPR)
+- Sharing prices: your consent (Art. 6(1)(a) GDPR), which you can withdraw at any time by turning it off
 - Showing who uses the mod, protection against abuse, access logs and updates: our legitimate interest in a working and secure mod (Art. 6(1)(f) GDPR)
 
-You do not have to provide any of this data. Without the Friends module, everything else in the mod still works.
+You do not have to provide any of this data. Without Friends and shared prices, everything else in the mod still works.
 
 ## Your rights
 You can ask for access to your data, a copy of it, correction, deletion or restriction, and you can **object to processing based on legitimate interest**. Contact us as described above. We may ask you to show that the Minecraft account is yours.

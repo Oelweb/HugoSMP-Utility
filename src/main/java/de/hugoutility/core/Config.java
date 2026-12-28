@@ -111,6 +111,8 @@ public final class Config {
     public static List<Profile> profiles = new ArrayList<>();
     /** Has the player decided about the friend server? Nothing is sent before that. */
     public static boolean friendsAsked;
+    /** The same for sharing prices. */
+    public static boolean sharingAsked;
     /** Lower-case name → conversation. */
     public static Map<String, Talk> talks = new TreeMap<>();
     /** Lower-case names of friends at the top. */
@@ -142,6 +144,7 @@ public final class Config {
                 Modules.COMMANDS_LIST.value = Modules.COMMANDS_LIST.value.replace("/tpaccept ?", "/tpaccept");
             if (o.has("general")) loadSettings(Modules.GENERAL, o.getAsJsonObject("general"));
             friendsAsked = o.has("friendsAsked") && o.get("friendsAsked").getAsBoolean();
+            sharingAsked = o.has("sharingAsked") && o.get("sharingAsked").getAsBoolean();
             if (o.has("hud")) hud = GSON.fromJson(o.get("hud"), new TypeToken<TreeMap<String, double[]>>() {}.getType());
             if (o.has("alerts")) alerts = GSON.fromJson(o.get("alerts"), new TypeToken<ArrayList<Alert>>() {}.getType());
             for (Alert a : alerts) {
@@ -275,6 +278,7 @@ public final class Config {
         JsonObject o = new JsonObject();
         o.addProperty("version", 3);
         o.addProperty("friendsAsked", friendsAsked);
+        o.addProperty("sharingAsked", sharingAsked);
         o.add("general", saveSettings(Modules.GENERAL));
         JsonObject modules = new JsonObject();
         for (Module m : Modules.ALL) {

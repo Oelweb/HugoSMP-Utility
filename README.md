@@ -52,6 +52,8 @@ You can still write private tags and notes about any player under **Chat → Pla
 The item page of the market window also has a button that opens the official price page on hugosmp.net in your browser. The mod does not read that website.
 
 ## Price filter and alerts
+**Shared prices:** on HugoSMP, whenever somebody with the mod looks through `/ah` or `/order`, everyone else who shares gets those prices too, and alerts ring for them. The mod asks before it connects; you can change it under **Market window → Share prices with other players**. It only passes on pages somebody opened and never opens one by itself. Heads, spawners and filled shulkers are not shared.
+
 The market window starts with a plain list. Click an item for its own page with the prices, the chart and the buttons for alerts, the shopping list and the search. **Back** or Escape leads one step back.
 
 Click **Filter** next to the search, choose **max**, **min** or **about** and enter a unit price, e.g. `1.5k`.

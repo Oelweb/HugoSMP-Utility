@@ -32,12 +32,14 @@ public final class Modules {
 
     // Trade
     public static final Module MARKET = module(TRADE, "market", "Market window", Items.EMERALD, true, "AH, orders, flips, alerts",
-            "All prices in one window. The mod records them as soon as you open /ah or /order and browse.");
+            "All prices in one window. The mod records them as soon as you open /ah or /order and browse. With sharing on, what other players with the mod see arrives by itself.");
     public static final Setting.Key MARKET_KEY = MARKET.key("key", "Open window", "key.keyboard.k");
     public static final Setting.Num MARKET_AGE = MARKET.num("age", "Prices stay valid", 60, 10, 720, 10, " Min");
     public static final Setting.Num MARKET_ABOUT = MARKET.num("about", "\"about\" means ±", 10, 5, 50, 5, " %");
     public static final Setting.Bool MARKET_ALERTS = MARKET.bool("alerts", "Report price alerts", true);
     public static final Setting.Bool MARKET_CHAT = MARKET.bool("chat", "Clickable alerts in chat", true);
+    /** Only counts once the player has agreed, see Sharing. */
+    public static final Setting.Bool MARKET_SHARE = MARKET.bool("share", "Share prices with other players", true);
     public static final Setting.Bool ORDERS_OWNED = MARKET.bool("owned", "Orders: only what I carry", false);
 
     public static final Module TOOLTIP = module(TRADE, "tooltip", "Price tooltip", Items.PAPER, true, "Prices right on the item",
