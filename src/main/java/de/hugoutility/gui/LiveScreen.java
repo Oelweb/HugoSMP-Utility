@@ -6,8 +6,10 @@ import com.mojang.blaze3d.platform.InputConstants;
 import de.hugoutility.compat.BaseScreen;
 import de.hugoutility.compat.Compat;
 import de.hugoutility.compat.Draw;
+import de.hugoutility.core.Config;
 import de.hugoutility.feature.ItemPrices;
 import de.hugoutility.feature.Live;
+import de.hugoutility.feature.Sharing;
 import de.hugoutility.logic.EnchantMatch;
 import de.hugoutility.logic.Money;
 import de.hugoutility.logic.PriceBook;
@@ -77,7 +79,7 @@ public final class LiveScreen extends BaseScreen {
         button(d, lx + 24, y + 9, tab, 16, t("Live auctions"), !Live.orders, mx, my, () -> mode(false));
         button(d, lx + 27 + tab, y + 9, tab, 16, t("Live orders"), Live.orders, mx, my, () -> mode(true));
         button(d, lx + lw - 60, y + 9, 60, 16, t("Market"), false, mx, my, this::market);
-        drawStatus(d, offers, lx, y + 30, lw);
+        drawStatus(d, offers, lx, y + 30, lw, mx, my);
         place(d, searchBox, lx, y + 42, lw - 76 - FULL);
         if (!Live.checking()) button(d, lx + lw - 73 - FULL, y + 42, FULL, 16, t("Best enchanted"), Live.enchanted(), mx, my, this::enchanted);
         button(d, lx + lw - 70, y + 42, 70, 16, t("Search"), true, mx, my, this::ask);
@@ -115,7 +117,7 @@ public final class LiveScreen extends BaseScreen {
         selected = shown == null ? null : shown.slot();
         drawRows(d, offers, lx, top, lw, height - 14, shown != null, mx, my);
         scrollBar(d, lx + lw + 2, top, height - 14, scroll, scrollMax);
-        drawStatus(d, offers, lx, top + height - 9, lw);
+        drawStatus(d, offers, lx, top + height - 9, lw, mx, my);
         if (shown != null) {
             d.fill(lx + lw + 7, top, 1, height, Theme.LINE);
             drawOffer(d, shown, lx + lw + 15, end - lx - lw - 15, mx, my);
@@ -211,7 +213,7 @@ public final class LiveScreen extends BaseScreen {
         endClip(d);
         if (!offers.isEmpty()) return;
         boolean searching = Live.searching() || Live.loaded() && Live.age() < 1500;
-        d.centered(searching ? t("Searching…") : Live.loaded() ? Live.enchanted() ? t("Nothing well enchanted on this page") : t("Nothing found") : Live.unanswered() ? t("The server opened nothing") : t("What are you looking for?"), lx + lw / 2, ly + 30, Theme.TEXT);
+        d.centered(searching ? t("Searching…") : Live.loaded() ? Live.enchanted() ? t("Nothing well enchanted on this page") : Live.canTurn(1) ? t("Not on this page") : t("Nothing found") : Live.unanswered() ? t("The server opened nothing") : t("What are you looking for?"), lx + lw / 2, ly + 30, Theme.TEXT);
         if (!searching) d.centered(Live.loaded() && Live.canTurn(1) ? t("Try the next page") : Live.loaded() || Live.unanswered() ? t("Try another name") : t("Type an item and press Enter"), lx + lw / 2, ly + 42, Theme.MUTED);
     }
 
@@ -230,9 +232,12 @@ public final class LiveScreen extends BaseScreen {
         return PriceBook.isDeal(o.unit(), o.usual()) ? Theme.YELLOW : o.unit() > o.usual() ? Theme.RED_LIGHT : Theme.GREEN;
     }
 
-    private void drawStatus(Draw d, List<Live.Offer> offers, int lx, int ty, int lw) {
+    private void drawStatus(Draw d, List<Live.Offer> offers, int lx, int ty, int lw, int mx, int my) {
         if (Live.checking()) d.clipped(t("Price check %s of %s · everything together %s", Live.done(), Live.size(), Live.total()), lx, ty, lw, Theme.GREEN);
-        else d.clipped(status(offers), lx, ty, lw, Live.otherPage() != 0 || Live.elsewhere() > 0 ? Theme.YELLOW : Theme.MUTED);
+        else if (Sharing.off() && (offers.isEmpty() || !Config.sharingAsked)) {
+            boolean hover = hit(lx, ty - 2, lw, 12, mx, my, () -> Compat.open(ConsentScreen.prices(this)));
+            d.clipped("» " + t("Click to search all pages"), lx, ty, lw, hover ? Theme.TEXT : Theme.YELLOW);
+        } else d.clipped(status(offers), lx, ty, lw, Live.otherPage() != 0 || Live.elsewhere() > 0 ? Theme.YELLOW : Theme.MUTED);
     }
 
     private void market() {
@@ -261,6 +266,7 @@ public final class LiveScreen extends BaseScreen {
     private static String status(List<Live.Offer> offers) {
         int other = Live.otherPage();
         if (Live.elsewhere() > 0) return t("Best price on all pages: %s", Money.format(Live.elsewhere()));
+        if (Live.loaded() && Sharing.lookingUp()) return t("Our bot is searching all pages…");
         // Worth going back for.
         if (Live.best() > 0 && (other != 0 || Live.enchanted())) {
             String where = other == 0 ? t("on this page") : t("on page %s", other);

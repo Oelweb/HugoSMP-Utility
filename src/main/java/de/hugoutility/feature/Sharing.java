@@ -52,10 +52,19 @@ public final class Sharing {
         Config.save();
     }
 
-    /** Other servers have prices of their own. */
     private static boolean active() {
+        return Modules.MARKET_SHARE.value && Config.sharingAsked && here();
+    }
+
+    /** It would work here, but the player has not agreed or turned it off. */
+    public static boolean off() {
+        return here() && !active();
+    }
+
+    /** Other servers have prices of their own. */
+    private static boolean here() {
         var server = Minecraft.getInstance().getCurrentServer();
-        if (server == null || !Modules.MARKET.on || !Modules.MARKET_SHARE.value || asks()) return false;
+        if (server == null || !Modules.MARKET.on) return false;
         String host = server.ip.toLowerCase(Locale.ROOT).replaceFirst("\\.?(:\\d+)?$", "");
         return host.equals("hugosmp.net") || host.endsWith(".hugosmp.net");
     }
@@ -70,7 +79,7 @@ public final class Sharing {
 
     /** Asks the bot to go through all pages for this item. What it finds arrives like every other shared price. */
     public static void lookUp(String item, boolean order) {
-        if (!canLookUp()) return;
+        if (!active()) return;
         lookedUpAt = System.currentTimeMillis();
         JsonObject body = new JsonObject();
         body.addProperty("item", item);
