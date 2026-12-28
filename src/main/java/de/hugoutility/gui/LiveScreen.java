@@ -149,19 +149,25 @@ public final class LiveScreen extends BaseScreen {
         int count = o.stack().getCount(), cy = y + 38, by = y + h - 48;
         d.item(o.stack(), dx, cy, 24);
         d.clipped((count > 1 && !Live.orders ? count + "x " : "") + MarketScreen.plain(o.key(), o.name()), dx + 31, cy + 3, dw - 31, Theme.TEXT);
-        String about = o.slot() == null ? t("On another page") + times(o) : maxed.full() ? "★ " + t("Fully enchanted") : maxed.total() > 0 ? t("%s of %s at the highest level", maxed.count(), maxed.total()) : amount(o);
+        boolean started = Live.target() != null && o.id().equals(Live.target().id());
+        String about = started ? t("Not here yet, click again") : o.slot() == null ? t("On another page") + times(o) : maxed.full() ? "★ " + t("Fully enchanted") : maxed.total() > 0 ? t("%s of %s at the highest level", maxed.count(), maxed.total()) : amount(o);
         d.clipped(about, dx + 31, cy + 14, dw - 31, o.slot() == null || maxed.full() ? Theme.YELLOW : Theme.MUTED);
         cy += 33;
-        String price = Money.format(o.unit());
+        boolean stack = stack(o);
+        String price = stack ? whole(o) : Money.format(o.unit());
         d.push(dx, cy, 2);
         d.text(price, 0, 0, Live.orders ? Theme.PURPLE : Theme.GREEN);
         d.pop();
         int px = dx + font.width(price) * 2 + 8;
-        String each = Live.orders ? t("They pay") : t("Each");
+        String each = stack ? t("for all %s", count) : Live.orders ? t("They pay") : t("Each");
         d.clipped(each, px, cy + 5, dx + dw - px, Theme.MUTED);
         cy += 21;
+        if (stack) {
+            d.clipped(t("%s each", Money.format(o.unit())), dx, cy, dw, Theme.TEXT);
+            cy += 12;
+        }
         if (o.usual() > 0) {
-            String usual = t("Usual price") + ": " + Money.format(o.usual());
+            String usual = t("Usual price") + ": " + (stack ? t("%s each", Money.format(o.usual())) : Money.format(o.usual()));
             d.clipped(usual, dx, cy, dw, Theme.MUTED);
             if (!Live.orders) right(d, percent(o), dx + dw, cy, percentColor(o));
         } else {
@@ -182,7 +188,7 @@ public final class LiveScreen extends BaseScreen {
             cy += row;
         }
         // Also when the server closed the page in the meantime.
-        if (away(o)) button(d, dx, by, dw, 18, Live.target() != null && o.id().equals(Live.target().id()) ? t("Keep looking") : t("Go to the offer"), true, mx, my, () -> goTo(o));
+        if (away(o)) button(d, dx, by, dw, 18, started ? t("Keep looking") : t("Go to the offer"), true, mx, my, () -> goTo(o));
         else button(d, dx, by, dw, 18, Live.orders ? t("Show the order") : t("Show in the AH"), true, mx, my, () -> Live.show(o));
     }
 
@@ -209,7 +215,7 @@ public final class LiveScreen extends BaseScreen {
             boolean compare = !Live.orders && o.usual() > 0;
             int space = right - priceWidth - middle - lx - 29, count = o.stack().getCount();
             if (beside) {
-                String price = Money.format(o.unit()), percent = compare ? percent(o) : "";
+                String price = stack(o) ? whole(o) : Money.format(o.unit()), percent = compare ? percent(o) : "";
                 right(d, price, right, compare ? ry + 3 : ry + 8, Live.orders ? Theme.PURPLE : Theme.GREEN);
                 right(d, percent, right, ry + 13, percentColor(o));
                 space = right - Math.max(font.width(price), font.width(percent)) - lx - 34;
@@ -219,7 +225,7 @@ public final class LiveScreen extends BaseScreen {
             }
             d.clipped((count > 1 && !Live.orders ? count + "x " : "") + MarketScreen.plain(o.key(), o.name()), lx + 29, ry + 3, space, Theme.TEXT);
             String maxed = o.maxed().total() == 0 ? "" : (o.maxed().full() ? "★ " + t("full") : t("%s of %s", o.maxed().count(), o.maxed().total())) + " · ";
-            d.clipped((o.slot() == null ? "» " : "") + maxed + MarketScreen.variant(o.key(), amount(o)) + times(o), lx + 29, ry + 13, space, o.maxed().full() ? Theme.YELLOW : Theme.MUTED);
+            d.clipped((o.slot() == null ? "» " : "") + maxed + MarketScreen.variant(o.key(), beside && stack(o) ? t("%s each", Money.format(o.unit())) : amount(o)) + times(o), lx + 29, ry + 13, space, o.maxed().full() ? Theme.YELLOW : Theme.MUTED);
         }
         endClip(d);
         if (!offers.isEmpty()) return;
@@ -235,9 +241,19 @@ public final class LiveScreen extends BaseScreen {
         } else if (!searching) d.centered(Live.loaded() && Sharing.lookingUp() ? t("Our bot is searching all pages…") : Live.loaded() && Live.canTurn(1) ? t("Try the next page") : Live.loaded() || Live.unanswered() ? t("Try another name") : t("Type an item and press Enter"), lx + lw / 2, ly + 42, Theme.MUTED);
     }
 
+    private static boolean stack(Live.Offer o) {
+        return !Live.orders && o.stack().getCount() > 1;
+    }
+
+    /** What the auction house shows for the stack; $74,990 must not look like $74,985. */
+    private static String whole(Live.Offer o) {
+        double total = o.unit() * o.stack().getCount();
+        return total < 1_000_000 ? String.format(Money.locale, "$%,.0f", total) : Money.format(total);
+    }
+
     /** Nobody shares more than ten equal offers. */
     private static String times(Live.Offer o) {
-        return o.times() == 1 ? "" : " · " + t("%s offers", o.times() < 10 ? o.times() : "10+");
+        return o.times() == 1 ? "" : " · " + t("%s times", o.times() < 10 ? o.times() : "10+");
     }
 
     private static String amount(Live.Offer o) {
@@ -288,19 +304,19 @@ public final class LiveScreen extends BaseScreen {
 
     private static String status(List<Live.Offer> offers) {
         int other = Live.otherPage();
-        if (Live.elsewhere() > 0) return t("Best price on all pages: %s", Money.format(Live.elsewhere()));
+        if (Live.elsewhere() > 0) return t("Best price on all pages: %s", t("%s each", Money.format(Live.elsewhere())));
         if (Live.loaded() && Sharing.lookingUp()) return t("Our bot is searching all pages…");
         // Worth going back for.
         if (Live.best() > 0 && (other != 0 || Live.enchanted())) {
             String where = other == 0 ? t("on this page") : t("on page %s", other);
-            return t(Live.enchanted() ? "Best full one so far: %s" : "Best price so far: %s", Money.format(Live.best())) + " · " + where;
+            return t(Live.enchanted() ? "Best full one so far: %s" : "Best price so far: %s", t("%s each", Money.format(Live.best()))) + " · " + where;
         }
         List<Live.Offer> here = offers.stream().filter(o -> o.slot() != null).toList();
         if (here.isEmpty()) return Live.orders ? t("What other players pay right now") : t("What is for sale right now");
         long seconds = Live.age() / 1000;
         String age = seconds < 60 ? t("%s s ago", seconds) : t("%s min ago", seconds / 60);
         if (Live.enchanted()) return t("%s of %s on this page are fully enchanted", here.stream().filter(o -> o.maxed().full()).count(), here.size()) + " · " + age;
-        String best = Money.format(here.getFirst().unit());
+        String best = t("%s each", Money.format(here.getFirst().unit()));
         return (Live.orders ? t("Best: %s", best) : t("From %s", best)) + " · " + t("%s on this page", here.size()) + " · " + age + " · " + t("click shows it in the original");
     }
 
