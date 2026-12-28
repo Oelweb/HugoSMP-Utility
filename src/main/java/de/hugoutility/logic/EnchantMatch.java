@@ -2,6 +2,7 @@ package de.hugoutility.logic;
 
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.function.BiPredicate;
 import java.util.regex.Pattern;
 
 /** How closely the enchantments of an item have to match the wanted ones (ID → level). */
@@ -24,6 +25,32 @@ public enum EnchantMatch {
         int lower = this == ROUGHLY ? 1 : 0;
         long missing = wanted.entrySet().stream().filter(w -> have.getOrDefault(w.getKey(), 0) < Math.max(1, w.getValue() - lower)).count();
         return missing <= (this == ROUGHLY && wanted.size() >= 3 ? 1 : 0);
+    }
+
+    /** @param total what the item could have at the highest level next to what is already on it */
+    public record Maxed(int count, int total) {
+        public static final Maxed NONE = new Maxed(0, 0);
+
+        public boolean full() {
+            return total > 0 && count == total;
+        }
+
+        public double share() {
+            return total == 0 ? 0 : (double) count / total;
+        }
+    }
+
+    /** @param possible highest level of everything the item can have @param together can both be on one item? */
+    public static Maxed maxed(Map<String, Integer> have, Map<String, Integer> possible, BiPredicate<String, String> together) {
+        int count = 0, total = 0;
+        for (Map.Entry<String, Integer> p : possible.entrySet()) {
+            boolean there = have.containsKey(p.getKey());
+            // Infinity rules out Mending: a bow with either of them can be complete.
+            if (!there && have.keySet().stream().anyMatch(h -> possible.containsKey(h) && !together.test(p.getKey(), h))) continue;
+            total++;
+            if (there && have.get(p.getKey()) >= p.getValue()) count++;
+        }
+        return new Maxed(count, total);
     }
 
     /** Enchantments in a price key such as "minecraft:elytra|mending=1,unbreaking=3". */

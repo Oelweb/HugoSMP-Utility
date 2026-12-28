@@ -16,7 +16,7 @@ import net.minecraft.network.chat.Component;
 
 /** The current page of /ah or /order as a clear list. */
 public final class LiveScreen extends BaseScreen {
-    private static final int ROW = 26;
+    private static final int ROW = 26, FULL = 92;
     private final boolean first = !Live.open();
     private EditBox searchBox;
     private int x, y, w, h, scroll, scrollMax;
@@ -37,7 +37,7 @@ public final class LiveScreen extends BaseScreen {
         h = Math.min(height - 16, 290);
         x = (width - w) / 2;
         y = (height - h) / 2;
-        searchBox = addRenderableWidget(new EditBox(font, x + 9, y + 43, w - 18 - 74, 14, Component.literal("Search")));
+        searchBox = addRenderableWidget(new EditBox(font, x + 9, y + 43, w - 18 - 74 - FULL - 3, 14, Component.literal("Search")));
         searchBox.setHint(Component.literal(t("Search item…")));
         searchBox.setValue(Live.query);
         searchBox.setResponder(s -> Live.query = s.strip());
@@ -69,6 +69,10 @@ public final class LiveScreen extends BaseScreen {
         });
         if (Live.checking()) d.clipped(t("Price check %s of %s · everything together %s", Live.done(), Live.size(), Live.total()), lx, y + 30, lw, Theme.GREEN);
         else d.clipped(status(offers), lx, y + 30, lw, Theme.MUTED);
+        if (!Live.checking()) button(d, lx + lw - 73 - FULL, y + 42, FULL, 16, t("Best enchanted"), Live.enchanted(), mx, my, () -> {
+            scroll = 0;
+            Live.toggleEnchanted();
+        });
         button(d, lx + lw - 70, y + 42, 70, 16, t("Search"), true, mx, my, this::ask);
 
         int top = y + 63, right = lx + lw - 6, priceWidth = 66, middle = Live.orders ? 0 : 56;
@@ -99,13 +103,14 @@ public final class LiveScreen extends BaseScreen {
             int space = right - priceWidth - middle - lx - 29, count = o.stack().getCount();
             String amount = o.remaining() >= 0 ? t("%,d wanted", o.remaining()) : Live.orders ? "" : count > 1 ? t("%sx for %s", count, Money.format(o.unit() * count)) : t("Single item");
             d.clipped((count > 1 && !Live.orders ? count + "x " : "") + MarketScreen.plain(o.key(), o.name()), lx + 29, ry + 3, space, Theme.TEXT);
-            d.clipped(MarketScreen.variant(o.key(), amount), lx + 29, ry + 13, space, Theme.MUTED);
+            String maxed = o.maxed().total() == 0 ? "" : (o.maxed().full() ? "★ " + t("full") : t("%s of %s", o.maxed().count(), o.maxed().total())) + " · ";
+            d.clipped(maxed + MarketScreen.variant(o.key(), amount), lx + 29, ry + 13, space, o.maxed().full() ? Theme.YELLOW : Theme.MUTED);
         }
         endClip(d);
         if (offers.isEmpty()) {
             boolean searching = Live.searching() || Live.loaded() && Live.age() < 1500;
-            d.centered(searching ? t("Searching…") : Live.loaded() ? t("Nothing found") : Live.unanswered() ? t("The server opened nothing") : t("What are you looking for?"), lx + lw / 2, ly + 30, Theme.TEXT);
-            if (!searching) d.centered(Live.loaded() || Live.unanswered() ? t("Try another name") : t("Type an item and press Enter"), lx + lw / 2, ly + 42, Theme.MUTED);
+            d.centered(searching ? t("Searching…") : Live.loaded() ? Live.enchanted() ? t("Nothing well enchanted on this page") : t("Nothing found") : Live.unanswered() ? t("The server opened nothing") : t("What are you looking for?"), lx + lw / 2, ly + 30, Theme.TEXT);
+            if (!searching) d.centered(Live.loaded() && Live.canTurn(1) ? t("Try the next page") : Live.loaded() || Live.unanswered() ? t("Try another name") : t("Type an item and press Enter"), lx + lw / 2, ly + 42, Theme.MUTED);
         }
 
         int bw = (lw - 9) / 4, by = y + h - 22;
@@ -135,6 +140,7 @@ public final class LiveScreen extends BaseScreen {
         if (offers.isEmpty()) return Live.orders ? t("What other players pay right now") : t("What is for sale right now");
         long seconds = Live.age() / 1000;
         String age = seconds < 60 ? t("%s s ago", seconds) : t("%s min ago", seconds / 60);
+        if (Live.enchanted()) return t("%s of %s on this page are fully enchanted", offers.stream().filter(o -> o.maxed().full()).count(), offers.size()) + " · " + age;
         String best = Money.format(offers.getFirst().unit());
         return (Live.orders ? t("Best: %s", best) : t("From %s", best)) + " · " + t("%s on this page", offers.size()) + " · " + age + " · " + t("click shows it in the original");
     }

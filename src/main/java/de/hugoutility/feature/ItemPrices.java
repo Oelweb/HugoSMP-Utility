@@ -5,21 +5,25 @@ import static de.hugoutility.core.Lang.t;
 import de.hugoutility.compat.Compat;
 import de.hugoutility.core.Config;
 import de.hugoutility.core.Modules;
+import de.hugoutility.logic.EnchantMatch;
 import de.hugoutility.logic.Money;
 import de.hugoutility.logic.PriceBook;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.tags.EnchantmentTags;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemContainerContents;
@@ -41,6 +45,20 @@ public final class ItemPrices {
                 .filter(e -> stack.is(Items.ENCHANTED_BOOK) || e.value().canEnchant(stack))
                 .map(e -> new Enchantment(shortId(e.getRegisteredName()), e.value().description().getString(), e.value().getMaxLevel()))
                 .sorted(Comparator.comparing(Enchantment::name)).toList();
+    }
+
+    /** How close an enchanted item is to having everything at the highest level; curses do not count. */
+    static EnchantMatch.Maxed maxed(ItemStack stack) {
+        var level = Minecraft.getInstance().level;
+        Map<String, Integer> have = EnchantMatch.parse(key(stack));
+        if (level == null || have.isEmpty() || stack.is(Items.ENCHANTED_BOOK)) return EnchantMatch.Maxed.NONE;
+        Map<String, Holder<net.minecraft.world.item.enchantment.Enchantment>> all = new HashMap<>();
+        Map<String, Integer> possible = new HashMap<>();
+        level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).listElements().filter(e -> !e.is(EnchantmentTags.CURSE) && e.value().canEnchant(stack)).forEach(e -> {
+            all.put(shortId(e.getRegisteredName()), e);
+            possible.put(shortId(e.getRegisteredName()), e.value().getMaxLevel());
+        });
+        return EnchantMatch.maxed(have, possible, (a, b) -> net.minecraft.world.item.enchantment.Enchantment.areCompatible(all.get(a), all.get(b)));
     }
 
     public static String enchantmentName(String id) {

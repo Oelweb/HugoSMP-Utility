@@ -3,6 +3,7 @@ package de.hugoutility.feature;
 import de.hugoutility.compat.Compat;
 import de.hugoutility.core.Config;
 import de.hugoutility.gui.LiveScreen;
+import de.hugoutility.logic.EnchantMatch;
 import de.hugoutility.logic.LoreParser;
 import de.hugoutility.logic.Money;
 import de.hugoutility.logic.PriceBook;
@@ -23,10 +24,12 @@ import net.minecraft.world.item.ItemStack;
  */
 public final class Live {
     /** @param remaining open amount of an order, -1 if unknown @param usual median, -1 with too few offers */
-    public record Offer(Slot slot, ItemStack stack, String key, String name, double unit, long remaining, double usual) {}
+    public record Offer(Slot slot, ItemStack stack, String key, String name, double unit, long remaining, double usual, EnchantMatch.Maxed maxed) {}
 
     private static final long TIMEOUT = 8000, PAUSE = 1000;
     public static boolean orders;
+    /** Only enchanted items, the most complete ones first. */
+    private static boolean enchanted;
     public static String query = "";
     private static AbstractContainerScreen<?> page;
     private static boolean waiting;
@@ -105,13 +108,25 @@ public final class Live {
             LoreParser.Listing listing = orders ? null : LoreParser.listing(lore, stack.getCount());
             LoreParser.Order order = orders ? LoreParser.order(lore) : null;
             if (listing == null && order == null) continue;
+            EnchantMatch.Maxed maxed = enchanted() ? ItemPrices.maxed(stack) : EnchantMatch.Maxed.NONE;
+            if (enchanted() && maxed.count() == 0) continue;
             PriceBook.Entry e = ItemPrices.entry(stack);
             double usual = e == null || PriceBook.samples(e, now, window) < 3 ? -1 : PriceBook.median(e, now, window);
-            out.add(new Offer(slot, stack, ItemPrices.key(stack), ItemPrices.name(stack), orders ? order.unit() : listing.unit(), orders ? order.remaining() : -1, usual));
+            out.add(new Offer(slot, stack, ItemPrices.key(stack), ItemPrices.name(stack), orders ? order.unit() : listing.unit(), orders ? order.remaining() : -1, usual, maxed));
         }
         Comparator<Offer> cheap = Comparator.comparingDouble(Offer::unit);
-        out.sort(orders ? cheap.reversed() : cheap);
+        out.sort(Comparator.comparingDouble((Offer o) -> -o.maxed.share()).thenComparing(orders ? cheap.reversed() : cheap));
         return offers = out;
+    }
+
+    /** A price check needs every offer. */
+    public static boolean enchanted() {
+        return enchanted && !checking();
+    }
+
+    public static void toggleEnchanted() {
+        enchanted = !enchanted;
+        readAt = 0;
     }
 
     private static List<Slot> chest() {
