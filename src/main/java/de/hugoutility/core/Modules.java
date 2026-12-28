@@ -132,7 +132,7 @@ public final class Modules {
 
     // Comfort
     public static final Module COMMANDS = module(COMFORT, "commands", "Command wheel", Items.COMMAND_BLOCK, false, "Commands in one click",
-            "Commands as a wheel around the mouse. The first 12 are shown. For each one you choose below whether it is sent right away or opens the chat so you can keep typing.");
+            "Commands as a wheel around the mouse. The first 12 are shown. For each one you choose below whether it is sent right away or opens the chat so you can keep typing. Click the logo in the middle for emotes.");
     public static final Setting.Key COMMANDS_KEY = COMMANDS.key("key", "Key", "key.keyboard.r");
     public static final Setting.Text COMMANDS_LIST = COMMANDS.text("list", "Commands (comma)",
             "/ah, /order, /home, /rtp, /tpa ?, /tpaccept, /sell, /shop, /worth, /spawn, /clan home, /settings");

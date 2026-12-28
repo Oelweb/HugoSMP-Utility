@@ -19,7 +19,9 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 *///?}
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 
 /** Entry into the replaceable part; {@link Shell} creates it by name. Register no global events here, they could not be removed again. */
@@ -36,6 +38,7 @@ public final class Core implements Hooks {
     @Override
     public void stop() {
         Friends.stop();
+        Emotes.stop();
     }
 
     @Override
@@ -59,6 +62,7 @@ public final class Core implements Hooks {
         if (Minecraft.getInstance().player == null) return;
         ticks++;
         Compat.tick();
+        Emotes.tick();
         if (ticks % 10 == 0) {
             Market.tick();
             Wallet.tick();
@@ -148,5 +152,10 @@ public final class Core implements Hooks {
     @Override
     public boolean hideCoordinates() {
         return Modules.STREAMER.on;
+    }
+
+    @Override
+    public void pose(Entity player, AvatarRenderState state) {
+        Emotes.pose(player, state);
     }
 }

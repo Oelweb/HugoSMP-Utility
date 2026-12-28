@@ -8,7 +8,9 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 *///?}
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
 
 /** Everything the game calls in the replaceable part of the mod. */
@@ -57,4 +59,6 @@ public interface Hooks {
     boolean fullbright();
 
     boolean hideCoordinates();
+
+    void pose(Entity player, AvatarRenderState state);
 }

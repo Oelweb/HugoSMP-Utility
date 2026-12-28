@@ -56,6 +56,16 @@ public final class Compat {
         open(screen);
     }
 
+    /** Does the server have this command? */
+    public static boolean hasCommand(String name) {
+        var connection = Minecraft.getInstance().getConnection();
+        if (connection == null) return false;
+        //? if >=26.4 {
+        return !connection.commandSuggestions().parse(name, connection.getSuggestionsProvider()).parseResults().getContext().getNodes().isEmpty();
+        //?} else
+        /*return connection.getCommands().getRoot().getChild(name) != null;*/
+    }
+
     public static boolean isDown(int key) {
         //? if >=26.3 {
         return InputConstants.isKeyDown(key);

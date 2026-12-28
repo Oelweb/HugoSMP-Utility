@@ -31,7 +31,7 @@ Turn on the rest in the menu, or with a profile under **General**. Clicking a mo
 | CTRL + F / CTRL + G | Search the block or item in the AH / at the orders |
 | K | Market window |
 | H | Sell helper for the item in your hand (turn on first) |
-| R | Command wheel (turn on first); its page lets you choose for each command whether it is sent right away or opens the chat |
+| R | Command wheel (turn on first); its page lets you choose for each command whether it is sent right away or opens the chat. A click on the logo in the middle switches to the emotes: **Sit**, end it by sneaking, jumping or walking. If the server has a `/sit` command it is used, otherwise only you see it |
 | J | Player lookup (turn on first): look at a player, `/stats <name>` is sent right away |
 | Hold X | Zoom (turn on first) |
 

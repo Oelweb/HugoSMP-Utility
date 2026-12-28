@@ -9,6 +9,7 @@
     "KeyboardHandlerMixin",
     "MinecraftMixin",
     "NameTagMixin",
+    "PlayerPoseMixin",
     "PlayerTabMixin",
     "ZoomMixin"
   ],
