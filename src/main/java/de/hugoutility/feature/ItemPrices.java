@@ -48,7 +48,7 @@ public final class ItemPrices {
     }
 
     /** How close an enchanted item is to having everything at the highest level; curses do not count. */
-    static EnchantMatch.Maxed maxed(ItemStack stack) {
+    public static EnchantMatch.Maxed maxed(ItemStack stack) {
         var level = Minecraft.getInstance().level;
         Map<String, Integer> have = EnchantMatch.parse(key(stack));
         if (level == null || have.isEmpty() || stack.is(Items.ENCHANTED_BOOK)) return EnchantMatch.Maxed.NONE;

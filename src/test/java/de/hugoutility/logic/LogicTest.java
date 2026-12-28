@@ -131,7 +131,7 @@ class LogicTest {
         java.util.function.BiPredicate<String, String> together = (a, b) -> !java.util.Set.of(a, b).equals(java.util.Set.of("infinity", "mending"));
         assertTrue(EnchantMatch.maxed(Map.of("power", 5, "punch", 2, "flame", 1, "infinity", 1, "unbreaking", 3), bow, together).full());
         assertTrue(EnchantMatch.maxed(Map.of("power", 6, "punch", 2, "flame", 1, "mending", 1, "unbreaking", 3, "vanishing_curse", 1), bow, together).full());
-        assertEquals(new EnchantMatch.Maxed(1, 6), EnchantMatch.maxed(Map.of("power", 4, "flame", 1), bow, together));
+        assertEquals(new EnchantMatch.Maxed(1, 6, Map.of("power", 5, "punch", 2, "infinity", 1, "mending", 1, "unbreaking", 3)), EnchantMatch.maxed(Map.of("power", 4, "flame", 1), bow, together));
         assertFalse(EnchantMatch.maxed(Map.of(), Map.of(), together).full());
     }
 

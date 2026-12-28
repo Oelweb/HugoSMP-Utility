@@ -21,7 +21,7 @@ The mod follows the game language: German if the game is German, English otherwi
 
 ## Modules
 At first only Copy name, Quick Search, Market window, Price tooltip, AH highlight, Friends, Player notes and Shulker preview are on.
-Turn on the rest in the menu, or with a profile under **General**. Clicking a module shows its settings. If you prefer the old menu with cards, choose **General → Menu design → Classic**.
+Turn on the rest in the menu, or with a profile under **General**. Clicking a module shows its settings. If you prefer the old look, choose **General → Design → Classic**; it applies to all windows.
 
 ## Keys (can be changed on the page of each module)
 | Key | Function |
@@ -48,7 +48,7 @@ Mojang confirms that the account is yours; your access token goes only to Mojang
 You can still write private tags and notes about any player under **Chat → Player notes**.
 
 ## Live search
-**Live** in the menu searches `/ah` or `/order` once when you press Enter and shows the page as a clear list: best price first, compared with the usual price. Click an offer to see it marked in the original window, where you can buy it. **Best enchanted** hides everything without good enchantments and puts the most complete items first: a ★ means that everything possible is at the highest level. It sorts the page that is open. The line at the top remembers the best price of all pages you opened in this search and which page it was on. With the full name of an item (Bow) similar ones (Crossbow) are hidden. **Refresh** and the page buttons each do exactly what one click or command of yours would do; nothing repeats by itself.
+**Live** in the menu searches `/ah` or `/order` once when you press Enter and shows the page as a clear list: best price first, compared with the usual price. Click an offer to see its enchantments and what is still missing, then **Show in the AH** marks it in the original window, where you can buy it. **Best enchanted** hides everything without good enchantments and puts the most complete items first: a ★ means that everything possible is at the highest level. It sorts the page that is open. The line below the list remembers the best price of all pages you opened in this search and which page it was on. With the full name of an item (Bow) similar ones (Crossbow) are hidden. **Search** and the page buttons each do exactly what one click or command of yours would do; nothing repeats by itself.
 The item page of the market window also has a button that opens the official price page on hugosmp.net in your browser. The mod does not read that website.
 
 ## Price filter and alerts

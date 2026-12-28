@@ -12,6 +12,8 @@ public final class Theme {
     public static final int PANEL = 0xF2130E16;
     public static final int SIDEBAR = 0xFF0C090E;
     public static final int CARD = 0xFF1F1824;
+    /** List rows of the new design. */
+    public static final int ROW = 0xFF19131D;
     public static final int HOVER = 0xFF30243A;
     public static final int LINE = 0xFF3A2C40;
     public static final int RED = 0xFFE3121B;
@@ -42,7 +44,6 @@ public final class Theme {
         accentLight = mix(base, 0xFFFFFFFF, 0.35f);
     }
 
-
     public static int mix(int a, int b, float t) {
         int out = 0;
         for (int shift = 0; shift < 32; shift += 8) {
@@ -56,10 +57,30 @@ public final class Theme {
         return color & 0xFFFFFF | Math.round(Math.clamp(a, 0f, 1f) * 255) << 24;
     }
 
+    /** The new design, or the classic one with thick frames? */
+    public static boolean modern() {
+        return Modules.DESIGN.value.equals("New");
+    }
+
     public static void window(Draw d, int x, int y, int w, int h) {
+        if (modern()) {
+            d.fill(x - 1, y - 1, w + 2, h + 2, BLACK);
+            d.fill(x, y, w, h, 0xF7110C15);
+            return;
+        }
         d.fill(x - 3, y - 3, w + 6, h + 6, BLACK);
         d.fill(x, y, w, h, PANEL);
         stone(d, x, y, w, 4, accent);
+    }
+
+    /** Background of a list row or a box. @param glow 0..1 */
+    public static void row(Draw d, int x, int y, int w, int h, float glow) {
+        if (modern()) {
+            d.fill(x, y, w, h, mix(ROW, HOVER, glow));
+            return;
+        }
+        d.fill(x, y, w, h, BLACK);
+        d.fill(x + 1, y + 1, w - 2, h - 2, mix(CARD, HOVER, glow));
     }
 
     /** Stone block: bright top edge, dark bottom edge, fixed spots and a crack. */

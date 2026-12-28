@@ -7,11 +7,13 @@ import de.hugoutility.gui.Theme;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.DoubleConsumer;
+import java.util.function.IntConsumer;
 //? if >=26.1 {
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 //?} else {
 /*import net.minecraft.client.gui.GuiGraphics;
 *///?}
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
@@ -51,6 +53,58 @@ public abstract class BaseScreen extends Screen {
         boolean hover = hit(x, y, w, h, mx, my, click);
         String key = text + "@" + x + "," + y;
         Theme.button(d, x, y, w, h, text, anim.to(key, hover), active ? 1 : 0);
+    }
+
+    /** Button as wide as its text that ends at right. Returns where the next one to the left ends. */
+    protected int buttonLeft(Draw d, int right, int y, String text, boolean active, int mx, int my, Runnable click) {
+        int w = font.width(text) + 12;
+        button(d, right - w, y, w, 16, text, active, mx, my, click);
+        return right - w - 3;
+    }
+
+    /** Top of a window in the new design: logo and tabs. @param right where the tabs have to end */
+    protected void tabs(Draw d, int x, int y, int w, int right, List<String> titles, int active, int mx, int my, IntConsumer choose) {
+        Theme.rings(d, x + 20, y + 17, 15, 8);
+        Theme.logo(d, x + 10, y + 7, 20);
+        int tx = x + 40, gap = Math.clamp((right - tx - titles.stream().mapToInt(font::width).sum()) / titles.size(), 4, 14);
+        for (int i = 0; i < titles.size(); i++) {
+            int index = i, tw = font.width(titles.get(i));
+            float hover = anim.to("tab" + i, hit(tx, y + 6, tw + gap, 22, mx, my, () -> choose.accept(index))), on = anim.to("tab on" + i, i == active);
+            d.text(titles.get(i), tx + gap / 2, y + 13, Theme.mix(Theme.MUTED, Theme.TEXT, Math.max(on, hover)));
+            int line = Math.round(tw * on);
+            d.fill(tx + gap / 2 + (tw - line) / 2, y + 24, line, 2, Theme.accent);
+            tx += tw + gap;
+        }
+        d.fill(x + 10, y + 30, w - 20, 1, Theme.LINE);
+    }
+
+    /** Text field in the look of the chosen design; place() puts it on the screen. */
+    protected EditBox input(String hint) {
+        EditBox box = new EditBox(font, 0, 0, 100, Theme.modern() ? 10 : 14, Component.literal(hint));
+        box.setBordered(!Theme.modern());
+        box.setHint(Component.literal(hint));
+        return addRenderableWidget(box);
+    }
+
+    /** Puts a field from input() into a space 16 high. */
+    protected void place(Draw d, EditBox box, int x, int y, int w) {
+        boolean own = Theme.modern();
+        if (own) frameField(d, x, y, w, getFocused() == box);
+        box.setPosition(x + (own ? 5 : 1), y + (own ? 4 : 1));
+        box.setWidth(w - (own ? 10 : 2));
+    }
+
+    protected void frameField(Draw d, int x, int y, int w, boolean focused) {
+        d.fill(x, y, w, 16, Theme.BLACK);
+        d.fill(x + 1, y + 1, w - 2, 14, Theme.CARD);
+        d.fill(x + 1, y + 14, w - 2, 1, Theme.mix(Theme.LINE, Theme.accent, anim.to("field" + x + w, focused)));
+    }
+
+    protected static void scrollBar(Draw d, int x, int top, int height, double at, int max) {
+        if (max <= 0) return;
+        int bar = Math.max(12, height * height / (height + max));
+        d.fill(x, top, 2, height, Theme.BLACK);
+        d.fill(x, top + (int) ((height - bar) * Math.min(at, max) / max), 2, bar, Theme.accent);
     }
 
     private boolean add(int x, int y, int w, int h, int mx, int my, Runnable click, DoubleConsumer drag) {

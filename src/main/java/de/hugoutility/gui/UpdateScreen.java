@@ -64,9 +64,9 @@ public final class UpdateScreen extends BaseScreen {
     }
 
     private static void box(Draw d, int x, int y, int w, int h, int color) {
-        d.fill(x, y, w, h, Theme.BLACK);
-        d.fill(x + 1, y + 1, w - 2, h - 2, Theme.CARD);
-        d.fill(x + 1, y + 1, 3, h - 2, color);
+        Theme.row(d, x, y, w, h, 0);
+        int edge = Theme.modern() ? 0 : 1;
+        d.fill(x + edge, y + edge, edge + 2, h - 2 * edge, color);
     }
 
     private void text(Draw d, String s, int x, int y, int w) {

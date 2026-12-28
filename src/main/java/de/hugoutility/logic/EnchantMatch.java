@@ -27,9 +27,9 @@ public enum EnchantMatch {
         return missing <= (this == ROUGHLY && wanted.size() >= 3 ? 1 : 0);
     }
 
-    /** @param total what the item could have at the highest level next to what is already on it */
-    public record Maxed(int count, int total) {
-        public static final Maxed NONE = new Maxed(0, 0);
+    /** @param total what the item could have at the highest level next to what is already on it @param open highest level of what is missing or too low */
+    public record Maxed(int count, int total, Map<String, Integer> open) {
+        public static final Maxed NONE = new Maxed(0, 0, Map.of());
 
         public boolean full() {
             return total > 0 && count == total;
@@ -43,14 +43,16 @@ public enum EnchantMatch {
     /** @param possible highest level of everything the item can have @param together can both be on one item? */
     public static Maxed maxed(Map<String, Integer> have, Map<String, Integer> possible, BiPredicate<String, String> together) {
         int count = 0, total = 0;
+        Map<String, Integer> open = new TreeMap<>();
         for (Map.Entry<String, Integer> p : possible.entrySet()) {
             boolean there = have.containsKey(p.getKey());
             // Infinity rules out Mending: a bow with either of them can be complete.
             if (!there && have.keySet().stream().anyMatch(h -> possible.containsKey(h) && !together.test(p.getKey(), h))) continue;
             total++;
             if (there && have.get(p.getKey()) >= p.getValue()) count++;
+            else open.put(p.getKey(), p.getValue());
         }
-        return new Maxed(count, total);
+        return new Maxed(count, total, open);
     }
 
     /** Enchantments in a price key such as "minecraft:elytra|mending=1,unbreaking=3". */

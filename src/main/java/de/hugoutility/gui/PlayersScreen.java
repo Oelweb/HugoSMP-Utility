@@ -12,14 +12,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.TreeSet;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.network.chat.Component;
 
 /** Tag players and write notes: the list on the left, the selected player on the right. */
 public final class PlayersScreen extends BaseScreen {
     private static final int ROW = 20;
 
     private String query = "", selected;
-    private EditBox note;
+    private EditBox search, note;
     private List<String> names = List.of();
     private long builtAt;
     private int x, y, w, h, scroll, scrollMax;
@@ -34,8 +33,7 @@ public final class PlayersScreen extends BaseScreen {
         h = Math.min(height - 16, 240);
         x = (width - w) / 2;
         y = (height - h) / 2;
-        EditBox search = addRenderableWidget(new EditBox(font, x + 9, y + 31, w / 2 - 18, 14, Component.literal("Search")));
-        search.setHint(Component.literal(t("Search name…")));
+        search = input(t("Search name…"));
         search.setMaxLength(20);
         search.setValue(query);
         search.setResponder(s -> {
@@ -43,8 +41,7 @@ public final class PlayersScreen extends BaseScreen {
             scroll = 0;
             builtAt = 0;
         });
-        note = addRenderableWidget(new EditBox(font, x + w / 2 + 9, y + 125, w / 2 - 18, 14, Component.literal("Note")));
-        note.setHint(Component.literal(t("Note…")));
+        note = input(t("Note…"));
         note.setMaxLength(80);
         fillNote();
         note.setResponder(s -> {
@@ -82,10 +79,17 @@ public final class PlayersScreen extends BaseScreen {
     protected void draw(Draw d, int mx, int my) {
         if (System.currentTimeMillis() - builtAt > 1000) build();
         Theme.window(d, x, y, w, h);
-        d.fill(x + w / 2, y + 4, 2, h - 4, Theme.BLACK);
-        Theme.logo(d, x + 7, y + 8, 18);
-        d.text(t("Players"), x + 31, y + 13, Theme.TEXT);
-        int lx = x + 8, ly = y + 51, lw = w / 2 - 16, lh = h - 59;
+        boolean modern = Theme.modern();
+        if (modern) {
+            tabs(d, x, y, w, x + w / 2, List.of(t("Players")), 0, mx, my, i -> { });
+            d.fill(x + w / 2, y + 38, 1, h - 46, Theme.LINE);
+        } else {
+            d.fill(x + w / 2, y + 4, 2, h - 4, Theme.BLACK);
+            Theme.logo(d, x + 7, y + 8, 18);
+            d.text(t("Players"), x + 31, y + 13, Theme.TEXT);
+        }
+        int lx = x + 8, ly = y + (modern ? 38 : 51), lw = w / 2 - 16, lh = h - (modern ? 68 : 59);
+        place(d, search, lx, modern ? y + h - 23 : y + 30, lw);
         scrollMax = Math.max(0, names.size() * ROW - lh);
         scroll = Math.clamp(scroll, 0, scrollMax);
         int shown = (int) Math.round(anim.to("scroll", scroll, 0.4));
@@ -99,33 +103,32 @@ public final class PlayersScreen extends BaseScreen {
                 selected = name;
                 fillNote();
             });
-            d.fill(lx, ry, lw, ROW - 2, Theme.BLACK);
-            d.fill(lx + 1, ry + 1, lw - 2, ROW - 4, Theme.mix(Theme.CARD, Theme.HOVER, anim.to("row" + name, over || active)));
-            if (active) d.fill(lx + 1, ry + 1, 3, ROW - 4, Theme.accent);
+            Theme.row(d, lx, ry, lw, ROW - 2, anim.to("row" + name, over || active));
+            if (active && !modern) d.fill(lx + 1, ry + 1, 3, ROW - 4, Theme.accent);
             if (p != null) d.text(p.tag.symbol, lx + 8, ry + 5, p.tag.color);
             int nw = Math.min(font.width(name), lw - 26);
             d.clipped(name, lx + 20, ry + 5, lw - 26, Theme.TEXT);
             if (p != null && lw - nw > 50) d.clipped(p.note, lx + 26 + nw, ry + 5, lw - nw - 32, Theme.MUTED);
         }
         endClip(d);
-        if (names.isEmpty()) d.centered(t("Type a name above"), lx + lw / 2, ly + 20, Theme.MUTED);
-        drawDetail(d, x + w / 2 + 8, w / 2 - 16, mx, my);
+        if (names.isEmpty()) d.centered(modern ? t("Type a name below") : t("Type a name above"), lx + lw / 2, ly + 20, Theme.MUTED);
+        drawDetail(d, x + w / 2 + 8, modern ? y + 26 : y, w / 2 - 16, mx, my);
     }
 
-    private void drawDetail(Draw d, int dx, int dw, int mx, int my) {
+    private void drawDetail(Draw d, int dx, int top, int dw, int mx, int my) {
         Config.Player p = Players.get(selected);
         note.setVisible(p != null);
         if (selected == null) {
-            d.clipped(t("Select a player on the left"), dx, y + 13, dw, Theme.MUTED);
+            d.clipped(t("Select a player on the left"), dx, top + 13, dw, Theme.MUTED);
             return;
         }
-        d.push(dx, y + 12, 1.3f);
+        d.push(dx, top + 12, 1.3f);
         d.clipped(selected, 0, 0, (int) (dw / 1.3f), Theme.TEXT);
         d.pop();
-        d.text(t("Tag as"), dx, y + 36, Theme.MUTED);
+        d.text(t("Tag as"), dx, top + 36, Theme.MUTED);
         int bw = (dw - 3) / 2;
         for (PlayerTag t : PlayerTag.values()) {
-            int bx = dx + t.ordinal() % 2 * (bw + 3), by = y + 48 + t.ordinal() / 2 * 21;
+            int bx = dx + t.ordinal() % 2 * (bw + 3), by = top + 48 + t.ordinal() / 2 * 21;
             button(d, bx, by, bw, 18, t.symbol + " " + t(t.title), p != null && p.tag == t, mx, my, () -> {
                 Config.Player target = Config.players.computeIfAbsent(selected.toLowerCase(Locale.ROOT), k -> new Config.Player());
                 target.name = selected;
@@ -134,8 +137,9 @@ public final class PlayersScreen extends BaseScreen {
             });
         }
         if (p == null) return;
-        d.text(t("Note"), dx, y + 112, Theme.MUTED);
-        button(d, dx, y + 146, dw, 16, t("Remove tag"), false, mx, my, () -> {
+        d.text(t("Note"), dx, top + 112, Theme.MUTED);
+        place(d, note, dx, top + 124, dw);
+        button(d, dx, top + 146, dw, 16, t("Remove tag"), false, mx, my, () -> {
             Config.players.remove(selected.toLowerCase(Locale.ROOT));
             note.setValue("");
             builtAt = 0;

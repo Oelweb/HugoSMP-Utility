@@ -4,7 +4,6 @@ import static de.hugoutility.core.Lang.t;
 
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.InputConstants;
-import de.hugoutility.compat.BaseScreen;
 import de.hugoutility.compat.Compat;
 import de.hugoutility.compat.Draw;
 import de.hugoutility.core.Config;
@@ -20,15 +19,11 @@ import de.hugoutility.feature.Updater;
 import de.hugoutility.feature.Wallet;
 import de.hugoutility.logic.Circle;
 import de.hugoutility.logic.CommandList;
-import java.util.Comparator;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
@@ -40,7 +35,7 @@ import net.minecraft.world.item.Items;
  * Main menu: categories on the left, then the modules. The new design shows the settings of the selected module next to
  * the list if there is space; the classic one has cards and opens the settings as a page.
  */
-public final class MenuScreen extends BaseScreen {
+public final class MenuScreen extends PeopleScreen {
     private static final int SIDE = 96, CARD_H = 46, GAP = 6;
     /** New design: width of the module list, height of its rows, space for the search at the bottom. */
     private static final int LIST = 152, ROW = 26, FOOT = 28;
@@ -50,16 +45,13 @@ public final class MenuScreen extends BaseScreen {
     private static int category = 0;
     /** Opened module; null = card view. */
     private static Module opened;
-    /** Friends, requests, players, settings. */
-    private static int friendTab;
 
     private final Map<Setting.Text, EditBox> boxes = new HashMap<>();
-    private EditBox search, profileName, friendName;
+    private EditBox search, profileName;
     /** Profile that is being renamed. */
     private Config.Profile renaming;
     private String query = "";
     private Setting.Key binding;
-    private long pageSince = System.currentTimeMillis();
     private int x, y, w, h, navH, scrollMax;
     private double scroll, scrollShown, listScroll;
     private int listMax;
@@ -76,13 +68,13 @@ public final class MenuScreen extends BaseScreen {
 
     @Override
     protected void init() {
-        w = Math.min(width - 20, modern() ? 500 : 460);
+        w = Math.min(width - 20, Theme.modern() ? 500 : 460);
         h = Math.min(height - 20, 272);
         x = (width - w) / 2;
         y = (height - h) / 2;
         int rows = Module.Category.values().length + 3;
-        navH = modern() ? Math.min(19, (h - 70) / rows) : Math.min(18, (h - 108) / rows); // Space between the title and the buttons at the bottom
-        search = addRenderableWidget(modern() ? field(contentX() + 5, y + h - 19, searchWidth() - 10, t("Search…")) : field(contentX() + 5, y + 15, contentWidth() - 10, t("Search module…")));
+        navH = Theme.modern() ? Math.min(19, (h - 70) / rows) : Math.min(18, (h - 108) / rows); // Space between the title and the buttons at the bottom
+        search = addRenderableWidget(Theme.modern() ? field(contentX() + 5, y + h - 19, searchWidth() - 10, t("Search…")) : field(contentX() + 5, y + 15, contentWidth() - 10, t("Search module…")));
         search.setValue(query);
         search.setResponder(s -> {
             query = s;
@@ -126,19 +118,9 @@ public final class MenuScreen extends BaseScreen {
         return box;
     }
 
-    private void frameField(Draw d, int fx, int fy, int fw, boolean focused) {
-        d.fill(fx, fy, fw, 16, Theme.BLACK);
-        d.fill(fx + 1, fy + 1, fw - 2, 14, Theme.CARD);
-        d.fill(fx + 1, fy + 14, fw - 2, 1, Theme.mix(Theme.LINE, Theme.accent, anim.to("field" + fx + fw, focused)));
-    }
-
-    private static boolean modern() {
-        return Modules.DESIGN.value.equals("New");
-    }
-
     /** Is there space for the list and the settings next to each other? */
     private boolean split() {
-        return modern() && w >= 440;
+        return Theme.modern() && w >= 440;
     }
 
     /** Friends and General have no module list. */
@@ -198,7 +180,7 @@ public final class MenuScreen extends BaseScreen {
         boxes.values().forEach(b -> b.setVisible(false));
         if (profileName != null) profileName.setVisible(false);
         if (friendName != null) friendName.setVisible(false);
-        if (modern()) {
+        if (Theme.modern()) {
             drawModern(d, mx, my);
             return;
         }
@@ -216,18 +198,10 @@ public final class MenuScreen extends BaseScreen {
         scrollBar(d, x + w - 5, top, height, scrollShown, scrollMax);
     }
 
-    private static void scrollBar(Draw d, int bx, int top, int height, double at, int max) {
-        if (max <= 0) return;
-        int bar = Math.max(12, height * height / (height + max));
-        d.fill(bx, top, 2, height, Theme.BLACK);
-        d.fill(bx, top + (int) ((height - bar) * Math.min(at, max) / max), 2, bar, Theme.accent);
-    }
-
     // ---- New design ----
 
     private void drawModern(Draw d, int mx, int my) {
-        d.fill(x - 1, y - 1, w + 2, h + 2, Theme.BLACK);
-        d.fill(x, y, w, h, 0xF7110C15);
+        Theme.window(d, x, y, w, h);
         d.clip(x, y, SIDE + 6, 60);
         Theme.title(d, x + SIDE / 2 + 2, y + 9, 74);
         d.unclip();
@@ -277,7 +251,7 @@ public final class MenuScreen extends BaseScreen {
             Module m = list.get(i);
             int ry = ly + i * ROW - shown + Math.round(14 * (1 - Anim.since(listSince, i * 28, 190)));
             float hover = anim.to("row" + m.id, hit(lx, ry, lw, ROW - 3, mx, my, () -> show(m))), on = anim.to("on" + m.id, m.on), selected = anim.to("selected" + m.id, m == opened);
-            d.fill(lx, ry, lw, ROW - 3, Theme.mix(0xFF19131D, Theme.HOVER, Math.max(selected, hover * 0.6f)));
+            d.fill(lx, ry, lw, ROW - 3, Theme.mix(Theme.ROW, Theme.HOVER, Math.max(selected, hover * 0.6f)));
             d.item(new ItemStack(m.icon), lx + 5, ry + 4, 16);
             boolean over = hit(lx + lw - 42, ry, 13, ROW - 3, mx, my, () -> m.favorite = !m.favorite);
             boolean star = m.favorite || hover > 0.5f;
@@ -313,7 +287,7 @@ public final class MenuScreen extends BaseScreen {
         int row = general ? count + 2 : friends ? count + 1 : category + 1;
         if (query.isEmpty()) {
             int ny = navY + (int) Math.round(anim.to("nav", row * navH, 0.4));
-            if (modern()) {
+            if (Theme.modern()) {
                 d.fill(x + 5, ny, SIDE - 5, navH - 1, Theme.HOVER);
                 d.fill(x + 5, ny, 2, navH - 1, Theme.accent);
             } else {
@@ -340,7 +314,7 @@ public final class MenuScreen extends BaseScreen {
     private void nav(Draw d, int ny, String title, Item icon, boolean active, int mx, int my, Runnable run) {
         float hover = anim.to("nav" + title, hit(x, ny, SIDE, navH, mx, my, run));
         int shift = active ? 3 : Math.round(3 * hover);
-        if (modern()) shift += 4;
+        if (Theme.modern()) shift += 4;
         d.item(new ItemStack(icon), x + 7 + shift, ny + (navH - 12) / 2, 11);
         d.text(title, x + 23 + shift, ny + (navH - 8) / 2, active ? Theme.TEXT : Theme.mix(Theme.MUTED, Theme.TEXT, hover));
     }
@@ -519,90 +493,11 @@ public final class MenuScreen extends BaseScreen {
             return cy + 22;
         }
 
-        List<String> friends = c.friends().stream().sorted(Comparator.comparing((Circle.Friend f) -> !Config.pinned.contains(f.name().toLowerCase(Locale.ROOT)))
-                .thenComparing(f -> !f.online())).map(Circle.Friend::name).toList();
-        Set<String> names = new LinkedHashSet<>();
-        if (!q.isEmpty() || friendTab == 1) names.addAll(c.incoming());
-        if (!q.isEmpty() || friendTab == 0) names.addAll(friends);
-        if (!q.isEmpty() || friendTab == 1) names.addAll(c.outgoing());
-        if (!q.isEmpty() || friendTab == 2) names.addAll(c.users());
-        names.removeIf(n -> !n.toLowerCase(Locale.ROOT).contains(q));
-
-        String typed = friendName.getValue().strip();
-        if (typed.matches("\\w{3,16}") && names.stream().noneMatch(typed::equalsIgnoreCase)) {
-            button(d, fx, cy, fw, 20, t("Send a request to %s", typed), true, mx, my, this::sendRequest);
-            cy += 25;
-        }
-        if (names.isEmpty()) {
-            if (!q.isEmpty()) return cy;
-            d.centered(friendTab == 0 ? t("Nobody here yet") : friendTab == 1 ? t("No open requests") : t("Nobody is online with the mod"), fx + fw / 2, cy + 26, Theme.TEXT);
-            d.centered(t("Type a name above to add someone"), fx + fw / 2, cy + 39, Theme.MUTED);
-            return cy + 50;
-        }
-        int columns = fw >= 270 ? 2 : 1, cw = (fw - GAP * (columns - 1)) / columns, i = 0;
-        for (String name : names) {
-            int slide = Math.round(14 * (1 - Anim.since(pageSince, Math.min(i, 12) * 25, 190)));
-            person(d, c, name, fx + i % columns * (cw + GAP), cy + i / columns * 36 + slide, cw, mx, my);
-            i++;
-        }
-        return cy + (names.size() + columns - 1) / columns * 36;
+        return people(d, c, fx, cy, fw, mx, my);
     }
 
     private static String count(boolean wide, int n) {
         return wide && n > 0 ? " " + n : "";
-    }
-
-    private void sendRequest() {
-        Friends.add(friendName.getValue().strip());
-        friendName.setValue("");
-        friendTab = 1;
-    }
-
-    /** The buttons depend on how we know this player. */
-    private void person(Draw d, Circle c, String name, int px, int py, int pw, int mx, int my) {
-        boolean friend = Friends.isFriend(name), incoming = c.incoming().contains(name), outgoing = c.outgoing().contains(name);
-        boolean online = Friends.hasMod(name), self = name.equalsIgnoreCase(minecraft.getUser().getName());
-        float hover = anim.to("person" + name, hit(px, py, pw, 31, mx, my, () -> {
-            if (friend) Compat.open(new FriendScreen(name));
-        }));
-        d.fill(px, py, pw, 31, Theme.BLACK);
-        d.fill(px + 1, py + 1, pw - 2, 29, Theme.mix(Theme.CARD, Theme.HOVER, hover));
-        d.fill(px + 1, py + 1, 2, 29, incoming ? Theme.YELLOW : friend && online ? Theme.GREEN : Theme.LINE);
-        d.fill(px + 6, py + 4, 23, 23, Theme.BLACK);
-        d.head(c.ids().get(name), px + 7, py + 5, 21);
-        if (!online) d.fill(px + 7, py + 5, 21, 21, 0x90100B14);
-        d.fill(px + 24, py + 22, 7, 7, Theme.BLACK);
-        d.fill(px + 25, py + 23, 5, 5, !online ? Theme.MUTED : friend && c.friend(name).busy() ? Theme.YELLOW : Theme.GREEN);
-
-        int right = px + pw - 5;
-        if (!self) {
-            if (incoming || outgoing) {
-                right -= 16;
-                button(d, right, py + 7, 16, 17, "x", false, mx, my, () -> Friends.remove(name));
-            }
-            if (friend) {
-                int unread = Friends.unread(name);
-                right -= unread > 0 ? 26 : 16;
-                button(d, right, py + 7, unread > 0 ? 26 : 16, 17, "✉" + (unread > 0 ? " " + Math.min(99, unread) : ""), unread > 0, mx, my, () -> Compat.open(new FriendScreen(name)));
-                if (online) {
-                    right -= 27;
-                    button(d, right, py + 7, 25, 17, "TPA", false, mx, my, () -> Compat.open(new ChatScreen("/tpa " + name, false)));
-                }
-            } else if (incoming) {
-                right -= 18;
-                button(d, right, py + 7, 16, 17, "✔", true, mx, my, () -> Friends.add(name));
-            } else if (!friend && !outgoing) {
-                right -= 16;
-                button(d, right, py + 7, 16, 17, "+", false, mx, my, () -> Friends.add(name));
-            }
-        }
-        int nx = px + 36, nw = right - nx - 3;
-        boolean pinned = friend && Config.pinned.contains(name.toLowerCase(Locale.ROOT));
-        if (pinned) d.text("★", nx, py + 6, Theme.YELLOW);
-        d.clipped(name, nx + (pinned ? 10 : 0), py + 6, nw - (pinned ? 10 : 0), Theme.TEXT);
-        Circle.Friend f = c.friend(name);
-        d.clipped(self ? t("You") : incoming ? t("Wants to be your friend") : outgoing ? t("Request sent") : friend ? FriendScreen.state(f, true) : t("Has the mod"),
-                nx, py + 17, nw, incoming ? Theme.YELLOW : friend && online ? Theme.GREEN : Theme.MUTED);
     }
 
     private int drawProfiles(Draw d, int sx, int cy, int sw, int mx, int my) {
@@ -696,8 +591,8 @@ public final class MenuScreen extends BaseScreen {
     private int drawSetting(Draw d, Setting<?> setting, int sx, int cy, int sw, int top, int height, int mx, int my) {
         // In the new design the value only takes the space it needs, and long names get a second line.
         String value = setting instanceof Setting.Choice c ? t(c.value) : setting instanceof Setting.Key k ? binding == k ? t("Press a key…") : k.display() : "";
-        int vw = modern() ? Math.min(sw / 2, font.width(value) + 14) : sw / 2 - 2;
-        List<FormattedCharSequence> name = !modern() ? List.of() : font.split(Component.literal(t(setting.name)), setting instanceof Setting.Bool ? sw - 42 : sw - vw - 14);
+        int vw = Theme.modern() ? Math.min(sw / 2, font.width(value) + 14) : sw / 2 - 2;
+        List<FormattedCharSequence> name = !Theme.modern() ? List.of() : font.split(Component.literal(t(setting.name)), setting instanceof Setting.Bool ? sw - 42 : sw - vw - 14);
         int rowH = setting instanceof Setting.Text ? 36 : setting instanceof Setting.Num ? 28 : name.size() > 1 ? 29 : 20;
         d.fill(sx, cy, sw, rowH, Theme.BLACK);
         d.fill(sx + 1, cy + 1, sw - 2, rowH - 2, Theme.CARD);
@@ -775,7 +670,7 @@ public final class MenuScreen extends BaseScreen {
 
     @Override
     public boolean mouseScrolled(double mx, double my, double dx, double dy) {
-        if (modern() && !fullPage() && (opened == null || split() && mx < settingX() - 7)) listScroll = Math.clamp(listScroll - dy * ROW, 0, listMax);
+        if (Theme.modern() && !fullPage() && (opened == null || split() && mx < settingX() - 7)) listScroll = Math.clamp(listScroll - dy * ROW, 0, listMax);
         else scroll = Math.clamp(scroll - dy * 26, 0, scrollMax);
         return true;
     }

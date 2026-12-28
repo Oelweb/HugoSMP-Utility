@@ -26,6 +26,14 @@ public final class HudEditorScreen extends BaseScreen {
     @Override
     protected void draw(Draw d, int mx, int my) {
         Hud.Widget hovered = at(mx, my);
+        int cx = width / 2, cy = height / 2;
+        if (Theme.modern() && dragged == null) { // Behind the displays, so that none of them is hidden.
+            int pw = Math.min(width - 8, 40 + Math.max(font.width(t("Turn something on in the menu under HUD or Money")), font.width(t("Drag: move · Wheel: size"))));
+            Theme.window(d, cx - pw / 2, cy - 48, pw, 101);
+            Theme.rings(d, cx, cy - 29, 20, 11);
+            Theme.logo(d, cx - 12, cy - 41, 24);
+            button(d, cx - 40, cy + 31, 80, 16, t("Done"), true, mx, my, this::onClose);
+        }
         if (guideX >= 0) d.fill(guideX, 0, 1, height, 0x90B04AF0);
         if (guideY >= 0) d.fill(0, guideY, width, 1, 0x90B04AF0);
         for (Hud.Widget w : Hud.WIDGETS) {
@@ -36,13 +44,13 @@ public final class HudEditorScreen extends BaseScreen {
         }
         if (dragged != null) return;
         if (Hud.WIDGETS.stream().noneMatch(Hud.Widget::active)) {
-            d.centered(t("No display turned on yet"), width / 2, height / 2 - 10, Theme.TEXT);
-            d.centered(t("Turn something on in the menu under HUD or Money"), width / 2, height / 2 + 2, Theme.MUTED);
+            d.centered(t("No display turned on yet"), cx, cy - 10, Theme.TEXT);
+            d.centered(t("Turn something on in the menu under HUD or Money"), cx, cy + 2, Theme.MUTED);
             return;
         }
-        d.centered(t("Drag: move · Wheel: size"), width / 2, height / 2 - 10, Theme.TEXT);
-        d.centered(t("Right click: reset · Esc: done"), width / 2, height / 2 + 2, Theme.MUTED);
-        if (hovered != null) d.centered(t(hovered.name), width / 2, height / 2 + 18, Theme.accentLight);
+        d.centered(t("Drag: move · Wheel: size"), cx, cy - 10, Theme.TEXT);
+        d.centered(t("Right click: reset · Esc: done"), cx, cy + 2, Theme.MUTED);
+        if (hovered != null) d.centered(t(hovered.name), cx, cy + 17, Theme.accentLight);
     }
 
     @Override
