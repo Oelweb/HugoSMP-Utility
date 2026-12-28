@@ -14,8 +14,11 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.locale.Language;
 import net.minecraft.network.protocol.game.ServerboundContainerClosePacket;
 import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 /**
@@ -30,6 +33,12 @@ public final class Live {
     public static boolean orders;
     /** Only enchanted items, the most complete ones first. */
     private static boolean enchanted;
+    /** Best price of this search over all pages opened so far. @param page counted from the first one */
+    private record Best(double unit, int page) {}
+    private static Best best;
+    private static int pageNumber = 1;
+    /** Name that was searched for, if it is the full name of an item; otherwise null. */
+    private static String exact;
     public static String query = "";
     private static AbstractContainerScreen<?> page;
     private static boolean waiting;
@@ -50,6 +59,9 @@ public final class Live {
         long now = System.currentTimeMillis();
         if (now - askedAt < PAUSE) return false;
         close();
+        best = null;
+        pageNumber = 1;
+        exact = BuiltInRegistries.ITEM.stream().anyMatch(i -> named(i, query)) ? query : null;
         expect(now);
         Copy.send(((orders ? "order " : "ah ") + query).strip());
         return true;
@@ -103,7 +115,7 @@ public final class Live {
         List<Offer> out = new ArrayList<>();
         for (Slot slot : chest()) {
             ItemStack stack = slot.getItem();
-            if (stack.isEmpty()) continue;
+            if (stack.isEmpty() || exact != null && !named(stack.getItem(), exact)) continue;
             List<String> lore = ItemPrices.lore(stack);
             LoreParser.Listing listing = orders ? null : LoreParser.listing(lore, stack.getCount());
             LoreParser.Order order = orders ? LoreParser.order(lore) : null;
@@ -116,7 +128,26 @@ public final class Live {
         }
         Comparator<Offer> cheap = Comparator.comparingDouble(Offer::unit);
         out.sort(Comparator.comparingDouble((Offer o) -> -o.maxed.share()).thenComparing(orders ? cheap.reversed() : cheap));
+        for (Offer o : out) {
+            if (enchanted() && !o.maxed.full()) continue;
+            if (best == null || (orders ? o.unit > best.unit : o.unit < best.unit)) best = new Best(o.unit, pageNumber);
+        }
         return offers = out;
+    }
+
+    /** Best price of all pages opened in this search, -1 without one. With the enchantment filter only complete items count. */
+    public static double best() {
+        return best == null ? -1 : best.unit;
+    }
+
+    /** Page with the best price, 0 if it is the open one. */
+    public static int otherPage() {
+        return best == null || best.page == pageNumber ? 0 : best.page;
+    }
+
+    /** The server also finds a crossbow for "Bow"; with the full name of an item only that item is wanted. */
+    private static boolean named(Item item, String name) {
+        return name.equalsIgnoreCase(Copy.translate(item.getDescriptionId())) || name.equalsIgnoreCase(Language.getInstance().getOrDefault(item.getDescriptionId()));
     }
 
     /** A price check needs every offer. */
@@ -126,6 +157,7 @@ public final class Live {
 
     public static void toggleEnchanted() {
         enchanted = !enchanted;
+        best = null;
         readAt = 0;
     }
 
@@ -156,6 +188,7 @@ public final class Live {
         long now = System.currentTimeMillis();
         if (arrow == null || now - askedAt < PAUSE / 2) return;
         expect(now);
+        pageNumber += direction;
         Market.onCommand(orders ? "order" : "ah"); // The new page may have a title that gives nothing away.
         Compat.click(page.getMenu().containerId, arrow.index);
     }

@@ -68,7 +68,7 @@ public final class LiveScreen extends BaseScreen {
             Compat.open(new MarketScreen());
         });
         if (Live.checking()) d.clipped(t("Price check %s of %s · everything together %s", Live.done(), Live.size(), Live.total()), lx, y + 30, lw, Theme.GREEN);
-        else d.clipped(status(offers), lx, y + 30, lw, Theme.MUTED);
+        else d.clipped(status(offers), lx, y + 30, lw, Live.otherPage() != 0 ? Theme.YELLOW : Theme.MUTED);
         if (!Live.checking()) button(d, lx + lw - 73 - FULL, y + 42, FULL, 16, t("Best enchanted"), Live.enchanted(), mx, my, () -> {
             scroll = 0;
             Live.toggleEnchanted();
@@ -137,6 +137,12 @@ public final class LiveScreen extends BaseScreen {
     }
 
     private static String status(List<Live.Offer> offers) {
+        int other = Live.otherPage();
+        // Worth going back for.
+        if (Live.best() > 0 && (other != 0 || Live.enchanted())) {
+            String where = other == 0 ? t("on this page") : t("on page %s", other);
+            return t(Live.enchanted() ? "Best full one so far: %s" : "Best price so far: %s", Money.format(Live.best())) + " · " + where;
+        }
         if (offers.isEmpty()) return Live.orders ? t("What other players pay right now") : t("What is for sale right now");
         long seconds = Live.age() / 1000;
         String age = seconds < 60 ? t("%s s ago", seconds) : t("%s min ago", seconds / 60);

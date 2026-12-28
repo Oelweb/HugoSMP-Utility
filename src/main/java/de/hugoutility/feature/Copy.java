@@ -25,7 +25,7 @@ public final class Copy {
 
     private Copy() {}
 
-    private static String translate(String key) {
+    static String translate(String key) {
         String code = switch (Modules.COPY_LANG.value) {
             case "German" -> "de_de";
             case "English" -> "en_us";
