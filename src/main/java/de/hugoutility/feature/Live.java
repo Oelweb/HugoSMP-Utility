@@ -238,9 +238,7 @@ public final class Live {
             if (listing == null && order == null) continue;
             EnchantMatch.Maxed maxed = enchanted() ? ItemPrices.maxed(stack) : EnchantMatch.Maxed.NONE;
             if (enchanted() && maxed.count() == 0) continue;
-            PriceBook.Entry e = ItemPrices.entry(stack);
-            double usual = e == null || PriceBook.samples(e, now, window) < 3 ? -1 : PriceBook.median(e, now, window);
-            out.add(new Offer(slot, stack, ItemPrices.key(stack), ItemPrices.name(stack), orders ? order.unit() : listing.unit(), orders ? order.remaining() : -1, usual, maxed, 1));
+            out.add(new Offer(slot, stack, ItemPrices.key(stack), ItemPrices.name(stack), orders ? order.unit() : listing.unit(), orders ? order.remaining() : -1, ItemPrices.usual(stack), maxed, 1));
         }
         Offer arrived = target == null ? null : out.stream().filter(o -> same(o, target)).findFirst().orElse(null);
         if (arrived != null) {
@@ -264,7 +262,7 @@ public final class Live {
             if (!PriceBook.same(itemId, true, key) || wish != null && !wish.matches(key)) return;
             EnchantMatch.Maxed maxed = enchanted() ? ItemPrices.maxed(ItemPrices.icon(itemId), key) : EnchantMatch.Maxed.NONE;
             if (enchanted() && maxed.count() == 0) return;
-            double usual = PriceBook.samples(e, now, window) < 3 ? -1 : PriceBook.median(e, now, window);
+            double usual = ItemPrices.filled(key) || PriceBook.samples(e, now, window) < 3 ? -1 : PriceBook.median(e, now, window);
             Map<Object, Offer> found = new LinkedHashMap<>();
             if (orders) e.orders.stream().filter(o -> now - o.seen <= recent(now) && o.remaining != 0).map(o -> elsewhere(key, 1, o.unit, o.remaining, usual, maxed)).forEach(o -> found.put(o.id(), o));
             else e.listings.stream().filter(l -> now - l.seen <= recent(now)).map(l -> elsewhere(key, l.count, l.unit, -1, usual, maxed)).forEach(o -> found.merge(o.id(), o, (a, b) -> a.again()));

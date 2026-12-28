@@ -29,6 +29,7 @@ public final class LiveScreen extends BaseScreen {
     private Object selected = Live.target() == null ? null : Live.target().id();
     /** What is still possible on the shown item, looked up once per item. */
     private ItemStack maxedOf;
+    private List<ItemPrices.Content> inside = List.of();
     private EnchantMatch.Maxed maxed = EnchantMatch.Maxed.NONE;
     private int x, y, w, h, scroll, scrollMax;
 
@@ -145,6 +146,7 @@ public final class LiveScreen extends BaseScreen {
         if (o.stack() != maxedOf) {
             maxedOf = o.stack();
             maxed = ItemPrices.maxed(maxedOf, o.key());
+            inside = ItemPrices.inside(maxedOf);
         }
         int count = o.stack().getCount(), cy = y + 38, by = y + h - 48;
         d.item(o.stack(), dx, cy, 24);
@@ -167,13 +169,21 @@ public final class LiveScreen extends BaseScreen {
             cy += 12;
         }
         if (o.usual() > 0) {
-            String usual = t("Usual price") + ": " + (stack ? t("%s each", Money.format(o.usual())) : Money.format(o.usual()));
+            String usual = t(inside.isEmpty() ? "Usual price" : "Contents in the AH") + ": " + (stack ? t("%s each", Money.format(o.usual())) : Money.format(o.usual()));
             d.clipped(usual, dx, cy, dw, Theme.MUTED);
             if (!Live.orders) right(d, percent(o), dx + dw, cy, percentColor(o));
         } else {
-            d.clipped(t("Too few offers to compare the price"), dx, cy, dw, Theme.MUTED);
+            d.clipped(t(inside.isEmpty() ? "Too few offers to compare the price" : "No prices known for the contents"), dx, cy, dw, Theme.MUTED);
         }
         cy += 14;
+        for (ItemPrices.Content c : inside) {
+            if (cy + 12 > by) break;
+            String value = c.value() > 0 ? Money.format(c.value()) : "?";
+            Theme.row(d, dx, cy, dw, 11, 0);
+            right(d, value, dx + dw - 6, cy + 2, c.value() > 0 ? Theme.GREEN : Theme.MUTED);
+            d.clipped(c.count() + "x " + MarketScreen.plain(c.key(), c.name()), dx + 6, cy + 2, dw - font.width(value) - 18, Theme.TEXT);
+            cy += 12;
+        }
         Map<String, Integer> have = EnchantMatch.parse(o.key()), all = new LinkedHashMap<>(have);
         maxed.open().forEach(all::putIfAbsent);
         int row = Math.clamp((by - 4 - cy) / Math.max(1, all.size()), 10, 16);

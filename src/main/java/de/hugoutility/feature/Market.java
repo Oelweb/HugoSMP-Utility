@@ -258,7 +258,7 @@ public final class Market {
         String key = ItemPrices.key(stack);
         if (Config.alerts.stream().anyMatch(a -> fits(a, key, p.unit()))) return Theme.GREEN;
         if (open.stream().anyMatch(w -> w.is(key) && (w.max <= 0 || p.unit() <= w.max))) return Theme.PURPLE;
-        return Modules.HIGHLIGHT_DEALS.value && PriceBook.isDeal(p.unit(), trustedMedian(stack)) ? Theme.YELLOW : 0;
+        return Modules.HIGHLIGHT_DEALS.value && PriceBook.isDeal(p.unit(), ItemPrices.usual(stack)) ? Theme.YELLOW : 0;
     }
 
     static void tooltip(ItemStack stack, List<Component> lines) {
@@ -268,16 +268,21 @@ public final class Market {
         PriceBook.Entry e = ItemPrices.entry(stack);
         LoreParser.Listing here = context == Context.AH && list && Compat.screen() == current
                 ? LoreParser.listing(ItemPrices.lore(stack), stack.getCount()) : null;
-        double median = e == null ? -1 : PriceBook.median(e, now, window);
+        double median = here == null ? -1 : ItemPrices.usual(stack);
+        boolean filled = ItemPrices.filled(ItemPrices.key(stack));
         List<Component> add = new ArrayList<>();
         if (Modules.TOOLTIP.on) {
             if (here != null && stack.getCount() > 1) add.add(line(t("Unit price: "), Money.format(here.unit()), ChatFormatting.GREEN));
-            if (here != null && median > 0 && PriceBook.samples(e, now, window) >= 3) {
+            if (filled) {
+                double inside = here == null ? ItemPrices.value(stack) : median;
+                add.add(line(t("Contents: "), inside > 0 ? Money.format(inside) + (ItemPrices.known(stack) ? "" : "+") : t("No prices yet"), ChatFormatting.GREEN));
+            }
+            if (median > 0) {
                 long percent = Math.round((here.unit() / median - 1) * 100);
-                add.add(line(t("vs. median: "), (percent > 0 ? "+" : "") + percent + " %", percent > 0 ? ChatFormatting.RED : ChatFormatting.GREEN));
+                add.add(line(t(filled ? "vs. contents: " : "vs. median: "), (percent > 0 ? "+" : "") + percent + " %", percent > 0 ? ChatFormatting.RED : ChatFormatting.GREEN));
                 if (PriceBook.isDeal(here.unit(), median)) add.add(Component.literal(t("★ Good deal")).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
             }
-            if (e != null) {
+            if (e != null && !filled) {
                 double low = PriceBook.low(e, now, window);
                 if (low > 0 && Modules.TOOLTIP_AH.value) {
                     add.add(line("AH: ", t("%s each", Money.format(low)) + " · " + age(now - PriceBook.lastSeen(e)), ChatFormatting.GREEN));
@@ -289,7 +294,7 @@ public final class Market {
                 if (o != null && Modules.TOOLTIP_ORDER.value) add.add(line("Order: ", t("%s each", Money.format(o.unit)) + stackValue(stack, o.unit), ChatFormatting.LIGHT_PURPLE));
             }
             double worth = Worth.of(ItemPrices.id(stack));
-            if (worth > 0 && here == null && Modules.TOOLTIP_SELL.value) add.add(line("/sell: ", t("%s each", Money.format(worth)) + stackValue(stack, worth), ChatFormatting.AQUA));
+            if (worth > 0 && here == null && !filled && Modules.TOOLTIP_SELL.value) add.add(line("/sell: ", t("%s each", Money.format(worth)) + stackValue(stack, worth), ChatFormatting.AQUA));
         }
         if (here == null && Modules.SELL_HELP.on) {
             double total = SellHelp.total(stack);
@@ -318,7 +323,7 @@ public final class Market {
         ItemStack stack = slot.getItem();
         if (list) {
             LoreParser.Listing p = LoreParser.listing(ItemPrices.lore(stack), stack.getCount());
-            double median = trustedMedian(stack);
+            double median = ItemPrices.known(stack) ? ItemPrices.usual(stack) : -1;
             if (p == null || median <= 0 || p.unit() <= median * Modules.GUARD_HIGH.value / 100) return true;
             return confirmed("buy" + slot.index + p.total(),
                     t("Expensive! %s each, usually %s. Click again to buy.", Money.format(p.unit()), Money.format(median)));
@@ -328,7 +333,7 @@ public final class Market {
         for (Slot other : screen.getMenu().slots) {
             ItemStack sold = other.getItem();
             if (sold.isEmpty() || other == slot || other.container == Minecraft.getInstance().player.getInventory()) continue;
-            double median = trustedMedian(sold);
+            double median = ItemPrices.usual(sold);
             if (median <= 0) continue;
             List<String> lore = new ArrayList<>(ItemPrices.lore(sold));
             lore.addAll(ItemPrices.lore(stack));
@@ -343,20 +348,13 @@ public final class Market {
         if (!Modules.GUARD.on || args.length < 3 || !args[1].equalsIgnoreCase("sell")) return true;
         OptionalDouble total = Money.parse(args[2]);
         ItemStack hand = Minecraft.getInstance().player.getMainHandItem();
-        double median = hand.isEmpty() ? -1 : trustedMedian(hand);
+        double median = hand.isEmpty() ? -1 : ItemPrices.usual(hand);
         return total.isEmpty() || median <= 0 || allowSale(total.getAsDouble() / hand.getCount(), median);
     }
 
     private static boolean allowSale(double unit, double median) {
         if (unit >= median * Modules.GUARD_LOW.value / 100) return true;
         return confirmed("sell" + unit, t("Too cheap? %s each, usually %s. Again to confirm.", Money.format(unit), Money.format(median)));
-    }
-
-    /** The median is only meaningful enough for a warning with three or more listings. */
-    private static double trustedMedian(ItemStack stack) {
-        PriceBook.Entry e = ItemPrices.entry(stack);
-        long now = System.currentTimeMillis(), window = ItemPrices.window();
-        return e == null || PriceBook.samples(e, now, window) < 3 ? -1 : PriceBook.median(e, now, window);
     }
 
     /** Warn the first time; again within 6 seconds = confirmed. */

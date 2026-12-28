@@ -36,6 +36,14 @@ public final class ItemPrices {
     /** @param id as in the price key, without "minecraft:" */
     public record Enchantment(String id, String name, int max) {}
 
+    /** Equal items in a shulker. @param value usual AH price of all of them, 0 if unknown */
+    public record Content(String key, String name, int count, double value) {}
+
+    private static final String FILLED = "|gefüllt"; // Stays German so that saved prices remain valid.
+    /** Usual AH prices, because a page full of shulkers asks for hundreds of them again and again. */
+    private static final Map<String, Double> USUAL = new HashMap<>();
+    private static long usualAt;
+
     private ItemPrices() {}
 
     /** Enchantments this item can have; empty outside a world. */
@@ -109,7 +117,7 @@ public final class ItemPrices {
         if (!ench.isEmpty()) key.append('|').append(ench);
         var potion = stack.get(DataComponents.POTION_CONTENTS);
         if (potion != null && potion.potion().isPresent()) key.append('|').append(potion.potion().get().getRegisteredName());
-        if (contents(stack).findAny().isPresent()) key.append("|gefüllt"); // Stays German so that saved prices remain valid.
+        if (contents(stack).findAny().isPresent()) key.append(FILLED);
         if (stack.is(Items.SPAWNER) || stack.is(Items.PLAYER_HEAD)) key.append('|').append(Money.clean(stack.getHoverName().getString()));
         return key.toString();
     }
@@ -164,6 +172,46 @@ public final class ItemPrices {
     public static Stream<ItemStack> contents(ItemStack stack) {
         ItemContainerContents c = stack.get(DataComponents.CONTAINER);
         return c == null ? Stream.empty() : Compat.contents(c).filter(s -> !s.isEmpty());
+    }
+
+    /** All filled boxes share one key, so their prices say nothing about each other. */
+    public static boolean filled(String key) {
+        return key.endsWith(FILLED);
+    }
+
+    /** What is inside, the most valuable first. */
+    public static List<Content> inside(ItemStack stack) {
+        Map<String, Content> all = new LinkedHashMap<>();
+        contents(stack).forEach(s -> all.merge(key(s), new Content(key(s), name(s), s.getCount(), market(s) * s.getCount()),
+                (a, b) -> new Content(a.key, a.name, a.count + b.count, a.value + b.value)));
+        return all.values().stream().sorted(Comparator.comparingDouble(Content::value).reversed()).toList();
+    }
+
+    /** What one of them usually costs in the AH: with something inside the contents count. -1 if there is too little to compare. */
+    public static double usual(ItemStack stack) {
+        String key = key(stack);
+        if (filled(key)) {
+            double sum = contents(stack).mapToDouble(s -> market(s) * s.getCount()).sum();
+            return sum > 0 ? sum : -1;
+        }
+        PriceBook.Entry e = Config.prices.items.get(key);
+        long now = System.currentTimeMillis();
+        return e == null || PriceBook.samples(e, now, window()) < 3 ? -1 : PriceBook.median(e, now, window());
+    }
+
+    /** Whether the price of everything inside is known. */
+    static boolean known(ItemStack stack) {
+        return contents(stack).allMatch(s -> market(s) > 0);
+    }
+
+    private static double market(ItemStack stack) {
+        long now = System.currentTimeMillis();
+        if (now - usualAt > 2000) {
+            usualAt = now;
+            USUAL.clear();
+        }
+        double exact = USUAL.computeIfAbsent(key(stack), k -> Config.prices.usual(k, now, window()));
+        return exact > 0 ? exact : USUAL.computeIfAbsent(id(stack), k -> Config.prices.usual(k, now, window()));
     }
 
     public static PriceBook.Entry entry(ItemStack stack) {

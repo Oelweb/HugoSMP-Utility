@@ -272,7 +272,7 @@ public final class MarketScreen extends BaseScreen {
                     if (low <= 0) continue;
                     out.add(new Line(me.getKey(), e.name, ItemPrices.icon(e.item), variant(me.getKey(), offers(e, now, window)),
                             Money.format(low), Theme.GREEN, low, PriceBook.lastSeen(e), PriceBook.trend(e, now),
-                            PriceBook.samples(e, now, window) >= 3 && PriceBook.isDeal(low, PriceBook.median(e, now, window))));
+                            PriceBook.samples(e, now, window) >= 3 && !ItemPrices.filled(me.getKey()) && PriceBook.isDeal(low, PriceBook.median(e, now, window))));
                 }
                 order = switch (sort) {
                     case NEWEST -> Comparator.comparingLong(Line::seen).reversed();
@@ -601,7 +601,7 @@ public final class MarketScreen extends BaseScreen {
         }
         if (beside) cy -= 14; // The two prices need less space than the cards.
         cy += 43;
-        boolean deal = samples >= 3 && PriceBook.isDeal(low, median);
+        boolean deal = samples >= 3 && !ItemPrices.filled(selected) && PriceBook.isDeal(low, median);
         d.clipped(low <= 0 ? t("No offer seen lately. Open /ah to update.") : samples < 3 ? t("Too few offers to compare the price")
                 : deal ? t("Good price: %s %% below usual", Math.round((1 - low / median) * 100)) : t("Usual price, no bargain right now"), lx, cy, lw, deal ? Theme.GREEN : Theme.MUTED);
         cy += 13;
