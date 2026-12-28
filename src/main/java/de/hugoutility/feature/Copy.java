@@ -83,7 +83,11 @@ public final class Copy {
     }
 
     static String searchCommand(String command, ItemStack stack) {
-        return command + " " + translate(stack.getItem().getDescriptionId());
+        return command + " " + searchName(stack);
+    }
+
+    static String searchName(ItemStack stack) {
+        return translate(stack.getItem().getDescriptionId());
     }
 
     /** Sends a command as if you had typed it yourself. */

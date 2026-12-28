@@ -123,20 +123,23 @@ public final class ItemPrices {
 
     /** @param box price without the contents */
     private static double unit(ItemStack stack, boolean box) {
-        double exact = box ? 0 : unit(entry(stack));
+        double exact = box ? 0 : unit(key(stack));
         // An enchanted item is worth at least as much as the plain one.
-        return exact > 0 ? exact : unit(Config.prices.items.get(id(stack)));
+        return exact > 0 ? exact : unit(id(stack));
     }
 
-    private static double unit(PriceBook.Entry e) {
+    private static double unit(String key) {
+        PriceBook.Entry e = Config.prices.items.get(key);
         if (e == null) return 0;
         long now = System.currentTimeMillis();
+        double usual = Config.prices.usual(key, now, window()), low = PriceBook.low(e, now, window());
         PriceBook.Order order = PriceBook.bestOrder(e, now, window());
-        return PriceBook.known(e, switch (Modules.VALUE_BASIS.value) {
-            case "Best order" -> order == null ? 0 : order.unit;
-            case "AH lowest price" -> PriceBook.low(e, now, window());
-            default -> PriceBook.median(e, now, window());
-        });
+        double price = switch (Modules.VALUE_BASIS.value) {
+            case "Best order" -> order == null ? usual : order.unit;
+            case "AH lowest price" -> low > 0 ? Math.min(low, usual) : usual;
+            default -> usual;
+        };
+        return price > 0 ? price : e.orders.stream().mapToDouble(o -> o.unit).max().orElse(0);
     }
 
     /** Items without any price, also inside shulkers; an empty box does not matter. */

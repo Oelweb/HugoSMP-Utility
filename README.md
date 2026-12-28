@@ -62,7 +62,7 @@ All matches on a page become one ping with the best price. Every alert also writ
 The mod only knows prices you have seen yourself in `/ah` or `/order`, and it only reports while you browse there.
 
 ## Ender chest value
-The title row of your ender chest shows what everything in it is worth, shulkers with contents included. A **+** means that some items have no known price yet; click the value to search the next one in the AH.
+The title row of your ender chest shows what everything in it is worth, shulkers with contents included. A **+** means that some items have no known price yet. Click the value to check the current prices: every click on **Next** searches one item in the AH, and the total updates as you go. Single joke offers far above the other prices do not count.
 How it is calculated (median, lowest price, best order) is set in the **Inventory value** module; the module itself can stay off.
 
 ## Shopping list

@@ -23,7 +23,7 @@ public final class LiveScreen extends BaseScreen {
 
     public LiveScreen() {
         super("HugoUtility live");
-        if (first) Live.close(); // Offers of a page that is gone would be out of date.
+        if (first) Live.end(); // Offers of a page that is gone would be out of date.
     }
 
     @Override
@@ -64,10 +64,11 @@ public final class LiveScreen extends BaseScreen {
         button(d, lx + 24, y + 9, tab, 16, t("Live auctions"), !Live.orders, mx, my, () -> mode(false));
         button(d, lx + 27 + tab, y + 9, tab, 16, t("Live orders"), Live.orders, mx, my, () -> mode(true));
         button(d, lx + lw - 60, y + 9, 60, 16, t("Market"), false, mx, my, () -> {
-            Live.close();
+            Live.end();
             Compat.open(new MarketScreen());
         });
-        d.clipped(status(offers), lx, y + 30, lw, Theme.MUTED);
+        if (Live.checking()) d.clipped(t("Price check %s of %s · everything together %s", Live.done(), Live.size(), Live.total()), lx, y + 30, lw, Theme.GREEN);
+        else d.clipped(status(offers), lx, y + 30, lw, Theme.MUTED);
         button(d, lx + lw - 70, y + 42, 70, 16, t("Search"), true, mx, my, this::ask);
 
         int top = y + 63, right = lx + lw - 6, priceWidth = 66, middle = Live.orders ? 0 : 56;
@@ -107,10 +108,19 @@ public final class LiveScreen extends BaseScreen {
             if (!searching) d.centered(Live.loaded() || Live.unanswered() ? t("Try another name") : t("Type an item and press Enter"), lx + lw / 2, ly + 42, Theme.MUTED);
         }
 
-        if (!Live.loaded()) return;
         int bw = (lw - 9) / 4, by = y + h - 22;
+        if (Live.checking()) {
+            String next = Live.upcoming();
+            button(d, lx + 2 * (bw + 3), by, 2 * bw + 3, 16, next == null ? t("Done") : t("Next: %s", next), true, mx, my, next == null ? this::onClose : () -> {
+                scroll = 0;
+                Live.next();
+                searchBox.setValue(Live.query);
+            });
+        }
+        if (!Live.loaded()) return;
         button(d, lx, by, bw, 16, t("Refresh"), false, mx, my, this::ask);
         if (Live.open()) button(d, lx + bw + 3, by, bw, 16, t("Original"), false, mx, my, () -> Live.show(null));
+        if (Live.checking()) return;
         if (Live.canTurn(-1)) button(d, lx + 2 * (bw + 3), by, bw, 16, "< " + t("Page"), false, mx, my, () -> turn(-1));
         if (Live.canTurn(1)) button(d, lx + 3 * (bw + 3), by, bw, 16, t("Page") + " >", false, mx, my, () -> turn(1));
     }
@@ -150,7 +160,7 @@ public final class LiveScreen extends BaseScreen {
 
     @Override
     public void onClose() {
-        Live.close();
+        Live.end();
         super.onClose();
     }
 }

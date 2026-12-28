@@ -4,10 +4,13 @@ import de.hugoutility.compat.Compat;
 import de.hugoutility.core.Config;
 import de.hugoutility.gui.LiveScreen;
 import de.hugoutility.logic.LoreParser;
+import de.hugoutility.logic.Money;
 import de.hugoutility.logic.PriceBook;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.protocol.game.ServerboundContainerClosePacket;
@@ -31,16 +34,22 @@ public final class Live {
     private static List<Offer> offers = List.of();
     private static Slot markedSlot;
     private static String markedKey = "";
+    /** Price check of a chest: its items, and what still has to be searched. */
+    private static List<ItemStack> checked = List.of(), queue = List.of();
+    private static int done;
+    private static String total = "";
+    private static long totalAt;
 
     private Live() {}
 
     /** Sends /ah or /order once, as if typed. */
-    public static void ask() {
+    public static boolean ask() {
         long now = System.currentTimeMillis();
-        if (now - askedAt < PAUSE) return;
+        if (now - askedAt < PAUSE) return false;
         close();
         expect(now);
         Copy.send(((orders ? "order " : "ah ") + query).strip());
+        return true;
     }
 
     private static void expect(long now) {
@@ -151,13 +160,69 @@ public final class Live {
 
     /** Our window is not a container for the game, so the server has to be told. */
     public static void close() {
-        boolean open = open();
         waiting = false;
         page = null;
         offers = List.of();
-        if (!open) return;
         var player = Minecraft.getInstance().player;
+        if (player == null || player.containerMenu == player.inventoryMenu) return;
         player.connection.send(new ServerboundContainerClosePacket(player.containerMenu.containerId));
         player.containerMenu = player.inventoryMenu;
+    }
+
+    public static void end() {
+        checked = queue = List.of();
+        close();
+    }
+
+    // ---- Price check ----
+
+    /** Looks up everything in a chest, one search per click. */
+    static void check(List<ItemStack> chest) {
+        LiveScreen screen = new LiveScreen(); // Ends an older check.
+        checked = chest.stream().filter(s -> !s.isEmpty()).map(ItemStack::copy).toList();
+        Map<String, ItemStack> items = new LinkedHashMap<>();
+        for (ItemStack s : checked) {
+            List<ItemStack> inside = ItemPrices.contents(s).toList();
+            // One search by name finds every variant, so each item is needed only once.
+            for (ItemStack i : inside.isEmpty() ? List.of(s) : inside) items.putIfAbsent(ItemPrices.id(i), i);
+        }
+        queue = List.copyOf(items.values());
+        done = 0;
+        orders = false;
+        Compat.open(screen);
+        next();
+    }
+
+    public static void next() {
+        if (done >= queue.size()) return;
+        String before = query;
+        query = Copy.searchName(queue.get(done));
+        if (ask()) done++;
+        else query = before;
+    }
+
+    public static boolean checking() {
+        return !queue.isEmpty();
+    }
+
+    public static int done() {
+        return done;
+    }
+
+    public static int size() {
+        return queue.size();
+    }
+
+    /** Name of the next item, or null at the end. */
+    public static String upcoming() {
+        return done < queue.size() ? Copy.searchName(queue.get(done)) : null;
+    }
+
+    /** Value of the chest with the prices known by now; "+" means that some are missing. */
+    public static String total() {
+        long now = System.currentTimeMillis();
+        if (now - totalAt < 500) return total;
+        totalAt = now;
+        return total = Money.format(checked.stream().mapToDouble(ItemPrices::value).sum()) + (checked.stream().flatMap(ItemPrices::unpriced).findAny().isPresent() ? "+" : "");
     }
 }

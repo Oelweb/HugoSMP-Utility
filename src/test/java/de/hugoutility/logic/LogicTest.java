@@ -190,17 +190,38 @@ class LogicTest {
         assertThrows(java.io.IOException.class, () -> Release.parse("{}", "26.4"));
     }
 
+    private static void offers(PriceBook b, String key, long now, double... prices) {
+        for (double p : prices) b.addListing(key, key.split("\\|")[0], key, new LoreParser.Listing(p, p, "s" + p), 1, now);
+    }
+
     @Test
-    void fallsBackToOlderPrices() {
-        PriceBook book = new PriceBook();
-        book.addOrder("a", "a", "A", new LoreParser.Order(50, 5), 0);
-        book.addOrder("a", "a", "A", new LoreParser.Order(70, 5), 0);
-        PriceBook.Entry e = book.items.get("a");
-        assertEquals(70, PriceBook.known(e, -1));
-        assertEquals(90, PriceBook.known(e, 90));
-        book.addListing("a", "a", "A", new LoreParser.Listing(100, 100, "x"), 1, 0);
-        assertEquals(100, PriceBook.known(e, 0));
-        assertEquals(0, PriceBook.known(new PriceBook.Entry(), -1));
+    void ignoresJokeOffers() {
+        long now = 1_000 * PriceBook.HOUR, window = PriceBook.HOUR;
+        PriceBook b = new PriceBook();
+        assertEquals(0, b.usual("axe", now, window));
+        // Many offers this morning, a single joke right now.
+        offers(b, "plate|protection=1", now - 12 * PriceBook.HOUR, 19_000, 27_000, 39_000);
+        offers(b, "plate|protection=1", now, 100_000_000);
+        assertEquals(33_000, b.usual("plate|protection=1", now, window));
+        // Nothing to compare with, or far above the other variants.
+        offers(b, "axe|efficiency=1", now, 90_000_000);
+        assertEquals(0, b.usual("axe|efficiency=1", now, window));
+        offers(b, "plate|thorns=3", now, 50_000_000);
+        assertEquals(0, b.usual("plate|thorns=3", now, window));
+        offers(b, "plate|unbreaking=1", now, 40_000);
+        assertEquals(40_000, b.usual("plate|unbreaking=1", now, window));
+        // Never more than a better one costs.
+        offers(b, "plate|protection=4", now, 20_000);
+        assertEquals(20_000, b.usual("plate|protection=1", now, window));
+        // Plain items and old prices still count.
+        offers(b, "elytra", now, 1_200);
+        assertEquals(1_200, b.usual("elytra", now, window));
+        PriceBook.Point p = new PriceBook.Point();
+        p.median = 70;
+        PriceBook.Entry old = new PriceBook.Entry();
+        old.history.add(p);
+        b.items.put("old", old);
+        assertEquals(70, b.usual("old", now, window));
     }
 
     @Test

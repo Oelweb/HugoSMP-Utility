@@ -164,11 +164,33 @@ public final class PriceBook {
                 .max(Comparator.comparingDouble(o -> o.unit)).orElse(null);
     }
 
-    /** The preferred price if there is one, otherwise the last median or else the best order ever seen; 0 = unknown. */
-    public static double known(Entry e, double preferred) {
-        if (preferred > 0) return preferred;
-        if (!e.history.isEmpty() && e.history.getLast().median > 0) return e.history.getLast().median;
-        return e.orders.stream().mapToDouble(o -> o.unit).max().orElse(0);
+    /**
+     * What the item usually costs, 0 if unknown. A single joke offer (a diamond axe for 90 million) must not count:
+     * nobody pays more than for a better one, and enchanted items need three offers or a price near their other variants.
+     */
+    public double usual(String key, long now, long window) {
+        Entry e = items.get(key);
+        if (e == null) return 0;
+        double price = median(e, now, samples(e, now, window) >= 3 ? window : KEEP_LIVE);
+        if (price <= 0) {
+            double[] old = e.history.stream().mapToDouble(p -> p.median).filter(m -> m > 0).sorted().toArray();
+            price = old.length == 0 ? 0 : old[old.length / 2];
+        }
+        Map<String, Integer> own = EnchantMatch.parse(key);
+        String item = key.split("\\|")[0];
+        if (price <= 0 || own.isEmpty() && !key.equals(item)) return Math.max(0, price); // Potions, heads and filled boxes have no better variants.
+        List<Double> others = new ArrayList<>();
+        for (Map.Entry<String, Entry> me : items.entrySet()) {
+            if (me.getKey().equals(key) || !same(item, true, me.getKey())) continue;
+            Map<String, Integer> have = EnchantMatch.parse(me.getKey());
+            double other = have.isEmpty() && !me.getKey().equals(item) ? -1 : median(me.getValue(), now, KEEP_LIVE);
+            if (other <= 0) continue;
+            others.add(other);
+            if (EnchantMatch.AT_LEAST.matches(own, have)) price = Math.min(price, other);
+        }
+        if (own.isEmpty() || samples(e, now, KEEP_LIVE) >= 3) return price;
+        others.sort(null);
+        return !others.isEmpty() && price <= 5 * others.get(others.size() / 2) ? price : 0;
     }
 
     /**

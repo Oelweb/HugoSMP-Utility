@@ -12,9 +12,7 @@ import de.hugoutility.logic.LoreParser;
 import de.hugoutility.logic.Money;
 import de.hugoutility.mixin.ContainerScreenAccessor;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
 import net.minecraft.client.Minecraft;
@@ -32,10 +30,8 @@ public final class Containers {
     private static long valuedAt, markedAt;
     private static int[] marks = {};
     private static double own, other;
-    /** Items in the chest without a known price: key → item. */
-    private static final Map<String, ItemStack> UNKNOWN = new LinkedHashMap<>();
-    /** Keys already searched for by click; an item nobody sells must not block the others. */
-    private static final Set<String> SEARCHED = new HashSet<>();
+    /** Items in the chest without a known price. */
+    private static final Set<String> UNKNOWN = new HashSet<>();
     /** Value in the ender chest title: x, y, width. */
     private static int[] label;
 
@@ -50,7 +46,7 @@ public final class Containers {
             mouseY = my;
             draw(container, d);
         });
-        ScreenMouseEvents.allowMouseClick(screen).register((s, e) -> !(e.button() == InputConstants.MOUSE_BUTTON_LEFT && searchNext(e.x(), e.y())) && (
+        ScreenMouseEvents.allowMouseClick(screen).register((s, e) -> !(e.button() == InputConstants.MOUSE_BUTTON_LEFT && checkPrices(container, e.x(), e.y())) && (
                 e.button() == InputConstants.MOUSE_BUTTON_MIDDLE || Market.allowClick(container, slotAt(container, e.x(), e.y()))));
     }
 
@@ -115,7 +111,7 @@ public final class Containers {
                 own += value;
             } else {
                 other += value;
-                ItemPrices.unpriced(s.getItem()).forEach(i -> UNKNOWN.putIfAbsent(ItemPrices.key(i), i));
+                ItemPrices.unpriced(s.getItem()).forEach(i -> UNKNOWN.add(ItemPrices.key(i)));
             }
         }
     }
@@ -123,16 +119,16 @@ public final class Containers {
     /** Always there, in the title row of the ender chest; "+" means that some prices are missing. */
     private static void drawEnderChest(AbstractContainerScreen<?> screen, Draw d) {
         ContainerScreenAccessor pos = (ContainerScreenAccessor) screen;
-        String text = other <= 0 && !UNKNOWN.isEmpty() ? t("No prices yet") : Money.format(other) + (UNKNOWN.isEmpty() ? "" : "+");
+        String text = "↻ " + (other <= 0 && !UNKNOWN.isEmpty() ? t("No prices yet") : Money.format(other) + (UNKNOWN.isEmpty() ? "" : "+"));
         int w = Draw.font().width(text) + 8, x = pos.hugoutility$left() + 169 - w, y = pos.hugoutility$top() + 4;
         // Long titles from plugins need the row for themselves.
         if (Draw.font().width(screen.getTitle()) + w > 156) y = Math.max(0, pos.hugoutility$top() - 13);
         d.fill(x, y, w, 12, Theme.PANEL);
         d.text(text, x + 4, y + 2, other > 0 ? Theme.GREEN : Theme.MUTED);
         label = new int[] {x, y, w};
-        if (UNKNOWN.isEmpty() || !onLabel(mouseX, mouseY)) return;
-        hint(d, t("%s items without a known price", UNKNOWN.size()), x + w, y + 13);
-        hint(d, t("Click: search %s in the AH", next().getHoverName().getString()), x + w, y + 25);
+        if (!onLabel(mouseX, mouseY) || other <= 0 && UNKNOWN.isEmpty()) return;
+        hint(d, t("Click: check the current prices"), x + w, y + 13);
+        if (!UNKNOWN.isEmpty()) hint(d, t("%s items without a known price", UNKNOWN.size()), x + w, y + 25);
     }
 
     private static void hint(Draw d, String hint, int right, int y) {
@@ -146,17 +142,9 @@ public final class Containers {
         return label != null && mx >= label[0] && mx < label[0] + label[2] && my >= label[1] && my < label[1] + 12;
     }
 
-    private static ItemStack next() {
-        if (SEARCHED.containsAll(UNKNOWN.keySet())) SEARCHED.clear();
-        return UNKNOWN.entrySet().stream().filter(e -> !SEARCHED.contains(e.getKey())).findFirst().orElseThrow().getValue();
-    }
-
-    /** One click = one search, never by itself. */
-    private static boolean searchNext(double mx, double my) {
-        if (UNKNOWN.isEmpty() || !onLabel(mx, my)) return false;
-        ItemStack stack = next();
-        SEARCHED.add(ItemPrices.key(stack));
-        Copy.search("ah", stack);
+    private static boolean checkPrices(AbstractContainerScreen<?> screen, double mx, double my) {
+        if (!onLabel(mx, my) || other <= 0 && UNKNOWN.isEmpty()) return false;
+        Live.check(screen.getMenu().slots.stream().filter(s -> s.container != Minecraft.getInstance().player.getInventory()).map(Slot::getItem).toList());
         return true;
     }
 
