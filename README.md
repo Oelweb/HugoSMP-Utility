@@ -53,7 +53,7 @@ The item page of the market window also has a button that opens the official pri
 
 ## Price filter and alerts
 **Shared prices:** on HugoSMP, whenever somebody with the mod looks through `/ah` or `/order`, everyone else who shares gets those prices too, and alerts ring for them. The mod asks before it connects; you can change it under **Market window → Share prices with other players**. It only passes on pages somebody opened; the mod never opens one by itself.
-**Search bot:** when you look up an item live or click **Refresh** on its page in the market window, our own bot account goes through the pages for you, the live search lists what it finds (» means: on another page), and everyone who shares gets the prices. The HugoSMP team allowed this bot for this project. The button only shows while the bot is online.
+**Search bot:** when you look up an item live or click **Refresh** on its page in the market window, our own bot account goes through the pages for you, cheapest first, until nothing better can follow, the live search lists what it finds (» means: on another page), and everyone who shares gets the prices. The HugoSMP team allowed this bot for this project. The button only shows while the bot is online.
  Heads, spawners and filled shulkers are not shared.
 
 The market window starts with a plain list. Click an item for its own page with the prices, the chart and the buttons for alerts, the shopping list and the search. **Back** or Escape leads one step back.

@@ -366,7 +366,7 @@ class LogicTest {
         String json = p.json().toString();
         assertEquals("[false,\"minecraft:potion|minecraft:long_swiftness\",1,1234.5,0]", json);
         SharedPrice.Answer a = SharedPrice.parse("{\"next\":7,\"more\":true,\"prices\":[" + json.replace("]", ",9]") + ",[false,\"minecraft:player_head|Ben\",1,5,0,0],[false,\"minecraft:bow\",0,5,0,0]]}");
-        assertEquals(new SharedPrice.Answer(7, true, false, java.util.List.of(new SharedPrice(false, p.key(), 1, 1234.5, 0, 9))), a);
+        assertEquals(new SharedPrice.Answer(7, true, false, false, java.util.List.of(new SharedPrice(false, p.key(), 1, 1234.5, 0, 9))), a);
         assertFalse(new SharedPrice(false, "minecraft:white_shulker_box|gefüllt", 1, 5, 0, 0).valid());
     }
 }

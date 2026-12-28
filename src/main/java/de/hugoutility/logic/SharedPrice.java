@@ -22,7 +22,7 @@ public record SharedPrice(boolean order, String key, long amount, double price, 
     private static final int TWINS = 10;
 
     /** @param next where the next request continues @param more there is more to fetch right away @param bot can prices be looked up on request? */
-    public record Answer(long next, boolean more, boolean bot, List<SharedPrice> prices) {}
+    public record Answer(long next, boolean more, boolean bot, boolean searching, List<SharedPrice> prices) {}
 
     public boolean valid() {
         // Special items of the server are paper with another look, and versions before 1.23.1 took a statistics button for an offer.
@@ -49,6 +49,6 @@ public record SharedPrice(boolean order, String key, long amount, double price, 
             SharedPrice p = new SharedPrice(a.get(0).getAsBoolean(), a.get(1).getAsString(), a.get(2).getAsLong(), a.get(3).getAsDouble(), a.get(4).getAsInt(), a.get(5).getAsLong());
             if (p.valid()) prices.add(p);
         }
-        return new Answer(o.get("next").getAsLong(), o.get("more").getAsBoolean(), o.has("bot") && o.get("bot").getAsBoolean(), prices);
+        return new Answer(o.get("next").getAsLong(), o.get("more").getAsBoolean(), o.has("bot") && o.get("bot").getAsBoolean(), o.has("searching") && o.get("searching").getAsBoolean(), prices);
     }
 }

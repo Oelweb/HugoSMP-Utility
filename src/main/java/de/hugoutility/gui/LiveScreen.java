@@ -248,7 +248,7 @@ public final class LiveScreen extends BaseScreen {
                 searchBox.setValue(Live.meant());
                 ask();
             });
-        } else if (!searching) d.centered(Live.loaded() && Sharing.lookingUp() ? t("Our bot is searching all pages…") : Live.loaded() && Live.canTurn(1) ? t("Try the next page") : Live.loaded() || Live.unanswered() ? t("Try another name") : t("Type an item and press Enter"), lx + lw / 2, ly + 42, Theme.MUTED);
+        } else if (!searching) d.centered(Live.loaded() && Sharing.lookingUp() ? t("Our bot is searching for the best price…") : Live.loaded() && Live.canTurn(1) ? t("Try the next page") : Live.loaded() || Live.unanswered() ? t("Try another name") : t("Type an item and press Enter"), lx + lw / 2, ly + 42, Theme.MUTED);
     }
 
     private static boolean stack(Live.Offer o) {
@@ -315,7 +315,7 @@ public final class LiveScreen extends BaseScreen {
     private static String status(List<Live.Offer> offers) {
         int other = Live.otherPage();
         if (Live.elsewhere() > 0) return t("Best price on all pages: %s", t("%s each", Money.format(Live.elsewhere())));
-        if (Live.loaded() && Sharing.lookingUp()) return t("Our bot is searching all pages…");
+        if (Live.loaded() && Sharing.lookingUp()) return t("Our bot is searching for the best price…");
         // Worth going back for.
         if (Live.best() > 0 && (other != 0 || Live.enchanted())) {
             String where = other == 0 ? t("on this page") : t("on page %s", other);

@@ -6,7 +6,7 @@ const { listing, order, nextPage } = require('./prices')
 const env = process.env
 const SERVER = env.SERVER || 'https://hugoutility.oel.best'
 const COMMAND_PAUSE = 1000; const PAGE_PAUSE = 500 // Not faster than the mod allows its players.
-const MAX_PAGES = 20; const ANSWER = 8000; const LOADING = 4000
+const MAX_PAGES = 20; const ENOUGH = 30; const ENOUGH_GEAR = 90; const SAME_PAGES = 5; const SAME = 2000; const ANSWER = 8000; const LOADING = 4000
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 const log = (...text) => console.log(new Date().toISOString().slice(0, 19), ...text)
@@ -24,6 +24,8 @@ function event (emitters, ms) {
     }
   })
 }
+
+const UNKNOWN = ['player_head', 'spawner', 'potion', 'splash_potion', 'lingering_potion', 'tipped_arrow']
 
 class Reader {
   constructor (bot) {
@@ -51,7 +53,7 @@ class Reader {
   /** Same form as ItemPrices.key in the mod; null for what is not shared. */
   key (item) {
     // Potions are only known by a number here, so they are left to the players.
-    if (['player_head', 'spawner'].includes(item.name) || item.componentMap?.has('potion_contents') || item.componentMap?.get('container')?.data?.contents?.some(i => i?.itemCount > 0)) return null
+    if (UNKNOWN.includes(item.name) || item.componentMap?.has('potion_contents') || item.componentMap?.get('container')?.data?.contents?.some(i => i?.itemCount > 0)) return null
     let key = 'minecraft:' + item.name
     const all = ['enchantments', 'stored_enchantments'].flatMap(c => item.componentMap?.get(c)?.data?.enchantments ?? [])
     const names = all.map(e => [this.enchantments[e.id], e.level])
@@ -110,15 +112,32 @@ class Reader {
     }
     return -1
   }
+
+  /** The button for the next page is always there. A page has 36 places for offers, below them an empty row and the buttons. */
+  last (window) {
+    return window.inventoryStart === 54 && !window.slots[35]
+  }
 }
 
-/** The offers fill in one by one after the window opens or the page turns. Returns null when nothing new appears. */
+/** The best price comes first, so at some point the other pages cannot hold anything better. */
+function enough (found, item, isOrder, registry) {
+  const name = item.split('|')[0]; const mine = found.filter(f => f[1].split('|')[0] === name)
+  const { stackSize: stack, maxDurability } = registry.itemsByName[name.replace('minecraft:', '')]
+  // Tools and armor differ by their enchantments, so there the cheapest ones do not say everything.
+  if (mine.length < (!isOrder && maxDurability && !item.includes('|') ? ENOUGH_GEAR : ENOUGH)) return false
+  if (isOrder) return true
+  // Sorted by the price of the whole listing: a full stack further back may still be cheaper per item.
+  return Math.max(...found.map(f => f[3])) / stack >= Math.min(...mine.map(f => f[3] / f[2]))
+}
+
+/** The offers fill in one by one after the window opens or the page turns. Returns null when nothing appears. */
 async function settle (bot, reader, isOrder, before) {
-  let last = ''; let since = 0
+  let last = ''; let since = 0; const start = Date.now()
   for (const end = Date.now() + LOADING; Date.now() < end && bot.currentWindow; await sleep(50)) {
     const now = reader.look(bot.currentWindow, isOrder)
     if (now !== last) { last = now; since = Date.now() }
     if (now && now !== before && Date.now() - since >= 250) return now
+    if (now && now === before && Date.now() - start >= SAME && !reader.last(bot.currentWindow)) return now
   }
   return null
 }
@@ -134,16 +153,17 @@ function term (bot, wanted) {
 
 async function search (bot, reader, { order: isOrder, item }, report) {
   const command = term(bot, item)
-  if (!command) return 0
+  if (!command || UNKNOWN.includes(item.replace('minecraft:', ''))) return 0
   const opened = event([[bot, 'windowOpen'], [bot, 'end']], ANSWER)
   bot.chat(`/${isOrder ? 'order' : 'ah'} ${command}`)
   await opened
-  const twins = new Map(); let pages = 0
+  const twins = new Map(); let pages = 0; let sorted = false; let same = 0; const all = []
   let shown = bot.currentWindow && await settle(bot, reader, isOrder, '')
   // Best price first, so that it is not missed when there are more pages than the bot reads.
   for (let clicks = 0; shown && bot.currentWindow && clicks < 5; clicks++) {
     const sort = reader.sorting(bot.currentWindow, isOrder)
-    if (!sort || sort.done) break
+    sorted = !!sort?.done
+    if (!sort || sorted) break
     await sleep(PAGE_PAUSE)
     if (!bot.currentWindow) break
     bot.clickWindow(sort.slot, 0, 0).catch(() => {})
@@ -153,7 +173,17 @@ async function search (bot, reader, { order: isOrder, item }, report) {
     if (pages) shown = await settle(bot, reader, isOrder, before)
     if (!shown) break
     pages++
-    await report(reader.page(bot.currentWindow, isOrder, twins))
+    // Somebody may sell so many equal things that two pages look the same. On a full last page the button does nothing.
+    if (shown !== before || pages === 1) same = 0
+    else if (++same > SAME_PAGES) break
+    const found = same ? [] : reader.page(bot.currentWindow, isOrder, twins)
+    all.push(...found)
+    if (found.length) await report(found)
+    if (sorted && enough(all, item, isOrder, bot.registry)) break
+    if (bot.currentWindow && reader.last(bot.currentWindow)) {
+      await sleep(PAGE_PAUSE) // Maybe the last offers are only late.
+      if (!bot.currentWindow || reader.last(bot.currentWindow)) break
+    }
     const next = bot.currentWindow ? reader.next(bot.currentWindow) : -1
     if (next < 0 || pages === MAX_PAGES) break
     await sleep(PAGE_PAUSE)
@@ -251,5 +281,5 @@ async function main () {
   }
 }
 
-module.exports = { Reader, connect, search, term, welcome }
+module.exports = { Reader, connect, enough, search, term, welcome }
 if (require.main === module) main().catch(e => { console.error(e.message); process.exit(1) })

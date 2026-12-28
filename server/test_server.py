@@ -101,8 +101,13 @@ class ServerTest(unittest.TestCase):
         self.s.want(a, "minecraft:elytra", True)
         found = [False, "minecraft:elytra", 1, 790, 0]
         self.assertEqual([], self.s.bot("key", [found], True)["wanted"])
-        self.assertEqual([{"order": False, "item": "minecraft:elytra"}, {"order": True, "item": "minecraft:elytra"}], self.s.bot("key")["wanted"])
+        for order in (False, True):
+            self.assertTrue(self.s.share(a)["searching"])
+            self.assertEqual([{"order": order, "item": "minecraft:elytra"}], self.s.bot("key")["wanted"])
+        self.assertTrue(self.s.share(a)["searching"])
+        self.assertFalse(self.s.share(self.login("Steve"))["searching"])
         self.assertEqual([], self.s.bot("key")["wanted"])
+        self.assertFalse(self.s.share(a)["searching"])
         self.s.want(a, "minecraft:enchanted_book|wind_burst=3,mending=0", False)
         self.assertEqual([{"order": False, "item": "minecraft:enchanted_book|wind_burst=3,mending=0"}], self.s.bot("key")["wanted"])
         answer = self.s.share(a)

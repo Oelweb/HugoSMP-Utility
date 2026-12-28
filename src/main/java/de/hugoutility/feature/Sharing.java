@@ -21,14 +21,16 @@ import net.minecraft.client.gui.screens.Screen;
  * it never opens one itself, because the server forbids macros. Searches on request are done by our bot, which the HugoSMP team allowed.
  */
 public final class Sharing {
-    private static final int PAUSE = 15_000, WATCHING = 5_000, SOON = 1_000, SEARCHING = 30_000, RETRY = 60_000, PAGE = 100, MAX_WAITING = 1000;
+    private static final int PAUSE = 15_000, WATCHING = 5_000, SOON = 1_000, SEARCHING = 60_000, RETRY = 60_000, PAGE = 100, MAX_WAITING = 1000;
 
     /** Seen, but not sent yet. The key leaves out the open amount of an order, so only the newest one is sent. */
     private static final Map<String, SharedPrice> WAITING = new LinkedHashMap<>();
     private static long since, next;
     private static boolean busy, asked, bot;
-    /** The bot was asked to look something up. */
+    /** The bot was asked to look something up, 0 once it is done. */
     private static long lookedUpAt;
+    /** The server knows about that request. */
+    private static boolean accepted;
 
     private Sharing() {}
 
@@ -81,10 +83,14 @@ public final class Sharing {
     public static void lookUp(String item, boolean order) {
         if (!active()) return;
         lookedUpAt = System.currentTimeMillis();
+        accepted = false;
         JsonObject body = new JsonObject();
         body.addProperty("item", item);
         body.addProperty("order", order);
-        Friends.call("/want", body, s -> s, s -> next = Math.min(next, System.currentTimeMillis() + SOON), () -> lookedUpAt = 0);
+        Friends.call("/want", body, s -> s, s -> {
+            accepted = true;
+            next = Math.min(next, System.currentTimeMillis() + SOON);
+        }, () -> lookedUpAt = 0);
     }
 
     static void saw(SharedPrice p) {
@@ -106,8 +112,10 @@ public final class Sharing {
         JsonObject body = new JsonObject();
         body.addProperty("since", since);
         body.add("seen", seen);
+        long search = accepted ? lookedUpAt : -1;
         Friends.call("/prices", body, SharedPrice::parse, answer -> {
             busy = false;
+            if (search == lookedUpAt && !answer.searching() && !answer.more()) lookedUpAt = 0;
             sent.forEach(e -> WAITING.remove(e.getKey(), e.getValue()));
             since = answer.next();
             bot = answer.bot();

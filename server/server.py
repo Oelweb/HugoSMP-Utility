@@ -88,7 +88,9 @@ class Service:
     def __init__(self, path, verify=mojang, clock=time.time, bot_key=""):
         self.verify, self.clock, self.bot_key = verify, clock, bot_key
         self.wanted = []  # (order?, item) the bot should search next
+        self.running = None  # What the bot is searching right now.
         self.searched = {}  # (order?, item) -> time
+        self.asked = {}  # uuid -> (order?, item) this player asked for last
         self.bot_seen = -BOT_AWAY
         self.lock = threading.Lock()
         self.nonces = {}  # nonce -> expires
@@ -202,6 +204,7 @@ class Service:
                 "next": page[-1][1][0] if page else max(since, self.number),
                 "more": len(fresh) > len(page),
                 "bot": now - self.bot_seen < BOT_AWAY,
+                "searching": now - self.bot_seen < BOT_AWAY and me in self.asked and self.asked[me] in [self.running, *self.wanted],
                 "prices": [[order, item, p[3], value, twin, int(now - p[1])] for (order, item, _, value, twin), p in page if p[2] != me],
             }
 
@@ -232,6 +235,8 @@ class Service:
             if now - self.bot_seen >= BOT_AWAY:
                 raise Problem(503, "no_bot")
             self.searched = {w: t for w, t in self.searched.items() if now - t < WANT_PAUSE}
+            self.asked = {u: w for u, w in self.asked.items() if w in self.searched or w in [self.running, *self.wanted]}
+            self.asked[me] = (order, item)
             if (order, item) in self.searched:
                 return {}
             if len(self.wanted) >= MAX_WANTED:
@@ -241,7 +246,7 @@ class Service:
         return {}
 
     def bot(self, key, seen=(), busy=False):
-        """The bot hands in what it found and takes the next searches, unless it is still busy."""
+        """The bot hands in what it found and takes the next search, unless it is still busy."""
         if not self.bot_key or not hmac.compare_digest(key.encode(), self.bot_key.encode()):
             raise Problem(403, "forbidden")
         if not isinstance(seen, (list, tuple)) or len(seen) > 100:
@@ -249,12 +254,14 @@ class Service:
         seen = [price(e) for e in seen]
         with self.lock:
             if self.clock() - self.bot_seen >= BOT_AWAY:
-                self.wanted = []  # Nobody waits for these any more.
+                self.wanted, self.running = [], None  # Nobody waits for these any more.
             self.bot_seen = self.clock()
             self.record("bot", seen)
             if busy:
                 return {"wanted": []}
-            wanted, self.wanted = self.wanted, []
+            # One at a time, so that a player sees when their own search is done.
+            wanted, self.wanted = self.wanted[:1], self.wanted[1:]
+            self.running = wanted[0] if wanted else None
         return {"wanted": [{"order": o, "item": i} for o, i in wanted]}
 
     def delete(self, token):
