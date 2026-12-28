@@ -111,6 +111,7 @@ public final class Market {
         long now = System.currentTimeMillis();
         boolean scanned = false;
         Map<Config.Alert, Found> found = new LinkedHashMap<>();
+        List<Runnable> checks = new ArrayList<>(); // Only the whole page shows what is a joke offer.
         for (Slot slot : screen.getMenu().slots) {
             ItemStack stack = slot.getItem();
             if (stack.isEmpty() || slot.container == Minecraft.getInstance().player.getInventory() || !SCANNED.add(stack)) continue;
@@ -120,12 +121,13 @@ public final class Market {
                 LoreParser.Listing p = LoreParser.listing(lore, stack.getCount());
                 if (p == null) continue;
                 String key = ItemPrices.key(stack), name = ItemPrices.name(stack);
-                if (Config.prices.addListing(key, ItemPrices.id(stack), name, p, stack.getCount(), now)) checkAlerts(key, name, p, found);
+                if (Config.prices.addListing(key, ItemPrices.id(stack), name, p, stack.getCount(), now)) checks.add(() -> checkAlerts(key, name, p, found));
             } else {
                 LoreParser.Order p = LoreParser.order(lore);
                 if (p != null) Config.prices.addOrder(ItemPrices.key(stack), ItemPrices.id(stack), ItemPrices.name(stack), p, now);
             }
         }
+        checks.forEach(Runnable::run);
         found.forEach((a, f) -> {
             if (a.rule == PriceRule.ANY && now - a.pinged < ANY_PAUSE) return;
             a.pinged = now;
@@ -137,15 +139,25 @@ public final class Market {
     private static void checkAlerts(String key, String name, LoreParser.Listing p, Map<Config.Alert, Found> found) {
         if (!Modules.MARKET.on || !Modules.MARKET_ALERTS.value) return;
         for (Config.Alert a : Config.alerts) {
-            if (a.rule == PriceRule.ABOVE || !a.is(key) || !a.rule.matches(p.unit(), a.max, Modules.MARKET_ABOUT.value)) continue;
+            if (!fits(a, key, p.unit())) continue;
             found.merge(a, new Found(name, p.unit(), 1), (x, y) -> new Found(x.unit <= y.unit ? x.name : y.name, Math.min(x.unit, y.unit), x.count + 1));
         }
+    }
+
+    private static boolean fits(Config.Alert a, String key, double unit) {
+        return a.rule != PriceRule.ABOVE && a.is(key) && a.rule.matches(unit, a.max, Modules.MARKET_ABOUT.value)
+                && (a.jokes || unit <= Config.prices.jokeLimit(key, System.currentTimeMillis(), ItemPrices.window()));
+    }
+
+    /** All prices an alert looks at; null if nothing is known. */
+    public static PriceBook.Entry known(Config.Alert a) {
+        return a.jokes ? Config.prices.find(a::is) : Config.prices.findSerious(a::is, System.currentTimeMillis(), ItemPrices.window());
     }
 
     /** The alert in words, e.g. "$1.5K or less · Sharpness 5". */
     public static String label(Config.Alert a) {
         String price = t(a.rule.words, Money.format(a.max)), ench = a.match == null ? "" : enchantments(a.match, a.enchantments);
-        return ench.isEmpty() ? price : price + " · " + ench;
+        return price + (ench.isEmpty() ? "" : " · " + ench) + (a.jokes ? "" : " · " + t("no joke offers"));
     }
 
     /** Empty if any enchantment will do. */
@@ -173,7 +185,7 @@ public final class Market {
     private static void checkRisen(long now) {
         if (!Modules.MARKET.on || !Modules.MARKET_ALERTS.value) return;
         for (Config.Alert a : Config.alerts) {
-            PriceBook.Entry e = a.rule == PriceRule.ABOVE ? Config.prices.find(a::is) : null;
+            PriceBook.Entry e = a.rule == PriceRule.ABOVE ? known(a) : null;
             if (a.rule != PriceRule.ABOVE || e == null) continue;
             double price = PriceBook.reached(e, a.rule, a.max, 0, now, ItemPrices.window());
             if (price > 0 && !a.reported) {
@@ -197,7 +209,7 @@ public final class Market {
         LoreParser.Listing p = LoreParser.listing(lore, stack.getCount());
         if (p == null) return 0;
         String key = ItemPrices.key(stack);
-        if (Config.alerts.stream().anyMatch(a -> a.rule != PriceRule.ABOVE && a.is(key) && a.rule.matches(p.unit(), a.max, Modules.MARKET_ABOUT.value))) return Theme.GREEN;
+        if (Config.alerts.stream().anyMatch(a -> fits(a, key, p.unit()))) return Theme.GREEN;
         if (open.stream().anyMatch(w -> w.is(key) && (w.max <= 0 || p.unit() <= w.max))) return Theme.PURPLE;
         return Modules.HIGHLIGHT_DEALS.value && PriceBook.isDeal(p.unit(), trustedMedian(stack)) ? Theme.YELLOW : 0;
     }

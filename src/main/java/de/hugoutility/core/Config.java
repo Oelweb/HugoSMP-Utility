@@ -52,6 +52,8 @@ public final class Config {
         /** Last chat line; an AH page with many matches should not flood the chat. */
         public transient long chatted;
         public String sound = "Pling";
+        /** Also ping for offers far above the usual price. */
+        public boolean jokes = true;
         /** Null for items without enchantments and for alerts from before 1.11; then only the key counts. */
         public EnchantMatch match;
         /** Wanted enchantments, ID → level. */

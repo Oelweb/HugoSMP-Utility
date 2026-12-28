@@ -80,6 +80,8 @@ public final class MarketScreen extends BaseScreen {
     private static String query = "", priceQuery = "";
     private static PriceRule filterRule = PriceRule.BELOW, alertRule = PriceRule.BELOW;
     private static String sound = Toasts.SOUNDS.getFirst();
+    private static boolean jokes = true;
+    private long fitting;
     private static final List<PriceRule> CHOICES = List.of(PriceRule.ANY, PriceRule.BELOW, PriceRule.ABOVE, PriceRule.ABOUT);
 
     private List<Line> lines = List.of();
@@ -163,6 +165,7 @@ public final class MarketScreen extends BaseScreen {
         if (alert != null) {
             alertRule = alert.rule;
             sound = alert.sound;
+            jokes = alert.jokes;
         }
         loadEnchantments();
         go(to);
@@ -272,6 +275,7 @@ public final class MarketScreen extends BaseScreen {
                     out.add(new Line(a.key, a.name, ItemPrices.icon(itemId(a.key)), Market.label(a), price > 0 ? Money.format(price) : "–",
                             match > 0 ? Theme.GREEN : Theme.MUTED, price, now, Double.NaN, match > 0, a));
                 }
+                fitting = out.stream().filter(Line::deal).count();
                 order = Comparator.comparing(Line::deal).reversed();
             }
         }
@@ -313,7 +317,7 @@ public final class MarketScreen extends BaseScreen {
     }
 
     private static PriceBook.Entry known(Config.Wanted w) {
-        PriceBook.Entry e = Config.prices.find(w::is);
+        PriceBook.Entry e = w instanceof Config.Alert a ? Market.known(a) : Config.prices.find(w::is);
         return e == null ? new PriceBook.Entry() : e;
     }
 
@@ -373,7 +377,7 @@ public final class MarketScreen extends BaseScreen {
 
     private void drawList(Draw d, int lx, int lw, int mx, int my) {
         String hint = tab != Tab.ALERTS || Config.alerts.isEmpty() ? t(tab.hint)
-                : t("%s of %s fit · checked while you browse /ah", Config.alerts.stream().filter(this::fits).count(), Config.alerts.size());
+                : t("%s of %s fit · checked while you browse /ah", fitting, Config.alerts.size());
         d.clipped(hint, lx, y + 30, lw, Theme.MUTED);
         // The search uses the space the buttons of this tab leave free.
         int buttons = tab == Tab.AH ? 152 : tab == Tab.ORDERS ? 142 : 0, bx = lx + lw - buttons + 4;
@@ -452,10 +456,6 @@ public final class MarketScreen extends BaseScreen {
         button(d, lx, by, 90, 16, t("Open /ah"), false, mx, my, () -> Copy.send("ah"));
         button(d, lx + 93, by, 90, 16, t("Open /order"), false, mx, my, () -> Copy.send("order"));
         if (tab == Tab.WANTS) rightText(d, t("Missing: ~%s", Money.format(missingCost)), lx + lw, by + 4, Theme.TEXT);
-    }
-
-    private boolean fits(Config.Alert a) {
-        return PriceBook.reached(known(a), a.rule, a.max, Modules.MARKET_ABOUT.value, System.currentTimeMillis(), ItemPrices.window()) > 0;
     }
 
     private void rightText(Draw d, String s, int right, int ty, int color) {
@@ -629,20 +629,22 @@ public final class MarketScreen extends BaseScreen {
             }
             cy += 31;
         }
-        int sx = lx;
+        int sx = lx, cw = possible.isEmpty() ? half() : (lw - 6) / 3;
         if (!possible.isEmpty()) {
-            step(d, number++, t("Enchantments"), lx, cy, half());
-            button(d, lx, cy + 10, half(), 16, enchantments.isEmpty() && match != EnchantMatch.EXACTLY ? t("Any, click to choose") : t("%s chosen", enchantments.size()), false, mx, my, () -> {
+            step(d, number++, t("Enchantments"), lx, cy, cw);
+            button(d, lx, cy + 10, cw, 16, enchantments.isEmpty() && match != EnchantMatch.EXACTLY ? t("Any (choose…)") : t("%s chosen", enchantments.size()), false, mx, my, () -> {
                 pickScroll = 0;
                 go(Page.PICK);
             });
-            sx += half() + 3;
+            sx += cw + 3;
         }
-        step(d, number, t("Sound"), sx, cy, half());
-        button(d, sx, cy + 10, half(), 16, t(sound), false, mx, my, () -> {
+        step(d, number++, t("Sound"), sx, cy, cw);
+        button(d, sx, cy + 10, cw, 16, t(sound), false, mx, my, () -> {
             sound = Toasts.SOUNDS.get((Toasts.SOUNDS.indexOf(sound) + 1) % Toasts.SOUNDS.size());
             Toasts.play(sound);
         });
+        step(d, number, t("Joke offers"), sx + cw + 3, cy, cw);
+        button(d, sx + cw + 3, cy + 10, cw, 16, jokes ? t("Ping too") : t("Ignore"), false, mx, my, () -> jokes = !jokes);
         cy += 32;
         // The whole alert in one sentence.
         double max = alertRule == PriceRule.ANY ? 0 : Money.parse(alertBox.getValue()).orElse(0);
@@ -683,6 +685,7 @@ public final class MarketScreen extends BaseScreen {
         a.max = max;
         a.rule = alertRule;
         a.sound = sound;
+        a.jokes = jokes;
         return a;
     }
 

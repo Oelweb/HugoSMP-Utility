@@ -213,6 +213,13 @@ class LogicTest {
         // Never more than a better one costs.
         offers(b, "plate|protection=4", now, 20_000);
         assertEquals(20_000, b.usual("plate|protection=1", now, window));
+        // An alert can ignore jokes, but only when there is something to compare with.
+        assertTrue(b.jokeLimit("plate|thorns=3", now, window) < 50_000_000);
+        assertTrue(b.jokeLimit("plate|protection=1", now, window) > 39_000);
+        assertEquals(Double.MAX_VALUE, b.jokeLimit("axe|efficiency=1", now, window));
+        assertEquals(50_000_000, PriceBook.low(b.find("plate|thorns=3"::equals), now, window));
+        assertEquals(-1, PriceBook.low(b.findSerious("plate|thorns=3"::equals, now, window), now, window));
+        assertEquals(20_000, PriceBook.low(b.findSerious(k -> k.startsWith("plate"), now, window), now, window));
         // Plain items and old prices still count.
         offers(b, "elytra", now, 1_200);
         assertEquals(1_200, b.usual("elytra", now, window));

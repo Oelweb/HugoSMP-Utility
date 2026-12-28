@@ -56,6 +56,7 @@ The market window starts with a plain list. Click an item for its own page with 
 Click **Filter** next to the search, choose **max**, **min** or **about** and enter a unit price, e.g. `1.5k`.
 For an alert, click an item, then **Set alert**, and choose when you want the ping: **in the AH** (at any price), **cheaper**, **pricier** or **around** a price. The buttons next to the price fill in the current price or 10 / 20 % better.
 For tools, armor and enchanted books, the **Enchantments** step opens a list with all levels. **At least** also accepts higher levels and extra enchantments, **roughly** also one level lower (and one missing if you picked three or more), **exactly** only what you picked.
+**Joke offers** decides for each alert whether offers far above the usual price (more than 5 times) ping too or are ignored. Items the mod has no price to compare with always ping.
 The **Alerts** tab lists all of them: green ones fit right now and are at the top. Click one to change it, **x** deletes it.
 Items nobody is selling right now can be found through the search in the **Alerts** and **List** tabs. How exact "about" is can be set in the market window settings.
 All matches on a page become one ping with the best price. Every alert also writes a chat line. Open the chat and click it to search for the item (can be turned off).

@@ -11,6 +11,8 @@ import java.util.function.Predicate;
 public final class PriceBook {
     public static final long HOUR = 3_600_000L;
     private static final long KEEP_LIVE = 24 * HOUR;
+    /** So many times the usual price is a joke. */
+    private static final double JOKE = 5;
     private static final long KEEP_HISTORY = 30 * 24 * HOUR;
 
     public static final class Listing {
@@ -114,6 +116,19 @@ public final class PriceBook {
         return all;
     }
 
+    /** Like find, but without joke offers. */
+    public Entry findSerious(Predicate<String> wanted, long now, long window) {
+        Entry all = find(wanted);
+        if (all == null) return null;
+        all.listings.clear();
+        items.forEach((key, e) -> {
+            if (!wanted.test(key)) return;
+            double limit = jokeLimit(key, now, window);
+            e.listings.stream().filter(l -> l.unit <= limit).forEach(all.listings::add);
+        });
+        return all;
+    }
+
     public static boolean same(String wanted, boolean any, String key) {
         return key.equals(wanted) || any && key.startsWith(wanted + "|");
     }
@@ -169,8 +184,19 @@ public final class PriceBook {
      * nobody pays more than for a better one, and enchanted items need three offers or a price near their other variants.
      */
     public double usual(String key, long now, long window) {
+        return rate(key, now, window)[0];
+    }
+
+    /** Offers above this are jokes. Without anything to compare with there is no limit. */
+    public double jokeLimit(String key, long now, long window) {
+        double[] r = rate(key, now, window);
+        return r[0] > 0 ? JOKE * r[0] : r[1] > 0 ? JOKE * r[1] : Double.MAX_VALUE;
+    }
+
+    /** Usual price and the median of the other variants, each 0 if unknown. */
+    private double[] rate(String key, long now, long window) {
         Entry e = items.get(key);
-        if (e == null) return 0;
+        if (e == null) return new double[2];
         double price = median(e, now, samples(e, now, window) >= 3 ? window : KEEP_LIVE);
         if (price <= 0) {
             double[] old = e.history.stream().mapToDouble(p -> p.median).filter(m -> m > 0).sorted().toArray();
@@ -178,7 +204,7 @@ public final class PriceBook {
         }
         Map<String, Integer> own = EnchantMatch.parse(key);
         String item = key.split("\\|")[0];
-        if (price <= 0 || own.isEmpty() && !key.equals(item)) return Math.max(0, price); // Potions, heads and filled boxes have no better variants.
+        if (price <= 0 || own.isEmpty() && !key.equals(item)) return new double[] {Math.max(0, price), 0}; // Potions, heads and filled boxes have no better variants.
         List<Double> others = new ArrayList<>();
         for (Map.Entry<String, Entry> me : items.entrySet()) {
             if (me.getKey().equals(key) || !same(item, true, me.getKey())) continue;
@@ -188,9 +214,10 @@ public final class PriceBook {
             others.add(other);
             if (EnchantMatch.AT_LEAST.matches(own, have)) price = Math.min(price, other);
         }
-        if (own.isEmpty() || samples(e, now, KEEP_LIVE) >= 3) return price;
         others.sort(null);
-        return !others.isEmpty() && price <= 5 * others.get(others.size() / 2) ? price : 0;
+        double reference = others.isEmpty() ? 0 : others.get(others.size() / 2);
+        boolean trusted = own.isEmpty() || samples(e, now, KEEP_LIVE) >= 3 || price <= JOKE * reference;
+        return new double[] {trusted ? price : 0, reference};
     }
 
     /**
