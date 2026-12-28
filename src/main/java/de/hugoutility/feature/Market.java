@@ -36,6 +36,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.BlockHitResult;
 
 /** Recognizes /ah, /order and /sell, records prices and warns about misclicks. */
 public final class Market {
@@ -57,6 +59,7 @@ public final class Market {
     private static Context context = Context.NONE;
     private static Context commandContext = Context.NONE;
     private static boolean list;
+    private static boolean ender, enderCommand;
     private static Screen current;
     private static String title = "";
     private static long commandAt, closedAt;
@@ -74,7 +77,19 @@ public final class Market {
             case "sell" -> Context.SELL;
             default -> Context.NONE;
         };
+        enderCommand = Set.of("ec", "echest", "enderchest", "endertruhe").contains(name);
         commandAt = System.currentTimeMillis();
+    }
+
+    /** The open window is the ender chest. */
+    static boolean enderChest() {
+        return ender;
+    }
+
+    /** The title may give nothing away, so the block in front of the player counts as well. */
+    private static boolean atEnderChest() {
+        Minecraft mc = Minecraft.getInstance();
+        return mc.level != null && mc.hitResult instanceof BlockHitResult hit && mc.level.getBlockState(hit.getBlockPos()).is(Blocks.ENDER_CHEST);
     }
 
     public static Context context() {
@@ -86,17 +101,22 @@ public final class Market {
         if (screen == current || screen instanceof LiveScreen) return;
         if (!(screen instanceof AbstractContainerScreen<?> container) || screen instanceof InventoryScreen || screen instanceof CreativeModeInventoryScreen) {
             context = Context.NONE;
+            ender = false;
             current = screen;
             return;
         }
         long now = System.currentTimeMillis();
         title = Money.clean(screen.getTitle().getString()).toLowerCase(Locale.ROOT);
-        boolean subPage = now - closedAt <= 1000;
+        boolean subPage = now - closedAt <= 1000, asked = now - commandAt < 3000;
+        // The second check covers every other game language.
+        boolean named = LoreParser.enderChest(title) || title.equalsIgnoreCase(Component.translatable("container.enderchest").getString());
         if (AH_TITLE.matcher(title).find()) context = Context.AH;
         else if (ORDER_TITLE.matcher(title).find()) context = Context.ORDER;
         else if (SELL_TITLE.matcher(title).find() && !(subPage && context == Context.AH)) context = Context.SELL;
-        else if (now - commandAt < 3000 && commandContext != Context.NONE) context = commandContext;
-        else if (!subPage) context = Context.NONE;
+        else if (asked && commandContext != Context.NONE) context = commandContext;
+        else if (!subPage || named || asked && enderCommand) context = Context.NONE;
+        ender = context == Context.NONE && (named || asked && enderCommand || subPage && ender || !asked && atEnderChest());
+        commandAt = 0; // Only for the first window, the next one may be something else.
         list = (context == Context.AH || context == Context.ORDER) && !NOT_A_LIST.matcher(title).find();
         current = screen;
         SCANNED.clear();

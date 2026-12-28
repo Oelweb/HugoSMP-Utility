@@ -8,7 +8,6 @@ import de.hugoutility.compat.Draw;
 import de.hugoutility.core.Config;
 import de.hugoutility.core.Modules;
 import de.hugoutility.gui.Theme;
-import de.hugoutility.logic.LoreParser;
 import de.hugoutility.logic.Money;
 import de.hugoutility.mixin.ContainerScreenAccessor;
 import java.util.HashSet;
@@ -20,7 +19,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
@@ -65,7 +63,7 @@ public final class Containers {
     }
 
     private static void draw(AbstractContainerScreen<?> screen, Draw d) {
-        boolean ender = Market.context() == Market.Context.NONE && enderChest(screen);
+        boolean ender = Market.enderChest();
         if ((Modules.INV_VALUE.on || ender) && !(screen instanceof CreativeModeInventoryScreen)) count(screen);
         if (Modules.INV_VALUE.on && !(screen instanceof CreativeModeInventoryScreen)) drawValue(screen, d, ender);
         if (ender) drawEnderChest(screen, d);
@@ -91,12 +89,6 @@ public final class Containers {
             d.outline(x - 1, y - 1, 18, 18, Theme.alpha(marks[i], pulse));
             d.outline(x, y, 16, 16, Theme.alpha(marks[i], pulse * 0.5f));
         }
-    }
-
-    private static boolean enderChest(AbstractContainerScreen<?> screen) {
-        String title = screen.getTitle().getString();
-        // The second check covers every other game language.
-        return LoreParser.enderChest(title) || title.equals(Component.translatable("container.enderchest").getString());
     }
 
     private static void count(AbstractContainerScreen<?> screen) {
