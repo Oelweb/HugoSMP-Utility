@@ -3,7 +3,7 @@ const assert = require('node:assert')
 const mc = require('minecraft-protocol')
 const nbt = require('prismarine-nbt')
 const registry = require('prismarine-registry')('1.21.11')
-const { connect, search } = require('./bot')
+const { connect, search, welcome } = require('./bot')
 
 const text = s => nbt.comp({ text: nbt.string(s) })
 const component = (type, data) => ({ type, data })
@@ -58,4 +58,17 @@ test('searches all pages and only clicks the sort and page buttons', { timeout: 
     [false, 'minecraft:elytra|mending=1,unbreaking=3', 1, 790e6, 0], [false, 'minecraft:elytra', 1, 1e9, 0], [false, 'minecraft:elytra', 1, 1e9, 1],
     [false, 'minecraft:elytra', 1, 2e9, 0], [false, 'minecraft:arrow', 1, 1, 0]])
   assert.equal(bot.currentWindow, null)
+})
+
+test('accepts teleport requests of the owner only', { timeout: 5000 }, async () => {
+  const bot = new (require('node:events'))(); const sent = []
+  bot.chat = c => sent.push(c)
+  welcome(bot, 'Owner_1')
+  for (const m of ['Other möchte sich zu dir teleportieren', 'xOwner_1 möchte sich zu dir teleportieren', '[ABC] Other: Owner_1 tpa', 'Owner_1 ist jetzt online']) bot.emit('messagestr', m)
+  await new Promise(resolve => setTimeout(resolve, 1100))
+  assert.deepEqual(sent, [])
+  bot.emit('messagestr', 'Owner_1 möchte sich zu dir teleportieren.')
+  bot.emit('messagestr', '[/tpaccept Owner_1]')
+  await new Promise(resolve => setTimeout(resolve, 1100))
+  assert.deepEqual(sent, ['/tpaccept Owner_1'])
 })

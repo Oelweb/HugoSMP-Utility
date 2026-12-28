@@ -27,7 +27,7 @@ services:
     security_opt: [no-new-privileges:true]
     mem_limit: 512m
     cpus: 0.5
-    environment: [BOT_KEY, LOGIN=/login]
+    environment: [BOT_KEY, OWNER, LOGIN=/login]
     logging: {driver: json-file, options: {max-size: 5m, max-file: "2"}}
     volumes:
       - ./bot:/app:ro

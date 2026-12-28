@@ -6,6 +6,7 @@ Looks up an item in `/ah` or `/order` when a player asks for it in the mod, sort
 
 - `BOT_KEY`: the same secret as in the environment of the server
 - `ACCOUNT`: any label for the saved login. On the first start the log shows a Microsoft link to sign in; the password never reaches the bot.
+- `OWNER`: optional Minecraft name. The bot accepts teleport requests from this player and nobody else
 - `CHAT=1` prints the chat, to find out why it does not get in
 
 `npm ci --ignore-scripts && npm start`, tests with `npm test`.

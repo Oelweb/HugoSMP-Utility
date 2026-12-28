@@ -155,6 +155,18 @@ async function search (bot, reader, { order: isOrder, item }, report) {
   return pages
 }
 
+/** Lets only the owner teleport to the bot. The name in the command keeps faked chat lines from letting in anybody else. */
+function welcome (bot, owner) {
+  let last = 0
+  const name = new RegExp(`(?<!\\w)${owner}(?!\\w)`, 'i')
+  bot.on('messagestr', m => {
+    if (!name.test(m) || !/\btpa|teleport/i.test(m) || /\w: /.test(m) || Date.now() - last < 5000) return
+    last = Date.now()
+    log('teleport request:', m.trim())
+    setTimeout(() => { if (!bot.ended) bot.chat('/tpaccept ' + owner) }, COMMAND_PAUSE)
+  })
+}
+
 async function ask (seen, busy = false) {
   const r = await fetch(SERVER + '/bot', {
     method: 'POST', headers: { Authorization: 'Bearer ' + env.BOT_KEY, 'User-Agent': 'HugoUtility-Bot' }, body: JSON.stringify({ seen, busy }), signal: AbortSignal.timeout(10000)
@@ -201,6 +213,7 @@ async function main () {
     let reason = ''
     bot.on('kicked', r => { reason = typeof r === 'string' ? r : JSON.stringify(r) })
     bot.on('messagestr', m => env.CHAT && log('chat', m))
+    if (/^\w{3,16}$/.test(env.OWNER || '')) welcome(bot, env.OWNER)
     bot.once('spawn', async () => {
       log('joined as', bot.username)
       wait = 60
@@ -221,5 +234,5 @@ async function main () {
   }
 }
 
-module.exports = { Reader, connect, search }
+module.exports = { Reader, connect, search, welcome }
 if (require.main === module) main().catch(e => { console.error(e.message); process.exit(1) })
