@@ -214,7 +214,14 @@ public final class LiveScreen extends BaseScreen {
         if (!offers.isEmpty()) return;
         boolean searching = Live.searching() || Live.loaded() && Live.age() < 1500;
         d.centered(searching ? t("Searching…") : Live.loaded() ? Live.enchanted() ? t("Nothing well enchanted on this page") : Live.canTurn(1) ? t("Not on this page") : t("Nothing found") : Live.unanswered() ? t("The server opened nothing") : t("What are you looking for?"), lx + lw / 2, ly + 30, Theme.TEXT);
-        if (!searching) d.centered(Live.loaded() && Sharing.lookingUp() ? t("Our bot is searching all pages…") : Live.loaded() && Live.canTurn(1) ? t("Try the next page") : Live.loaded() || Live.unanswered() ? t("Try another name") : t("Type an item and press Enter"), lx + lw / 2, ly + 42, Theme.MUTED);
+        if (!searching && Live.meant() != null && (Live.loaded() || Live.unanswered())) {
+            String text = t("Did you mean %s?", Live.meant());
+            int tw = Math.min(lw, font.width(text) + 20);
+            button(d, lx + (lw - tw) / 2, ly + 42, tw, 16, text, true, mx, my, () -> {
+                searchBox.setValue(Live.meant());
+                ask();
+            });
+        } else if (!searching) d.centered(Live.loaded() && Sharing.lookingUp() ? t("Our bot is searching all pages…") : Live.loaded() && Live.canTurn(1) ? t("Try the next page") : Live.loaded() || Live.unanswered() ? t("Try another name") : t("Type an item and press Enter"), lx + lw / 2, ly + 42, Theme.MUTED);
     }
 
     private static String amount(Live.Offer o) {

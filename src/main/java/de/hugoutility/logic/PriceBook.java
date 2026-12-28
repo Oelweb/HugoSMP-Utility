@@ -307,6 +307,8 @@ public final class PriceBook {
     }
 
     public void prune(long now) {
+        // Left over from versions before 1.23.1, see SharedPrice.valid.
+        if (items.containsKey("minecraft:paper")) items.get("minecraft:paper").listings.removeIf(l -> l.seller.isEmpty());
         for (Entry e : items.values()) {
             e.listings.removeIf(l -> now - l.seen > KEEP_LIVE);
             e.orders.removeIf(o -> now - o.seen > KEEP_LIVE);

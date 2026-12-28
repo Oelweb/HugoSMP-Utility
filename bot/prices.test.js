@@ -9,6 +9,7 @@ test('amounts', () => {
 })
 
 test('listings and orders', () => {
+  assert.equal(listing(['Insgesamt ausgegeben: $18,47M'], 1), null)
   assert.equal(listing(['Wert: $10', 'Preis: $6.400', 'Verkäufer: Steve', 'Noch 23h'], 64), 6400)
   assert.equal(listing(['Preis: $6.400', 'Stückpreis: $100'], 64), 6400)
   assert.equal(listing(['$100 pro Stück'], 64), 6400)

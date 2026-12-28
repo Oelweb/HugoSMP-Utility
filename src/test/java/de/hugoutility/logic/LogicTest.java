@@ -60,6 +60,11 @@ class LogicTest {
         assertEquals(6400, LoreParser.listing(List.of("$100 pro Stück"), 64).total());
         assertNull(LoreParser.listing(List.of("Klicke zum Sortieren"), 1));
         assertNull(LoreParser.listing(List.of("Kontostand: $500"), 1));
+        assertNull(LoreParser.listing(List.of("> Alle Auktionen anzeigen", "Insgesamt ausgegeben: $18,47M", "Insgesamt verdient: $2,11M"), 1));
+        assertEquals("Elytra", Typo.closest("Eyltra", List.of("Bow", "Elytra", "Diamond")));
+        assertEquals("Diamond Sword", Typo.closest("dimond swrod", List.of("Diamond", "Diamond Sword")));
+        assertNull(Typo.closest("bew", List.of("Bow")));
+        assertNull(Typo.closest("Crossbow", List.of("Bow", "Elytra")));
     }
 
     @Test

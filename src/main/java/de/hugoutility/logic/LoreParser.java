@@ -12,7 +12,7 @@ public final class LoreParser {
             "stückpreis|einzelpreis|pro (stück|item|stk)|je (stück|item|stk)|/ ?(stück|item|stk)|\\beach\\b|per (item|piece|unit)|unit price|\\bp/s\\b");
     private static final Pattern PRICE = Pattern.compile("preis|price|kosten|\\bcost|sofortkauf");
     private static final Pattern IGNORE = Pattern.compile(
-            "\\bwert\\b|worth|verkaufswert|gebühr|steuer|\\btax\\b|\\bfee\\b|kontostand|guthaben|balance|netto|durchschnitt|average|median");
+            "\\bwert\\b|worth|verkaufswert|gebühr|steuer|\\btax\\b|\\bfee\\b|kontostand|guthaben|balance|netto|durchschnitt|average|median|ausgegeben|verdient|\\bspent\\b|\\bearned\\b");
     private static final Pattern TOTAL = Pattern.compile("gesamt|total|insgesamt|auszahl|ausgezahlt|bezahlt|\\bpaid|einzahlung|budget");
     private static final Pattern PROGRESS = Pattern.compile("(\\d[\\d.,]*\\s*[kmb]?)\\s*/\\s*(\\d[\\d.,]*\\s*[kmb]?)(?![\\p{L}])");
     private static final Pattern AMOUNT_LABEL = Pattern.compile("menge|anzahl|amount|quantity|gesucht|benötigt|verbleib|remaining|offen");

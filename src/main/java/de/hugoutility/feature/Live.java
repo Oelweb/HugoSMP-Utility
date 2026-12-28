@@ -7,11 +7,13 @@ import de.hugoutility.logic.EnchantMatch;
 import de.hugoutility.logic.LoreParser;
 import de.hugoutility.logic.Money;
 import de.hugoutility.logic.PriceBook;
+import de.hugoutility.logic.Typo;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -43,7 +45,7 @@ public final class Live {
     private static Best best;
     private static int pageNumber = 1;
     /** Name that was searched for, if it is the full name of an item; otherwise null. */
-    private static String exact, itemId;
+    private static String exact, itemId, meant;
     public static String query = "";
     private static AbstractContainerScreen<?> page;
     private static boolean waiting;
@@ -69,6 +71,7 @@ public final class Live {
         Item item = BuiltInRegistries.ITEM.stream().filter(i -> named(i, query)).findFirst().orElse(null);
         exact = item == null ? null : query;
         itemId = item == null ? null : BuiltInRegistries.ITEM.getKey(item).toString();
+        meant = item != null ? null : Typo.closest(query, BuiltInRegistries.ITEM.stream().flatMap(i -> Stream.of(Language.getInstance().getOrDefault(i.getDescriptionId()), Copy.translate(i.getDescriptionId()))).toList());
         searchedAt = now;
         if (item != null) Sharing.lookUp(itemId, orders);
         expect(now);
@@ -101,6 +104,11 @@ public final class Live {
 
     public static boolean searching() {
         return waiting && page == null && System.currentTimeMillis() - askedAt < TIMEOUT;
+    }
+
+    /** Item name that was probably meant, or null. */
+    public static String meant() {
+        return meant;
     }
 
     /** Asked, but the server opened nothing. */

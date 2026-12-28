@@ -25,7 +25,8 @@ public record SharedPrice(boolean order, String key, long amount, double price, 
     public record Answer(long next, boolean more, boolean bot, List<SharedPrice> prices) {}
 
     public boolean valid() {
-        return KEY.matcher(key).matches() && Double.isFinite(price) && price > 0 && price <= 1e15 && twin >= 0 && twin < TWINS && age >= 0
+        // Special items of the server are paper with another look, and versions before 1.23.1 took a statistics button for an offer.
+        return !key.equals("minecraft:paper") && KEY.matcher(key).matches() && Double.isFinite(price) && price > 0 && price <= 1e15 && twin >= 0 && twin < TWINS && age >= 0
                 && (order ? amount >= -1 : amount >= 1 && amount <= 99);
     }
 
