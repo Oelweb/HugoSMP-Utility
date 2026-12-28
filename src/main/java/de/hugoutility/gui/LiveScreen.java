@@ -18,7 +18,6 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.input.KeyEvent;
-import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
 /** The current page of /ah or /order as a clear list. */
@@ -27,7 +26,7 @@ public final class LiveScreen extends BaseScreen {
     private final boolean first = !Live.open();
     private EditBox searchBox;
     /** Offer shown next to the list in the new design. */
-    private Slot selected;
+    private Object selected;
     /** What is still possible on the shown item, looked up once per item. */
     private ItemStack maxedOf;
     private EnchantMatch.Maxed maxed = EnchantMatch.Maxed.NONE;
@@ -112,9 +111,9 @@ public final class LiveScreen extends BaseScreen {
         if (!Live.checking()) right = buttonLeft(d, right, y + 8, t("Best enchanted"), Live.enchanted(), mx, my, this::enchanted);
         tabs(d, x, y, w, right, List.of(t("Auctions"), t("Orders")), Live.orders ? 1 : 0, mx, my, i -> mode(i == 1));
 
-        Live.Offer shown = w < 440 || offers.isEmpty() ? null : offers.stream().filter(o -> o.slot() == selected).findFirst().orElse(offers.getFirst());
+        Live.Offer shown = w < 440 || offers.isEmpty() ? null : offers.stream().filter(o -> o.id().equals(selected)).findFirst().orElse(offers.getFirst());
         int top = y + 38, height = h - 68, lw = shown == null ? w - 20 : w * 9 / 20;
-        selected = shown == null ? null : shown.slot();
+        selected = shown == null ? null : shown.id();
         drawRows(d, offers, lx, top, lw, height - 14, shown != null, mx, my);
         scrollBar(d, lx + lw + 2, top, height - 14, scroll, scrollMax);
         drawStatus(d, offers, lx, top + height - 9, lw, mx, my);
@@ -140,13 +139,13 @@ public final class LiveScreen extends BaseScreen {
     private void drawOffer(Draw d, Live.Offer o, int dx, int dw, int mx, int my) {
         if (o.stack() != maxedOf) {
             maxedOf = o.stack();
-            maxed = ItemPrices.maxed(maxedOf);
+            maxed = ItemPrices.maxed(maxedOf, o.key());
         }
         int count = o.stack().getCount(), cy = y + 38, by = y + h - 48;
         d.item(o.stack(), dx, cy, 24);
         d.clipped((count > 1 && !Live.orders ? count + "x " : "") + MarketScreen.plain(o.key(), o.name()), dx + 31, cy + 3, dw - 31, Theme.TEXT);
-        String about = maxed.full() ? "★ " + t("Fully enchanted") : maxed.total() > 0 ? t("%s of %s at the highest level", maxed.count(), maxed.total()) : amount(o);
-        d.clipped(about, dx + 31, cy + 14, dw - 31, maxed.full() ? Theme.YELLOW : Theme.MUTED);
+        String about = o.slot() == null ? t("On another page") : maxed.full() ? "★ " + t("Fully enchanted") : maxed.total() > 0 ? t("%s of %s at the highest level", maxed.count(), maxed.total()) : amount(o);
+        d.clipped(about, dx + 31, cy + 14, dw - 31, o.slot() == null || maxed.full() ? Theme.YELLOW : Theme.MUTED);
         cy += 33;
         String price = Money.format(o.unit());
         d.push(dx, cy, 2);
@@ -177,7 +176,8 @@ public final class LiveScreen extends BaseScreen {
             d.clipped(ItemPrices.enchantmentName(e.getKey()) + (there && e.getValue() > 1 ? " " + e.getValue() : ""), dx + 6, cy + (row - 9) / 2, dw - font.width(state) - 18, there ? Theme.TEXT : Theme.MUTED);
             cy += row;
         }
-        if (Live.open()) button(d, dx, by, dw, 18, Live.orders ? t("Show the order") : t("Show in the AH"), true, mx, my, () -> Live.show(o));
+        if (o.slot() == null && Live.canTurn(1)) button(d, dx, by, dw, 18, t("Page") + " >", true, mx, my, () -> turn(1));
+        else if (Live.open()) button(d, dx, by, dw, 18, o.slot() == null ? t("Original") : Live.orders ? t("Show the order") : t("Show in the AH"), true, mx, my, () -> Live.show(o));
     }
 
     private void drawRows(Draw d, List<Live.Offer> offers, int lx, int ly, int lw, int lh, boolean beside, int mx, int my) {
@@ -190,10 +190,10 @@ public final class LiveScreen extends BaseScreen {
             Live.Offer o = offers.get(i);
             int ry = ly + i * ROW - shown;
             boolean hover = hit(lx, ry, lw, ROW - 1, mx, my, () -> {
-                if (beside) selected = o.slot();
+                if (beside) selected = o.id();
                 else Live.show(o);
             });
-            Theme.row(d, lx, ry, lw, ROW - 2, anim.to("row" + i, hover || beside && o.slot() == selected));
+            Theme.row(d, lx, ry, lw, ROW - 2, anim.to("row" + i, hover || beside && o.id().equals(selected)));
             d.item(o.stack(), lx + 6, ry + 3, 18);
             boolean compare = !Live.orders && o.usual() > 0;
             int space = right - priceWidth - middle - lx - 29, count = o.stack().getCount();
@@ -208,13 +208,13 @@ public final class LiveScreen extends BaseScreen {
             }
             d.clipped((count > 1 && !Live.orders ? count + "x " : "") + MarketScreen.plain(o.key(), o.name()), lx + 29, ry + 3, space, Theme.TEXT);
             String maxed = o.maxed().total() == 0 ? "" : (o.maxed().full() ? "★ " + t("full") : t("%s of %s", o.maxed().count(), o.maxed().total())) + " · ";
-            d.clipped(maxed + MarketScreen.variant(o.key(), amount(o)), lx + 29, ry + 13, space, o.maxed().full() ? Theme.YELLOW : Theme.MUTED);
+            d.clipped((o.slot() == null ? "» " : "") + maxed + MarketScreen.variant(o.key(), amount(o)), lx + 29, ry + 13, space, o.maxed().full() ? Theme.YELLOW : Theme.MUTED);
         }
         endClip(d);
         if (!offers.isEmpty()) return;
         boolean searching = Live.searching() || Live.loaded() && Live.age() < 1500;
         d.centered(searching ? t("Searching…") : Live.loaded() ? Live.enchanted() ? t("Nothing well enchanted on this page") : Live.canTurn(1) ? t("Not on this page") : t("Nothing found") : Live.unanswered() ? t("The server opened nothing") : t("What are you looking for?"), lx + lw / 2, ly + 30, Theme.TEXT);
-        if (!searching) d.centered(Live.loaded() && Live.canTurn(1) ? t("Try the next page") : Live.loaded() || Live.unanswered() ? t("Try another name") : t("Type an item and press Enter"), lx + lw / 2, ly + 42, Theme.MUTED);
+        if (!searching) d.centered(Live.loaded() && Sharing.lookingUp() ? t("Our bot is searching all pages…") : Live.loaded() && Live.canTurn(1) ? t("Try the next page") : Live.loaded() || Live.unanswered() ? t("Try another name") : t("Type an item and press Enter"), lx + lw / 2, ly + 42, Theme.MUTED);
     }
 
     private static String amount(Live.Offer o) {
@@ -272,12 +272,13 @@ public final class LiveScreen extends BaseScreen {
             String where = other == 0 ? t("on this page") : t("on page %s", other);
             return t(Live.enchanted() ? "Best full one so far: %s" : "Best price so far: %s", Money.format(Live.best())) + " · " + where;
         }
-        if (offers.isEmpty()) return Live.orders ? t("What other players pay right now") : t("What is for sale right now");
+        List<Live.Offer> here = offers.stream().filter(o -> o.slot() != null).toList();
+        if (here.isEmpty()) return Live.orders ? t("What other players pay right now") : t("What is for sale right now");
         long seconds = Live.age() / 1000;
         String age = seconds < 60 ? t("%s s ago", seconds) : t("%s min ago", seconds / 60);
-        if (Live.enchanted()) return t("%s of %s on this page are fully enchanted", offers.stream().filter(o -> o.maxed().full()).count(), offers.size()) + " · " + age;
-        String best = Money.format(offers.getFirst().unit());
-        return (Live.orders ? t("Best: %s", best) : t("From %s", best)) + " · " + t("%s on this page", offers.size()) + " · " + age + " · " + t("click shows it in the original");
+        if (Live.enchanted()) return t("%s of %s on this page are fully enchanted", here.stream().filter(o -> o.maxed().full()).count(), here.size()) + " · " + age;
+        String best = Money.format(here.getFirst().unit());
+        return (Live.orders ? t("Best: %s", best) : t("From %s", best)) + " · " + t("%s on this page", here.size()) + " · " + age + " · " + t("click shows it in the original");
     }
 
     private void right(Draw d, String s, int right, int ty, int color) {

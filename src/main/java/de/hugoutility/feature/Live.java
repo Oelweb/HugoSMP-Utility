@@ -26,8 +26,13 @@ import net.minecraft.world.item.ItemStack;
  * player; nothing repeats by itself, because the server forbids macros.
  */
 public final class Live {
-    /** @param remaining open amount of an order, -1 if unknown @param usual median, -1 with too few offers */
-    public record Offer(Slot slot, ItemStack stack, String key, String name, double unit, long remaining, double usual, EnchantMatch.Maxed maxed) {}
+    /** @param slot null for an offer on another page @param remaining open amount of an order, -1 if unknown @param usual median, -1 with too few offers */
+    public record Offer(Slot slot, ItemStack stack, String key, String name, double unit, long remaining, double usual, EnchantMatch.Maxed maxed) {
+        /** Stays the same while the list is read again and again. */
+        public Object id() {
+            return slot != null ? slot : key + "@" + unit + "x" + stack.getCount();
+        }
+    }
 
     private static final long TIMEOUT = 8000, PAUSE = 1000, JUST_NOW = 2 * 60_000;
     public static boolean orders;
@@ -42,7 +47,7 @@ public final class Live {
     public static String query = "";
     private static AbstractContainerScreen<?> page;
     private static boolean waiting;
-    private static long askedAt, readAt, loadedAt;
+    private static long askedAt, readAt, loadedAt, searchedAt;
     private static List<Offer> offers = List.of();
     private static Slot markedSlot;
     private static String markedKey = "";
@@ -64,6 +69,7 @@ public final class Live {
         Item item = BuiltInRegistries.ITEM.stream().filter(i -> named(i, query)).findFirst().orElse(null);
         exact = item == null ? null : query;
         itemId = item == null ? null : BuiltInRegistries.ITEM.getKey(item).toString();
+        searchedAt = now;
         if (item != null) Sharing.lookUp(itemId, orders);
         expect(now);
         Copy.send(((orders ? "order " : "ah ") + query).strip());
@@ -129,13 +135,42 @@ public final class Live {
             double usual = e == null || PriceBook.samples(e, now, window) < 3 ? -1 : PriceBook.median(e, now, window);
             out.add(new Offer(slot, stack, ItemPrices.key(stack), ItemPrices.name(stack), orders ? order.unit() : listing.unit(), orders ? order.remaining() : -1, usual, maxed));
         }
+        if (itemId != null && !checking()) addElsewhere(out, now, window);
         Comparator<Offer> cheap = Comparator.comparingDouble(Offer::unit);
         out.sort(Comparator.comparingDouble((Offer o) -> -o.maxed.share()).thenComparing(orders ? cheap.reversed() : cheap));
         for (Offer o : out) {
-            if (enchanted() && !o.maxed.full()) continue;
+            if (o.slot == null || enchanted() && !o.maxed.full()) continue;
             if (best == null || (orders ? o.unit > best.unit : o.unit < best.unit)) best = new Best(o.unit, pageNumber);
         }
         return offers = out;
+    }
+
+    /** What the bot, other players or an earlier page showed since shortly before this search, without what is on the open page. */
+    private static void addElsewhere(List<Offer> out, long now, long window) {
+        List<Offer> here = List.copyOf(out);
+        Config.prices.items.forEach((key, e) -> {
+            if (!PriceBook.same(itemId, true, key)) return;
+            EnchantMatch.Maxed maxed = enchanted() ? ItemPrices.maxed(ItemPrices.icon(itemId), key) : EnchantMatch.Maxed.NONE;
+            if (enchanted() && maxed.count() == 0) return;
+            double usual = PriceBook.samples(e, now, window) < 3 ? -1 : PriceBook.median(e, now, window);
+            Map<Object, Offer> found = new LinkedHashMap<>();
+            if (orders) e.orders.stream().filter(o -> now - o.seen <= recent(now) && o.remaining != 0).map(o -> elsewhere(key, 1, o.unit, o.remaining, usual, maxed)).forEach(o -> found.put(o.id(), o));
+            else e.listings.stream().filter(l -> now - l.seen <= recent(now)).map(l -> elsewhere(key, l.count, l.unit, -1, usual, maxed)).forEach(o -> found.put(o.id(), o));
+            for (Offer o : found.values()) {
+                if (here.stream().noneMatch(h -> h.key.equals(key) && Math.abs(h.unit - o.unit) <= o.unit / 1000 && (orders || h.stack.getCount() == o.stack.getCount()))) out.add(o);
+            }
+        });
+    }
+
+    private static Offer elsewhere(String key, int count, double unit, long remaining, double usual, EnchantMatch.Maxed maxed) {
+        ItemStack stack = ItemPrices.icon(itemId);
+        stack.setCount(count);
+        return new Offer(null, stack, key, ItemPrices.nameOf(key), unit, remaining, usual, maxed);
+    }
+
+    /** Counts from the search on, so that nothing disappears while somebody reads the list. */
+    private static long recent(long now) {
+        return now - searchedAt + JUST_NOW;
     }
 
     /** Best price of all pages opened in this search, -1 without one. With the enchantment filter only complete items count. */
@@ -149,8 +184,8 @@ public final class Live {
         PriceBook.Entry all = Config.prices.find(itemId, true);
         if (all == null) return -1;
         long now = System.currentTimeMillis();
-        PriceBook.Order order = PriceBook.bestOrder(all, now, JUST_NOW);
-        double price = !orders ? PriceBook.low(all, now, JUST_NOW) : order == null ? -1 : order.unit;
+        PriceBook.Order order = PriceBook.bestOrder(all, now, recent(now));
+        double price = !orders ? PriceBook.low(all, now, recent(now)) : order == null ? -1 : order.unit;
         return price > 0 && (best == null || (orders ? price > best.unit : price < best.unit)) ? price : -1;
     }
 
