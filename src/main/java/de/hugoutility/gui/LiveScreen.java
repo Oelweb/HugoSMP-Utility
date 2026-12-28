@@ -181,8 +181,13 @@ public final class LiveScreen extends BaseScreen {
             d.clipped(ItemPrices.enchantmentName(e.getKey()) + (there && e.getValue() > 1 ? " " + e.getValue() : ""), dx + 6, cy + (row - 9) / 2, dw - font.width(state) - 18, there ? Theme.TEXT : Theme.MUTED);
             cy += row;
         }
-        if (o.slot() == null) button(d, dx, by, dw, 18, Live.target() != null && o.id().equals(Live.target().id()) ? t("Keep looking") : t("Go to the offer"), true, mx, my, () -> goTo(o));
-        else if (Live.open()) button(d, dx, by, dw, 18, Live.orders ? t("Show the order") : t("Show in the AH"), true, mx, my, () -> Live.show(o));
+        // Also when the server closed the page in the meantime.
+        if (away(o)) button(d, dx, by, dw, 18, Live.target() != null && o.id().equals(Live.target().id()) ? t("Keep looking") : t("Go to the offer"), true, mx, my, () -> goTo(o));
+        else button(d, dx, by, dw, 18, Live.orders ? t("Show the order") : t("Show in the AH"), true, mx, my, () -> Live.show(o));
+    }
+
+    private static boolean away(Live.Offer o) {
+        return o.slot() == null || !Live.open();
     }
 
     private void drawRows(Draw d, List<Live.Offer> offers, int lx, int ly, int lw, int lh, boolean beside, int mx, int my) {
@@ -196,7 +201,7 @@ public final class LiveScreen extends BaseScreen {
             int ry = ly + i * ROW - shown;
             boolean hover = hit(lx, ry, lw, ROW - 1, mx, my, () -> {
                 if (beside) selected = o.id();
-                else if (o.slot() == null) goTo(o);
+                else if (away(o)) goTo(o);
                 else Live.show(o);
             });
             Theme.row(d, lx, ry, lw, ROW - 2, anim.to("row" + i, hover || beside && o.id().equals(selected)));

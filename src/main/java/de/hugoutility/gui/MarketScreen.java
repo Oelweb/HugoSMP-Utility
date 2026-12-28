@@ -613,7 +613,7 @@ public final class MarketScreen extends BaseScreen {
         long alerts = alertsHere().size();
         int bw = (lw - 6) / 3, by = bottom - (beside ? 58 : 40);
         String[] titles = {alerts > 0 ? t("Alerts (%s)", alerts) : t("Set alert"), want() == null ? t("Add to list") : t("On the list"), t("Live search"), beside ? t("In the AH") : t("Find in AH"), beside ? t("Orders") : t("Find orders"), "hugosmp.net"};
-        List<Runnable> actions = List.of(() -> open(Page.ALERT, selected, null), () -> go(Page.WANT), () -> live(ItemPrices.searchTerm(selected)), () -> Copy.send("ah " + ItemPrices.searchTerm(selected)), () -> Copy.send("order " + ItemPrices.searchTerm(selected)), this::website);
+        List<Runnable> actions = List.of(() -> open(Page.ALERT, selected, null), () -> go(Page.WANT), () -> live(ItemPrices.searchTerm(selected)), () -> find(false), () -> find(true), this::website);
         for (int i = 0; i < titles.length; i++) {
             // Next to the list the first two share a row, and the live search gets one of its own.
             if (beside && i < 2) button(d, lx + i * (half() + 3), by, half(), 16, titles[i], false, mx, my, actions.get(i));
@@ -621,6 +621,10 @@ public final class MarketScreen extends BaseScreen {
             else button(d, lx + i % 3 * (bw + 3), by + (beside ? 36 : i / 3 * 18), bw, 16, titles[i], !beside && i == 0, mx, my, actions.get(i));
         }
         drawChart(d, e, lx, cy, lw, by - 5 - cy);
+    }
+
+    private void find(boolean orders) {
+        Live.find(selected, anyVariant(selected), orders);
     }
 
     private void live(String name) {
@@ -669,7 +673,7 @@ public final class MarketScreen extends BaseScreen {
             editing = null;
             go(Page.ITEM);
         });
-        button(d, lx + half() + 3, bottom - 22, half(), 16, t("Find in AH"), false, mx, my, () -> Copy.send("ah " + ItemPrices.searchTerm(selected)));
+        button(d, lx + half() + 3, bottom - 22, half(), 16, t("Find in AH"), false, mx, my, () -> find(false));
     }
 
     /** One row per enchantment with its levels; clicking a chosen level again removes it. */

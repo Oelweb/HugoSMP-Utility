@@ -1,5 +1,7 @@
 package de.hugoutility.feature;
 
+import static de.hugoutility.core.Lang.t;
+
 import de.hugoutility.compat.Compat;
 import de.hugoutility.core.Config;
 import de.hugoutility.core.Modules;
@@ -50,16 +52,19 @@ public final class Live {
     private static String exact, itemId, meant;
     /** Item with enchantments that was searched for, otherwise null. */
     private static Wish wish;
-    /** Offer from another page the player wants to get to, and whether the search is already narrowed down to it. */
+    /** Offer the player wants to get to. */
     private static Offer target;
-    private static boolean narrowed;
+    /** What the server was last searched for. */
+    private static String term = "";
+    /** The last click came too early and is carried out once the pause is over. */
+    private static boolean delayed;
     public static String query = "";
     private static AbstractContainerScreen<?> page;
     private static boolean waiting;
     private static long askedAt, readAt, loadedAt, searchedAt;
     private static List<Offer> offers = List.of();
-    private static Slot markedSlot;
     private static String markedKey = "";
+    private static double markedUnit;
     /** Price check of a chest: its items, and what still has to be searched. */
     private static List<ItemStack> checked = List.of(), queue = List.of();
     private static int done;
@@ -80,41 +85,83 @@ public final class Live {
         wish = item != null ? null : ItemPrices.wish(query);
         itemId = item != null ? BuiltInRegistries.ITEM.getKey(item).toString() : wish != null ? wish.item() : null;
         target = null;
-        narrowed = false;
         meant = itemId != null ? null : Typo.closest(query, BuiltInRegistries.ITEM.stream().flatMap(i -> Stream.of(Language.getInstance().getOrDefault(i.getDescriptionId()), Copy.translate(i.getDescriptionId()))).toList());
         searchedAt = now;
         if (itemId != null) Sharing.lookUp(wish == null ? itemId : wish.key(), orders);
         expect(now);
-        Copy.send(((orders ? "order " : "ah ") + (wish == null ? query : ItemPrices.searchTerm(wish.key()))).strip());
+        term = wish == null ? query : ItemPrices.searchTerm(wish.key());
+        Copy.send(((orders ? "order " : "ah ") + term).strip());
         return true;
     }
 
     /**
-     * One step towards an offer on another page: first search for exactly this variant, then sort by price, then turn the page.
+     * One step towards an offer that is not on the open page: first search for exactly this variant, then sort by price, then turn the page.
      * Every step is one click of the player. Once the offer is there, its page opens by itself with the offer marked.
      */
     public static void goTo(Offer offer) {
         long now = System.currentTimeMillis();
-        if (now - askedAt < PAUSE) return;
+        boolean started = target != null && same(target, offer);
         target = offer;
-        if (!narrowed || !open()) {
+        delayed = now - askedAt < PAUSE || open() && age() < PAUSE; // The offers appear a moment after the window.
+        // The offer may be on an earlier page than the open one.
+        if (!started && pageNumber != 1) term = "";
+        if (delayed) return;
+        String wanted = ItemPrices.searchTerm(offer.key);
+        if (!open() || !term.equalsIgnoreCase(wanted)) {
             close();
             best = null;
             pageNumber = 1;
-            narrowed = true;
+            term = wanted;
             expect(now);
-            Copy.send((orders ? "order " : "ah ") + ItemPrices.searchTerm(offer.key));
+            Copy.send((orders ? "order " : "ah ") + wanted);
             return;
         }
+        boolean sorted = false;
         for (Slot s : lastRow()) {
-            if (LoreParser.sorted(s.getItem().getHoverName().getString(), ItemPrices.lore(s.getItem()), orders) != 0) continue;
+            int order = LoreParser.sorted(s.getItem().getHoverName().getString(), ItemPrices.lore(s.getItem()), orders);
+            sorted |= order == 1;
+            if (order != 0) continue;
             expect(now);
             pageNumber = 1;
             Market.onCommand(orders ? "order" : "ah");
             Compat.click(page.getMenu().containerId, s.index);
             return;
         }
+        if (sorted && passed(offer) || lastPage()) {
+            target = null;
+            forget(offer);
+            Toasts.info(t("This offer is gone"));
+            return;
+        }
         turn(1);
+    }
+
+    /** The button for the next page stays even on the last one, but that one is not full. */
+    private static boolean lastPage() {
+        List<Slot> chest = chest();
+        return !canTurn(1) || chest.subList(0, Math.max(0, chest.size() - 9)).stream().anyMatch(s -> s.getItem().isEmpty());
+    }
+
+    /** The best price comes first, so an offer cannot follow after a worse one. */
+    private static boolean passed(Offer offer) {
+        return chest().stream().map(Slot::getItem).anyMatch(s -> {
+            List<String> lore = ItemPrices.lore(s);
+            if (orders) {
+                LoreParser.Order o = LoreParser.order(lore);
+                return o != null && o.unit() < offer.unit * 0.999;
+            }
+            // Whether the server sorts by the whole price or by each is unknown, so both have to be worse.
+            LoreParser.Listing l = LoreParser.listing(lore, s.getCount());
+            return l != null && l.unit() > offer.unit * 1.001 && l.total() > offer.unit * offer.stack.getCount() * 1.001;
+        });
+    }
+
+    private static void forget(Offer offer) {
+        PriceBook.Entry e = Config.prices.items.get(offer.key);
+        if (e == null) return;
+        if (orders) e.orders.removeIf(o -> o.unit == offer.unit);
+        else e.listings.removeIf(l -> l.unit == offer.unit && l.count == offer.stack.getCount());
+        readAt = 0;
     }
 
     /** Offer the player is on the way to, or null. */
@@ -174,6 +221,7 @@ public final class Live {
     /** Best price first. */
     public static List<Offer> offers() {
         long now = System.currentTimeMillis(), window = ItemPrices.window();
+        if (delayed && target != null) goTo(target);
         if (!open() || now - readAt < 250) return offers;
         readAt = now;
         List<Offer> out = new ArrayList<>();
@@ -316,12 +364,37 @@ public final class Live {
     private static void mark(Offer offer) {
         waiting = false;
         target = null;
-        markedSlot = offer == null ? null : offer.slot;
         markedKey = offer == null ? "" : offer.key;
+        markedUnit = offer == null ? 0 : offer.unit;
     }
 
+    /** By its price instead of its slot, because the offers move up when something is sold. */
     static boolean marked(Slot slot) {
-        return slot == markedSlot && ItemPrices.key(slot.getItem()).equals(markedKey);
+        ItemStack stack = slot.getItem();
+        if (markedKey.isEmpty() || stack.isEmpty() || !ItemPrices.key(stack).equals(markedKey)) return false;
+        List<String> lore = ItemPrices.lore(stack);
+        LoreParser.Listing listing = LoreParser.listing(lore, stack.getCount());
+        LoreParser.Order order = LoreParser.order(lore);
+        return listing != null && near(listing.unit()) || order != null && near(order.unit());
+    }
+
+    private static boolean near(double unit) {
+        return Math.abs(unit - markedUnit) <= markedUnit / 1000;
+    }
+
+    /** Searches in the original window and marks the best offer known so far. */
+    public static void find(String key, boolean any, boolean orders) {
+        long now = System.currentTimeMillis();
+        markedKey = "";
+        Config.prices.items.forEach((k, e) -> {
+            if (!PriceBook.same(key, any, k)) return;
+            PriceBook.Order order = PriceBook.bestOrder(e, now, ItemPrices.window());
+            double unit = !orders ? PriceBook.low(e, now, ItemPrices.window()) : order == null ? -1 : order.unit;
+            if (unit <= 0 || !markedKey.isEmpty() && (orders ? unit <= markedUnit : unit >= markedUnit)) return;
+            markedKey = k;
+            markedUnit = unit;
+        });
+        Copy.send((orders ? "order " : "ah ") + ItemPrices.searchTerm(key));
     }
 
     /** Our window is not a container for the game, so the server has to be told. */
