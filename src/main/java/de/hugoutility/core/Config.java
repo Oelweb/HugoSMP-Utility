@@ -133,6 +133,9 @@ public final class Config {
                 m.favorite = mo.has("favorite") && mo.get("favorite").getAsBoolean();
                 loadSettings(m, mo);
             }
+            // Up to 1.12 /tpaccept opened the chat. Only an unchanged list gets the new default.
+            if (!old && o.get("version").getAsInt() < 3 && Modules.COMMANDS_LIST.value.equals("/ah, /order, /home, /rtp, /tpa ?, /tpaccept ?, /sell, /shop, /worth, /spawn, /clan home, /settings"))
+                Modules.COMMANDS_LIST.value = Modules.COMMANDS_LIST.value.replace("/tpaccept ?", "/tpaccept");
             if (o.has("general")) loadSettings(Modules.GENERAL, o.getAsJsonObject("general"));
             if (o.has("hud")) hud = GSON.fromJson(o.get("hud"), new TypeToken<TreeMap<String, double[]>>() {}.getType());
             if (o.has("alerts")) alerts = GSON.fromJson(o.get("alerts"), new TypeToken<ArrayList<Alert>>() {}.getType());
@@ -265,7 +268,7 @@ public final class Config {
 
     public static void save() {
         JsonObject o = new JsonObject();
-        o.addProperty("version", 2);
+        o.addProperty("version", 3);
         o.add("general", saveSettings(Modules.GENERAL));
         JsonObject modules = new JsonObject();
         for (Module m : Modules.ALL) {

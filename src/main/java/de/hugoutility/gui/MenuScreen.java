@@ -19,6 +19,7 @@ import de.hugoutility.feature.Toasts;
 import de.hugoutility.feature.Updater;
 import de.hugoutility.feature.Wallet;
 import de.hugoutility.logic.Circle;
+import de.hugoutility.logic.CommandList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -294,6 +295,7 @@ public final class MenuScreen extends BaseScreen {
             if (s == Modules.HUE && !Modules.COLOR.value.equals("Custom")) continue;
             cy = drawSetting(d, s, sx, cy, sw, top, height, mx, my) + 4;
         }
+        if (m == Modules.COMMANDS) cy = drawCommands(d, sx, cy, sw, mx, my);
         if (m == Modules.PLAYERS) {
             button(d, sx, cy, sw, 18, t("Open player list"), false, mx, my, () -> Compat.open(new PlayersScreen()));
             cy += 22;
@@ -312,6 +314,23 @@ public final class MenuScreen extends BaseScreen {
             cy += 28;
         }
         if (m == Modules.GENERAL) cy = drawOwnProfiles(d, sx, drawProfiles(d, sx, cy, sw, mx, my), sw, top, height, mx, my);
+        return cy;
+    }
+
+    /** One row per command: send it right away or open the chat. */
+    private int drawCommands(Draw d, int sx, int cy, int sw, int mx, int my) {
+        Setting.Text list = Modules.COMMANDS_LIST;
+        List<String> commands = CommandList.parse(list.value);
+        for (int i = 0; i < Math.min(commands.size(), CommandList.MAX); i++) {
+            int index = i;
+            boolean asks = CommandList.asks(commands.get(i));
+            d.fill(sx, cy, sw, 20, Theme.BLACK);
+            d.fill(sx + 1, cy + 1, sw - 2, 18, Theme.CARD);
+            d.clipped("/" + CommandList.plain(commands.get(i)), sx + 7, cy + 6, sw / 2 - 12, Theme.TEXT);
+            button(d, sx + sw / 2, cy + 2, sw / 2 - 2, 16, asks ? t("Open chat") : t("Send right away"), !asks, mx, my,
+                    () -> boxes.get(list).setValue(CommandList.toggle(list.value, index)));
+            cy += 22;
+        }
         return cy;
     }
 

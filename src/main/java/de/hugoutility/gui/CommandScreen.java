@@ -9,7 +9,7 @@ import de.hugoutility.compat.Draw;
 import de.hugoutility.core.Keys;
 import de.hugoutility.core.Modules;
 import de.hugoutility.feature.Copy;
-import java.util.Arrays;
+import de.hugoutility.logic.CommandList;
 import java.util.List;
 import net.minecraft.client.gui.screens.ChatScreen;
 import net.minecraft.client.input.KeyEvent;
@@ -17,9 +17,8 @@ import net.minecraft.client.input.MouseButtonEvent;
 
 /** Commands as a wheel: move the mouse in a direction and click. */
 public final class CommandScreen extends BaseScreen {
-    private static final int MAX = 12, W = 72, H = 18, DEAD_ZONE = 22;
-    private final List<String> commands = Arrays.stream(Modules.COMMANDS_LIST.value.split(","))
-            .map(s -> s.strip().replaceFirst("^/", "")).filter(s -> !s.isEmpty()).limit(MAX).toList();
+    private static final int W = 72, H = 18, DEAD_ZONE = 22;
+    private final List<String> commands = CommandList.parse(Modules.COMMANDS_LIST.value).stream().limit(CommandList.MAX).toList();
     private final long since = System.currentTimeMillis();
     private int selected = -1;
 
@@ -71,7 +70,7 @@ public final class CommandScreen extends BaseScreen {
             float out = Anim.since(since, i * 12, 200), hover = anim.to(i, i == selected);
             int bx = cx + (int) Math.round(Math.cos(angle(i)) * radiusX() * out), by = cy + (int) Math.round(Math.sin(angle(i)) * radiusY() * out);
             d.push(bx, by, (0.6f + 0.4f * out) * (1 + 0.12f * hover));
-            Theme.button(d, -W / 2, -H / 2, W, H, "/" + commands.get(i).replace("?", "…"), hover, hover);
+            Theme.button(d, -W / 2, -H / 2, W, H, "/" + CommandList.plain(commands.get(i)) + (CommandList.asks(commands.get(i)) ? " …" : ""), hover, hover);
             d.pop();
         }
         if (commands.isEmpty()) d.centered(t("No commands entered"), cx, cy + 34, Theme.MUTED);
@@ -85,8 +84,8 @@ public final class CommandScreen extends BaseScreen {
             return true;
         }
         String command = commands.get(i);
-        if (command.endsWith("?")) {
-            Compat.open(new ChatScreen("/" + command.substring(0, command.length() - 1).strip() + " ", false));
+        if (CommandList.asks(command)) {
+            Compat.open(new ChatScreen("/" + CommandList.plain(command) + " ", false));
         } else {
             onClose();
             Copy.send(command);

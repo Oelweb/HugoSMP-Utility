@@ -71,7 +71,7 @@ public final class Modules {
     public static final Setting.Bool WALLET_SELL = WALLET.bool("sell", "Show /sell income", true);
 
     public static final Module LOOKUP = module(MONEY, "lookup", "Player lookup", Items.PLAYER_HEAD, false, "Player stats",
-            "Look at a player and press the key: opens their stats.");
+            "Look at a player and press the key: sends the command with their name right away, without opening the chat.");
     public static final Setting.Key LOOKUP_KEY = LOOKUP.key("key", "Key", "key.keyboard.j");
     public static final Setting.Text LOOKUP_COMMAND = LOOKUP.text("command", "Command", "/stats");
 
@@ -130,10 +130,10 @@ public final class Modules {
 
     // Comfort
     public static final Module COMMANDS = module(COMFORT, "commands", "Command wheel", Items.COMMAND_BLOCK, false, "Commands in one click",
-            "Commands as a wheel around the mouse. The first 12 are shown. If an entry ends with ?, the chat opens so you can keep typing.");
+            "Commands as a wheel around the mouse. The first 12 are shown. For each one you choose below whether it is sent right away or opens the chat so you can keep typing.");
     public static final Setting.Key COMMANDS_KEY = COMMANDS.key("key", "Key", "key.keyboard.r");
     public static final Setting.Text COMMANDS_LIST = COMMANDS.text("list", "Commands (comma)",
-            "/ah, /order, /home, /rtp, /tpa ?, /tpaccept ?, /sell, /shop, /worth, /spawn, /clan home, /settings");
+            "/ah, /order, /home, /rtp, /tpa ?, /tpaccept, /sell, /shop, /worth, /spawn, /clan home, /settings");
 
     public static final Module STREAMER = module(COMFORT, "streamer", "Streamer mode", Items.ENDER_EYE, false, "Hides coords & money",
             "Hides coordinates (also in F3), your balance and optionally the scoreboard.");

@@ -204,6 +204,16 @@ class LogicTest {
     }
 
     @Test
+    void switchesSingleCommands() {
+        String list = "/ah, tpa ?,, /tpaccept ?, ?";
+        assertEquals(List.of("ah", "tpa ?", "tpaccept ?"), CommandList.parse(list));
+        assertEquals("/ah, /tpa ?, /tpaccept", CommandList.toggle(list, 2));
+        assertEquals("/ah ?, /tpa ?, /tpaccept ?", CommandList.toggle(list, 0));
+        assertEquals("tpa", CommandList.plain("tpa ?"));
+        assertEquals(List.of(), CommandList.parse(" , "));
+    }
+
+    @Test
     void recognizesEnderChests() {
         for (String title : List.of("Ender Chest", "Endertruhe", "§5ᴇɴᴅᴇʀᴄʜᴇѕᴛ".replace('ѕ', 's'), "Ender-Chest (Seite 1)", "ENDERCHEST #2")) assertTrue(LoreParser.enderChest(title), title);
         for (String title : List.of("Chest", "Truhe", "Shulker Box", "Ender")) assertFalse(LoreParser.enderChest(title), title);
