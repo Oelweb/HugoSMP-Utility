@@ -33,7 +33,7 @@ BOT_AWAY = 30  # Seconds without a word from the bot.
 WANT_RATE = 10  # Searches by the bot per minute and player.
 WANT_PAUSE = 30  # The same search again is pointless before that.
 MAX_WANTED = 20
-WANTED = re.compile(r"minecraft:[a-z0-9_]{1,60}")
+WANTED = re.compile(r"minecraft:[a-z0-9_]{1,60}(\|[a-z_]{1,40}=\d{1,2}(,[a-z_]{1,40}=\d{1,2}){0,11})?")
 PRICE_PAGE = 1000  # Prices in one answer.
 # Item, enchantments, potion. No free text, so that nobody can send names or messages this way.
 ITEM = re.compile(r"minecraft:[a-z0-9_]{1,60}(\|[a-z0-9_.:/-]{1,60}=\d{1,3}(,[a-z0-9_.:/-]{1,60}=\d{1,3}){0,40})?(\|minecraft:[a-z0-9_]{1,60})?")
@@ -221,7 +221,7 @@ class Service:
             del self.prices[first]
 
     def want(self, token, item, order):
-        """A player asks the bot to look something up. Only item IDs, because the bot types them into a command."""
+        """A player asks the bot to look something up. Only IDs of items and enchantments, because the bot types them into a command."""
         if not isinstance(item, str) or not WANTED.fullmatch(item) or type(order) is not bool:
             raise Problem(400, "bad_request")
         with self.lock:

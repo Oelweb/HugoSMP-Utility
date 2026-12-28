@@ -578,7 +578,7 @@ public final class MarketScreen extends BaseScreen {
         boolean running = Sharing.lookingUp();
         return buttonLeft(d, right, py + 12, running ? t("Searching…") : t("Refresh"), running, mx, my, () -> {
             if (Sharing.off()) Compat.open(ConsentScreen.prices(this));
-            else if (!running) Sharing.lookUp(itemId(selected), tab == Tab.ORDERS);
+            else if (!running) Sharing.lookUp(EnchantMatch.parse(selected).isEmpty() ? itemId(selected) : selected, tab == Tab.ORDERS);
         });
     }
 
@@ -613,7 +613,7 @@ public final class MarketScreen extends BaseScreen {
         long alerts = alertsHere().size();
         int bw = (lw - 6) / 3, by = bottom - (beside ? 58 : 40);
         String[] titles = {alerts > 0 ? t("Alerts (%s)", alerts) : t("Set alert"), want() == null ? t("Add to list") : t("On the list"), t("Live search"), beside ? t("In the AH") : t("Find in AH"), beside ? t("Orders") : t("Find orders"), "hugosmp.net"};
-        List<Runnable> actions = List.of(() -> open(Page.ALERT, selected, null), () -> go(Page.WANT), () -> live(Copy.itemName(icon)), () -> Copy.search("ah", icon), () -> Copy.search("order", icon), this::website);
+        List<Runnable> actions = List.of(() -> open(Page.ALERT, selected, null), () -> go(Page.WANT), () -> live(ItemPrices.searchTerm(selected)), () -> Copy.send("ah " + ItemPrices.searchTerm(selected)), () -> Copy.send("order " + ItemPrices.searchTerm(selected)), this::website);
         for (int i = 0; i < titles.length; i++) {
             // Next to the list the first two share a row, and the live search gets one of its own.
             if (beside && i < 2) button(d, lx + i * (half() + 3), by, half(), 16, titles[i], false, mx, my, actions.get(i));
@@ -669,7 +669,7 @@ public final class MarketScreen extends BaseScreen {
             editing = null;
             go(Page.ITEM);
         });
-        button(d, lx + half() + 3, bottom - 22, half(), 16, t("Find in AH"), false, mx, my, () -> Copy.search("ah", ItemPrices.icon(itemId(selected))));
+        button(d, lx + half() + 3, bottom - 22, half(), 16, t("Find in AH"), false, mx, my, () -> Copy.send("ah " + ItemPrices.searchTerm(selected)));
     }
 
     /** One row per enchantment with its levels; clicking a chosen level again removes it. */

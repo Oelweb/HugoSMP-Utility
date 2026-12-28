@@ -42,7 +42,7 @@ If you agree, the mod sends the prices on the pages of `/ah` and `/order` that y
 | Player name, UUID and hash of your login token | To check that a real Minecraft account is behind it | Until you delete it |
 | IP address | As above | As above |
 
-From version 1.22.0 on, looking an item up live or clicking **Refresh** also sends the ID of that item (for example `minecraft:elytra`). Our own bot account on HugoSMP then looks it up in `/ah` or `/order` and shares the prices with everyone who shares. The bot does not learn who asked. The request is kept in memory only until the bot has answered it, the count of your requests for one minute.
+From version 1.22.0 on, looking an item up live or clicking **Refresh** also sends the ID of that item (for example `minecraft:elytra`), with the enchantments you searched for. Our own bot account on HugoSMP then looks it up in `/ah` or `/order` and shares the prices with everyone who shares. The bot does not learn who asked. The request is kept in memory only until the bot has answered it, the count of your requests for one minute.
 
 Names of sellers and buyers are not sent, and other players do not see who saw a price. To stop, turn off **Market window → Share prices with other players**.
 

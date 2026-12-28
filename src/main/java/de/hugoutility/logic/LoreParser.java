@@ -90,6 +90,16 @@ public final class LoreParser {
         return NEXT.matcher(s).find() ? 1 : PREVIOUS.matcher(s).find() ? -1 : 0;
     }
 
+    /** Button that changes the order of the list. @return 1 if the best price is first, 0 if another order is on, -1 for any other item */
+    public static int sorted(String name, List<String> lore, boolean orders) {
+        if (!Money.clean(name).equalsIgnoreCase("Filter")) return -1;
+        for (String line : lore) {
+            String s = Money.clean(line).toLowerCase(Locale.ROOT);
+            if (s.contains(orders ? "geld pro item" : "niedrigster preis")) return s.startsWith(">") ? 1 : 0;
+        }
+        return -1;
+    }
+
     private static OptionalDouble afterLabel(String line) {
         OptionalDouble strict = Money.find(line);
         if (strict.isPresent()) return strict;

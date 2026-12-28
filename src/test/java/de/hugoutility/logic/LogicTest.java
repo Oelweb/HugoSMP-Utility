@@ -64,6 +64,18 @@ class LogicTest {
         assertEquals("Elytra", Typo.closest("Eyltra", List.of("Bow", "Elytra", "Diamond")));
         assertEquals("Diamond Sword", Typo.closest("dimond swrod", List.of("Diamond", "Diamond Sword")));
         assertNull(Typo.closest("bew", List.of("Bow")));
+        var items = java.util.Map.of("mace", "minecraft:mace", "diamondsword", "minecraft:diamond_sword", "diamond", "minecraft:diamond", "book", "minecraft:book");
+        var enchantments = java.util.Map.of("windburst", "wind_burst", "windstoß", "wind_burst", "density", "density", "vanishingcurse", "vanishing_curse");
+        for (String s : List.of("Windburst 3", "wind burst III", "Book Wind Burst 3", "windstoß 3")) assertEquals("minecraft:enchanted_book|wind_burst=3", Wish.parse(s, items, enchantments).key());
+        Wish mace = Wish.parse("Mace density 5 wind burst", items, enchantments);
+        assertEquals("minecraft:mace|density=5,wind_burst=0", mace.key());
+        assertTrue(mace.matches("minecraft:mace|density=5,unbreaking=3,wind_burst=1"));
+        assertFalse(mace.matches("minecraft:mace|density=4,wind_burst=1"));
+        assertEquals("minecraft:diamond_sword", Wish.parse("diamond sword vanishing curse", items, enchantments).item());
+        for (String s : List.of("mace", "mace foo", "", "windburst mace diamond")) assertNull(Wish.parse(s, items, enchantments));
+        assertEquals(1, LoreParser.sorted("Filter", List.of("Älteste Auktionen", "> Niedrigster Preis"), false));
+        assertEquals(0, LoreParser.sorted("Filter", List.of("> Neueste Orders", "Am meisten Geld pro Item"), true));
+        assertEquals(-1, LoreParser.sorted("Suche", List.of("> Niedrigster Preis"), false));
         assertNull(Typo.closest("Crossbow", List.of("Bow", "Elytra")));
     }
 

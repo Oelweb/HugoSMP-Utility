@@ -123,11 +123,20 @@ async function settle (bot, reader, isOrder, before) {
   return null
 }
 
-async function search (bot, reader, { order: isOrder, item }, report) {
+/** "minecraft:mace|wind_burst=3" → "Mace wind burst 3"; the search finds enchantments by the words of their ID. Null for anything unknown. */
+function term (bot, wanted) {
+  const [item, enchantments] = wanted.split('|')
   const name = bot.registry.itemsByName[item.replace('minecraft:', '')]?.displayName
-  if (!name) return 0
+  const parts = enchantments ? enchantments.split(',').map(e => e.split('=')) : []
+  if (!name || parts.some(([id]) => !/^[a-z_]+$/.test(id))) return null
+  return [name, ...parts.map(([id, level]) => id.replaceAll('_', ' ') + (level > 0 ? ' ' + level : ''))].join(' ')
+}
+
+async function search (bot, reader, { order: isOrder, item }, report) {
+  const command = term(bot, item)
+  if (!command) return 0
   const opened = event([[bot, 'windowOpen'], [bot, 'end']], ANSWER)
-  bot.chat(`/${isOrder ? 'order' : 'ah'} ${name}`)
+  bot.chat(`/${isOrder ? 'order' : 'ah'} ${command}`)
   await opened
   const twins = new Map(); let pages = 0
   let shown = bot.currentWindow && await settle(bot, reader, isOrder, '')
@@ -242,5 +251,5 @@ async function main () {
   }
 }
 
-module.exports = { Reader, connect, search, welcome }
+module.exports = { Reader, connect, search, term, welcome }
 if (require.main === module) main().catch(e => { console.error(e.message); process.exit(1) })

@@ -26,7 +26,7 @@ public final class LiveScreen extends BaseScreen {
     private final boolean first = !Live.open();
     private EditBox searchBox;
     /** Offer shown next to the list in the new design. */
-    private Object selected;
+    private Object selected = Live.target() == null ? null : Live.target().id();
     /** What is still possible on the shown item, looked up once per item. */
     private ItemStack maxedOf;
     private EnchantMatch.Maxed maxed = EnchantMatch.Maxed.NONE;
@@ -57,6 +57,11 @@ public final class LiveScreen extends BaseScreen {
     private void ask() {
         scroll = 0;
         Live.ask();
+    }
+
+    private void goTo(Live.Offer offer) {
+        scroll = 0;
+        Live.goTo(offer);
     }
 
     private void turn(int direction) {
@@ -176,8 +181,8 @@ public final class LiveScreen extends BaseScreen {
             d.clipped(ItemPrices.enchantmentName(e.getKey()) + (there && e.getValue() > 1 ? " " + e.getValue() : ""), dx + 6, cy + (row - 9) / 2, dw - font.width(state) - 18, there ? Theme.TEXT : Theme.MUTED);
             cy += row;
         }
-        if (o.slot() == null && Live.canTurn(1)) button(d, dx, by, dw, 18, t("Page") + " >", true, mx, my, () -> turn(1));
-        else if (Live.open()) button(d, dx, by, dw, 18, o.slot() == null ? t("Original") : Live.orders ? t("Show the order") : t("Show in the AH"), true, mx, my, () -> Live.show(o));
+        if (o.slot() == null) button(d, dx, by, dw, 18, Live.target() != null && o.id().equals(Live.target().id()) ? t("Keep looking") : t("Go to the offer"), true, mx, my, () -> goTo(o));
+        else if (Live.open()) button(d, dx, by, dw, 18, Live.orders ? t("Show the order") : t("Show in the AH"), true, mx, my, () -> Live.show(o));
     }
 
     private void drawRows(Draw d, List<Live.Offer> offers, int lx, int ly, int lw, int lh, boolean beside, int mx, int my) {
@@ -191,6 +196,7 @@ public final class LiveScreen extends BaseScreen {
             int ry = ly + i * ROW - shown;
             boolean hover = hit(lx, ry, lw, ROW - 1, mx, my, () -> {
                 if (beside) selected = o.id();
+                else if (o.slot() == null) goTo(o);
                 else Live.show(o);
             });
             Theme.row(d, lx, ry, lw, ROW - 2, anim.to("row" + i, hover || beside && o.id().equals(selected)));

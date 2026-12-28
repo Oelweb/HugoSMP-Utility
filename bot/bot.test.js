@@ -3,7 +3,7 @@ const assert = require('node:assert')
 const mc = require('minecraft-protocol')
 const nbt = require('prismarine-nbt')
 const registry = require('prismarine-registry')('1.21.11')
-const { connect, search, welcome } = require('./bot')
+const { connect, search, term, welcome } = require('./bot')
 
 const text = s => nbt.comp({ text: nbt.string(s) })
 const component = (type, data) => ({ type, data })
@@ -72,4 +72,12 @@ test('accepts teleport requests of the owner only', { timeout: 5000 }, async () 
   bot.emit('messagestr', request('Owner_1'))
   await new Promise(resolve => setTimeout(resolve, 1100))
   assert.deepEqual(sent, ['/tpaccept Owner_1 tpa'])
+})
+
+test('search words', () => {
+  const bot = { registry }
+  assert.equal(term(bot, 'minecraft:mace|density=5,wind_burst=3'), 'Mace density 5 wind burst 3')
+  assert.equal(term(bot, 'minecraft:enchanted_book|vanishing_curse=0'), 'Enchanted Book vanishing curse')
+  assert.equal(term(bot, 'minecraft:nothing'), null)
+  assert.equal(term(bot, 'minecraft:mace|a b=1'), null)
 })

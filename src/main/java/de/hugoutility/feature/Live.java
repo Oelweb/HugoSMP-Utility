@@ -8,6 +8,7 @@ import de.hugoutility.logic.LoreParser;
 import de.hugoutility.logic.Money;
 import de.hugoutility.logic.PriceBook;
 import de.hugoutility.logic.Typo;
+import de.hugoutility.logic.Wish;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -46,6 +47,11 @@ public final class Live {
     private static int pageNumber = 1;
     /** Name that was searched for, if it is the full name of an item; otherwise null. */
     private static String exact, itemId, meant;
+    /** Item with enchantments that was searched for, otherwise null. */
+    private static Wish wish;
+    /** Offer from another page the player wants to get to, and whether the search is already narrowed down to it. */
+    private static Offer target;
+    private static boolean narrowed;
     public static String query = "";
     private static AbstractContainerScreen<?> page;
     private static boolean waiting;
@@ -70,13 +76,53 @@ public final class Live {
         pageNumber = 1;
         Item item = BuiltInRegistries.ITEM.stream().filter(i -> named(i, query)).findFirst().orElse(null);
         exact = item == null ? null : query;
-        itemId = item == null ? null : BuiltInRegistries.ITEM.getKey(item).toString();
-        meant = item != null ? null : Typo.closest(query, BuiltInRegistries.ITEM.stream().flatMap(i -> Stream.of(Language.getInstance().getOrDefault(i.getDescriptionId()), Copy.translate(i.getDescriptionId()))).toList());
+        wish = item != null ? null : ItemPrices.wish(query);
+        itemId = item != null ? BuiltInRegistries.ITEM.getKey(item).toString() : wish != null ? wish.item() : null;
+        target = null;
+        narrowed = false;
+        meant = itemId != null ? null : Typo.closest(query, BuiltInRegistries.ITEM.stream().flatMap(i -> Stream.of(Language.getInstance().getOrDefault(i.getDescriptionId()), Copy.translate(i.getDescriptionId()))).toList());
         searchedAt = now;
-        if (item != null) Sharing.lookUp(itemId, orders);
+        if (itemId != null) Sharing.lookUp(wish == null ? itemId : wish.key(), orders);
         expect(now);
-        Copy.send(((orders ? "order " : "ah ") + query).strip());
+        Copy.send(((orders ? "order " : "ah ") + (wish == null ? query : ItemPrices.searchTerm(wish.key()))).strip());
         return true;
+    }
+
+    /**
+     * One step towards an offer on another page: first search for exactly this variant, then sort by price, then turn the page.
+     * Every step is one click of the player. Once the offer is there, its page opens by itself with the offer marked.
+     */
+    public static void goTo(Offer offer) {
+        long now = System.currentTimeMillis();
+        if (now - askedAt < PAUSE) return;
+        target = offer;
+        if (!narrowed || !open()) {
+            close();
+            best = null;
+            pageNumber = 1;
+            narrowed = true;
+            expect(now);
+            Copy.send((orders ? "order " : "ah ") + ItemPrices.searchTerm(offer.key));
+            return;
+        }
+        for (Slot s : lastRow()) {
+            if (LoreParser.sorted(s.getItem().getHoverName().getString(), ItemPrices.lore(s.getItem()), orders) != 0) continue;
+            expect(now);
+            pageNumber = 1;
+            Market.onCommand(orders ? "order" : "ah");
+            Compat.click(page.getMenu().containerId, s.index);
+            return;
+        }
+        turn(1);
+    }
+
+    /** Offer the player is on the way to, or null. */
+    public static Offer target() {
+        return target;
+    }
+
+    private static boolean same(Offer a, Offer b) {
+        return a.key.equals(b.key) && Math.abs(a.unit - b.unit) <= b.unit / 1000 && (orders || a.stack.getCount() == b.stack.getCount());
     }
 
     private static void expect(long now) {
@@ -132,7 +178,7 @@ public final class Live {
         List<Offer> out = new ArrayList<>();
         for (Slot slot : chest()) {
             ItemStack stack = slot.getItem();
-            if (stack.isEmpty() || exact != null && !named(stack.getItem(), exact)) continue;
+            if (stack.isEmpty() || exact != null && !named(stack.getItem(), exact) || wish != null && !wish.matches(ItemPrices.key(stack))) continue;
             List<String> lore = ItemPrices.lore(stack);
             LoreParser.Listing listing = orders ? null : LoreParser.listing(lore, stack.getCount());
             LoreParser.Order order = orders ? LoreParser.order(lore) : null;
@@ -142,6 +188,11 @@ public final class Live {
             PriceBook.Entry e = ItemPrices.entry(stack);
             double usual = e == null || PriceBook.samples(e, now, window) < 3 ? -1 : PriceBook.median(e, now, window);
             out.add(new Offer(slot, stack, ItemPrices.key(stack), ItemPrices.name(stack), orders ? order.unit() : listing.unit(), orders ? order.remaining() : -1, usual, maxed));
+        }
+        Offer arrived = target == null ? null : out.stream().filter(o -> same(o, target)).findFirst().orElse(null);
+        if (arrived != null) {
+            mark(arrived);
+            Compat.openNextTick(page);
         }
         if (itemId != null && !checking()) addElsewhere(out, now, window);
         Comparator<Offer> cheap = Comparator.comparingDouble(Offer::unit);
@@ -157,7 +208,7 @@ public final class Live {
     private static void addElsewhere(List<Offer> out, long now, long window) {
         List<Offer> here = List.copyOf(out);
         Config.prices.items.forEach((key, e) -> {
-            if (!PriceBook.same(itemId, true, key)) return;
+            if (!PriceBook.same(itemId, true, key) || wish != null && !wish.matches(key)) return;
             EnchantMatch.Maxed maxed = enchanted() ? ItemPrices.maxed(ItemPrices.icon(itemId), key) : EnchantMatch.Maxed.NONE;
             if (enchanted() && maxed.count() == 0) return;
             double usual = PriceBook.samples(e, now, window) < 3 ? -1 : PriceBook.median(e, now, window);
@@ -165,7 +216,7 @@ public final class Live {
             if (orders) e.orders.stream().filter(o -> now - o.seen <= recent(now) && o.remaining != 0).map(o -> elsewhere(key, 1, o.unit, o.remaining, usual, maxed)).forEach(o -> found.put(o.id(), o));
             else e.listings.stream().filter(l -> now - l.seen <= recent(now)).map(l -> elsewhere(key, l.count, l.unit, -1, usual, maxed)).forEach(o -> found.put(o.id(), o));
             for (Offer o : found.values()) {
-                if (here.stream().noneMatch(h -> h.key.equals(key) && Math.abs(h.unit - o.unit) <= o.unit / 1000 && (orders || h.stack.getCount() == o.stack.getCount()))) out.add(o);
+                if (here.stream().noneMatch(h -> same(h, o))) out.add(o);
             }
         });
     }
@@ -189,7 +240,7 @@ public final class Live {
     /** Best price on any page a moment ago, if it beats everything opened here; otherwise -1. */
     public static double elsewhere() {
         if (itemId == null || enchanted()) return -1;
-        PriceBook.Entry all = Config.prices.find(itemId, true);
+        PriceBook.Entry all = wish == null ? Config.prices.find(itemId, true) : Config.prices.find(wish::matches);
         if (all == null) return -1;
         long now = System.currentTimeMillis();
         PriceBook.Order order = PriceBook.bestOrder(all, now, recent(now));
@@ -222,12 +273,16 @@ public final class Live {
         return page.getMenu().slots.stream().filter(s -> s.container != Minecraft.getInstance().player.getInventory()).toList();
     }
 
+    private static List<Slot> lastRow() {
+        List<Slot> chest = chest();
+        return chest.subList(Math.max(0, chest.size() - 9), chest.size());
+    }
+
     /** The button of the server for the next (1) or previous (-1) page, or null. */
     private static Slot arrow(int direction) {
         if (!open()) return null;
-        List<Slot> chest = chest();
         // Only the last row, and nothing with a price: a listing may carry any name.
-        for (Slot s : chest.subList(Math.max(0, chest.size() - 9), chest.size())) {
+        for (Slot s : lastRow()) {
             ItemStack stack = s.getItem();
             if (stack.isEmpty() || LoreParser.page(stack.getHoverName().getString()) != direction) continue;
             List<String> lore = ItemPrices.lore(stack);
@@ -253,10 +308,15 @@ public final class Live {
     /** Back to the window of the server with the offer marked; buying stays a click there. */
     public static void show(Offer offer) {
         if (!open()) return;
+        mark(offer);
+        Compat.open(page);
+    }
+
+    private static void mark(Offer offer) {
         waiting = false;
+        target = null;
         markedSlot = offer == null ? null : offer.slot;
         markedKey = offer == null ? "" : offer.key;
-        Compat.open(page);
     }
 
     static boolean marked(Slot slot) {
@@ -276,6 +336,7 @@ public final class Live {
 
     public static void end() {
         checked = queue = List.of();
+        target = null;
         close();
     }
 

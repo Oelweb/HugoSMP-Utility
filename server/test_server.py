@@ -93,7 +93,7 @@ class ServerTest(unittest.TestCase):
         for wrong in ("", "nope", "k\u00e4y"):
             self.fails("forbidden", self.s.bot, wrong)
         self.assertEqual([], self.s.bot("key")["wanted"])
-        for bad in ("elytra", "minecraft:elytra x", "minecraft:elytra\n", None):
+        for bad in ("elytra", "minecraft:elytra x", "minecraft:elytra\n", "minecraft:elytra|mending", "minecraft:elytra|mending=1 x", None):
             self.fails("bad_request", self.s.want, a, bad, False)
         self.fails("login", self.s.want, "x", "minecraft:elytra", False)
         self.s.want(a, "minecraft:elytra", False)
@@ -103,6 +103,8 @@ class ServerTest(unittest.TestCase):
         self.assertEqual([], self.s.bot("key", [found], True)["wanted"])
         self.assertEqual([{"order": False, "item": "minecraft:elytra"}, {"order": True, "item": "minecraft:elytra"}], self.s.bot("key")["wanted"])
         self.assertEqual([], self.s.bot("key")["wanted"])
+        self.s.want(a, "minecraft:enchanted_book|wind_burst=3,mending=0", False)
+        self.assertEqual([{"order": False, "item": "minecraft:enchanted_book|wind_burst=3,mending=0"}], self.s.bot("key")["wanted"])
         answer = self.s.share(a)
         self.assertEqual(([found + [0]], True), (answer["prices"], answer["bot"]))
         self.now += BOT_AWAY

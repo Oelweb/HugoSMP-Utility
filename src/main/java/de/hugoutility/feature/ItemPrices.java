@@ -8,6 +8,7 @@ import de.hugoutility.core.Modules;
 import de.hugoutility.logic.EnchantMatch;
 import de.hugoutility.logic.Money;
 import de.hugoutility.logic.PriceBook;
+import de.hugoutility.logic.Wish;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -68,6 +69,28 @@ public final class ItemPrices {
 
     public static String enchantmentName(String id) {
         return Language.getInstance().getOrDefault("enchantment." + (id.contains(":") ? id.replace(':', '.') : "minecraft." + id), id);
+    }
+
+    /** What to type into the search of the server for exactly this variant. It finds enchantments by the words of their ID. */
+    public static String searchTerm(String key) {
+        StringBuilder term = new StringBuilder(Copy.searchName(icon(key.split("\\|")[0])));
+        EnchantMatch.parse(key).forEach((id, level) -> term.append(' ').append(id.replace('_', ' ')).append(level > 0 ? " " + level : ""));
+        return term.toString();
+    }
+
+    /** "mace wind burst 3" in the game language or English; null if it is something else. */
+    static Wish wish(String text) {
+        var level = Minecraft.getInstance().level;
+        if (level == null) return null;
+        Map<String, String> items = new HashMap<>(), enchantments = new HashMap<>();
+        BuiltInRegistries.ITEM.forEach(i -> {
+            String id = BuiltInRegistries.ITEM.getKey(i).toString();
+            for (String name : List.of(Language.getInstance().getOrDefault(i.getDescriptionId()), Copy.translate(i.getDescriptionId()), shortId(id))) items.put(Wish.plain(name), id);
+        });
+        level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).listElements().map(e -> shortId(e.getRegisteredName())).filter(id -> !id.contains(":")).forEach(id -> {
+            for (String name : List.of(enchantmentName(id), Copy.translate("enchantment.minecraft." + id), id)) enchantments.put(Wish.plain(name), id);
+        });
+        return Wish.parse(text, items, enchantments);
     }
 
     private static String shortId(String registered) {
