@@ -138,6 +138,8 @@ public final class Config {
                 if (!old) m.on = mo.get("on").getAsBoolean();
                 m.favorite = mo.has("favorite") && mo.get("favorite").getAsBoolean();
                 loadSettings(m, mo);
+                // Up to 1.25 the orders were a choice instead of the AH.
+                if (m == Modules.INV_VALUE && mo.has("basis") && Lang.option(List.of("Best order"), mo.get("basis").getAsString()) != null) Modules.VALUE_AH.value = false;
             }
             // Up to 1.12 /tpaccept opened the chat. Only an unchanged list gets the new default.
             if (!old && o.get("version").getAsInt() < 3 && Modules.COMMANDS_LIST.value.equals("/ah, /order, /home, /rtp, /tpa ?, /tpaccept ?, /sell, /shop, /worth, /spawn, /clan home, /settings"))

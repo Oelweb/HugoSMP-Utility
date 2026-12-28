@@ -13,6 +13,7 @@ import de.hugoutility.logic.Money;
 import de.hugoutility.logic.PriceBook;
 import de.hugoutility.logic.PriceRule;
 import de.hugoutility.logic.SharedPrice;
+import de.hugoutility.logic.Worth;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -278,21 +279,27 @@ public final class Market {
             }
             if (e != null) {
                 double low = PriceBook.low(e, now, window);
-                if (low > 0) {
+                if (low > 0 && Modules.TOOLTIP_AH.value) {
                     add.add(line("AH: ", t("%s each", Money.format(low)) + " · " + age(now - PriceBook.lastSeen(e)), ChatFormatting.GREEN));
                     if (Modules.TOOLTIP_STACK.value && stack.getCount() > 1 && here == null) {
                         add.add(line("Stack: ", Money.format(low * stack.getCount()), ChatFormatting.GREEN));
                     }
                 }
                 PriceBook.Order o = PriceBook.bestOrder(e, now, window);
-                if (o != null && Modules.TOOLTIP_ORDER.value) add.add(line("Order: ", t("%s each", Money.format(o.unit)), ChatFormatting.LIGHT_PURPLE));
+                if (o != null && Modules.TOOLTIP_ORDER.value) add.add(line("Order: ", t("%s each", Money.format(o.unit)) + stackValue(stack, o.unit), ChatFormatting.LIGHT_PURPLE));
             }
+            double worth = Worth.of(ItemPrices.id(stack));
+            if (worth > 0 && here == null && Modules.TOOLTIP_SELL.value) add.add(line("/sell: ", t("%s each", Money.format(worth)) + stackValue(stack, worth), ChatFormatting.AQUA));
         }
         if (here == null && Modules.SELL_HELP.on) {
             double total = SellHelp.total(stack);
             if (total >= 1) add.add(line(t("Sell for: "), Money.format(total) + (stack.getCount() > 1 ? " (" + stack.getCount() + "x)" : ""), ChatFormatting.YELLOW));
         }
         lines.addAll(add);
+    }
+
+    private static String stackValue(ItemStack stack, double unit) {
+        return Modules.TOOLTIP_STACK.value && stack.getCount() > 1 ? " · " + stack.getCount() + "x " + Money.format(unit * stack.getCount()) : "";
     }
 
     private static Component line(String label, String value, ChatFormatting color) {

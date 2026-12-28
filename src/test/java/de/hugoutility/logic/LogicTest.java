@@ -276,6 +276,13 @@ class LogicTest {
     }
 
     @Test
+    void knowsWhatTheServerPays() {
+        assertEquals(25_000, Worth.of("minecraft:elytra"));
+        assertEquals(0.03, Worth.of("minecraft:cobblestone_slab"));
+        assertEquals(0, Worth.of("minecraft:bedrock"));
+    }
+
+    @Test
     void recognizesEnderChests() {
         for (String title : List.of("Ender Chest", "Endertruhe", "§5ᴇɴᴅᴇʀᴄʜᴇѕᴛ".replace('ѕ', 's'), "Ender-Chest (Seite 1)", "ENDERCHEST #2")) assertTrue(LoreParser.enderChest(title), title);
         for (String title : List.of("Chest", "Truhe", "Shulker Box", "Ender")) assertFalse(LoreParser.enderChest(title), title);

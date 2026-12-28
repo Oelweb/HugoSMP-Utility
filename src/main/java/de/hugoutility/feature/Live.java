@@ -2,6 +2,7 @@ package de.hugoutility.feature;
 
 import de.hugoutility.compat.Compat;
 import de.hugoutility.core.Config;
+import de.hugoutility.core.Modules;
 import de.hugoutility.gui.LiveScreen;
 import de.hugoutility.logic.EnchantMatch;
 import de.hugoutility.logic.LoreParser;
@@ -354,7 +355,7 @@ public final class Live {
         }
         queue = List.copyOf(items.values());
         done = 0;
-        orders = false;
+        orders = !Modules.VALUE_AH.value;
         Compat.open(screen);
         next();
     }

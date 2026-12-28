@@ -119,7 +119,7 @@ public final class Containers {
         d.text(text, x + 4, y + 2, other > 0 ? Theme.GREEN : Theme.MUTED);
         label = new int[] {x, y, w};
         if (!onLabel(mouseX, mouseY) || other <= 0 && UNKNOWN.isEmpty()) return;
-        hint(d, t("Click: check the current prices"), x + w, y + 13);
+        hint(d, t(searchable() ? "Click: check the current prices" : "Prices from /sell"), x + w, y + 13);
         if (!UNKNOWN.isEmpty()) hint(d, t("%s items without a known price", UNKNOWN.size()), x + w, y + 25);
     }
 
@@ -134,8 +134,13 @@ public final class Containers {
         return label != null && mx >= label[0] && mx < label[0] + label[2] && my >= label[1] && my < label[1] + 12;
     }
 
+    /** The prices of /sell are fixed, there is nothing to look up. */
+    private static boolean searchable() {
+        return (Modules.VALUE_AH.value || Modules.VALUE_ORDER.value) && (other > 0 || !UNKNOWN.isEmpty());
+    }
+
     private static boolean checkPrices(AbstractContainerScreen<?> screen, double mx, double my) {
-        if (!onLabel(mx, my) || other <= 0 && UNKNOWN.isEmpty()) return false;
+        if (!onLabel(mx, my) || !searchable()) return false;
         Live.check(screen.getMenu().slots.stream().filter(s -> s.container != Minecraft.getInstance().player.getInventory()).map(Slot::getItem).toList());
         return true;
     }

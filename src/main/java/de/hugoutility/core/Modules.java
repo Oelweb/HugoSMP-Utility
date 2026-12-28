@@ -43,9 +43,11 @@ public final class Modules {
     public static final Setting.Bool ORDERS_OWNED = MARKET.bool("owned", "Orders: only what I carry", false);
 
     public static final Module TOOLTIP = module(TRADE, "tooltip", "Price tooltip", Items.PAPER, true, "Prices right on the item",
-            "Shows AH price, stack value and best order on the item. In the AH you also see whether a listing is a good deal.");
+            "Shows AH price, stack value, best order and /sell price on the item. In the AH you also see whether a listing is a good deal.");
+    public static final Setting.Bool TOOLTIP_AH = TOOLTIP.bool("ah", "Show AH price", true);
     public static final Setting.Bool TOOLTIP_STACK = TOOLTIP.bool("stack", "Show stack value", true);
     public static final Setting.Bool TOOLTIP_ORDER = TOOLTIP.bool("order", "Show best order", true);
+    public static final Setting.Bool TOOLTIP_SELL = TOOLTIP.bool("sell", "Show /sell price", true);
 
     public static final Module GUARD = module(TRADE, "guard", "AH Guard", Items.SHIELD, false, "Prevents bad trades",
             "Stops the first click if you buy far too expensive or sell too cheap. A second click confirms.");
@@ -63,8 +65,11 @@ public final class Modules {
     public static final Setting.Text SELL_COMMAND = SELL_HELP.text("command", "Command (price is added)", "/ah sell");
 
     public static final Module INV_VALUE = module(TRADE, "inventory_value", "Inventory value", Items.BUNDLE, false, "Value of your items",
-            "Shows below inventories and chests what the contents are worth. Shulkers count with their contents.");
-    public static final Setting.Choice VALUE_BASIS = INV_VALUE.choice("basis", "Calculation", "AH median", "AH lowest price", "Best order");
+            "Shows below inventories and chests what the contents are worth. Shulkers count with their contents. The best of the chosen prices counts.");
+    public static final Setting.Bool VALUE_AH = INV_VALUE.bool("ah", "Count AH prices", true);
+    public static final Setting.Bool VALUE_ORDER = INV_VALUE.bool("order", "Count /order prices", true);
+    public static final Setting.Bool VALUE_SELL = INV_VALUE.bool("sell", "Count /sell prices", true);
+    public static final Setting.Choice VALUE_BASIS = INV_VALUE.choice("basis", "AH calculation", "AH median", "AH lowest price");
 
     // Money
     public static final Module WALLET = module(MONEY, "wallet", "Money Tracker", Items.GOLD_INGOT, false, "Income and money per hour",

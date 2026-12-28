@@ -9,6 +9,7 @@ import de.hugoutility.logic.EnchantMatch;
 import de.hugoutility.logic.Money;
 import de.hugoutility.logic.PriceBook;
 import de.hugoutility.logic.Wish;
+import de.hugoutility.logic.Worth;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -184,21 +185,25 @@ public final class ItemPrices {
     private static double unit(ItemStack stack, boolean box) {
         double exact = box ? 0 : unit(key(stack));
         // An enchanted item is worth at least as much as the plain one.
-        return exact > 0 ? exact : unit(id(stack));
+        double price = exact > 0 ? exact : unit(id(stack));
+        return Modules.VALUE_SELL.value ? Math.max(price, Worth.of(id(stack))) : price;
     }
 
     private static double unit(String key) {
         PriceBook.Entry e = Config.prices.items.get(key);
         if (e == null) return 0;
         long now = System.currentTimeMillis();
-        double usual = Config.prices.usual(key, now, window()), low = PriceBook.low(e, now, window());
-        PriceBook.Order order = PriceBook.bestOrder(e, now, window());
-        double price = switch (Modules.VALUE_BASIS.value) {
-            case "Best order" -> order == null ? usual : order.unit;
-            case "AH lowest price" -> low > 0 ? Math.min(low, usual) : usual;
-            default -> usual;
-        };
-        return price > 0 ? price : e.orders.stream().mapToDouble(o -> o.unit).max().orElse(0);
+        double ah = 0, ordered = 0;
+        if (Modules.VALUE_AH.value) {
+            double low = PriceBook.low(e, now, window());
+            ah = Config.prices.usual(key, now, window());
+            if (Modules.VALUE_BASIS.value.equals("AH lowest price") && low > 0) ah = Math.min(low, ah);
+        }
+        if (Modules.VALUE_ORDER.value) {
+            PriceBook.Order order = PriceBook.bestOrder(e, now, window());
+            ordered = order != null ? order.unit : e.orders.stream().mapToDouble(o -> o.unit).max().orElse(0);
+        }
+        return Math.max(ah, ordered);
     }
 
     /** Items without any price, also inside shulkers; an empty box does not matter. */

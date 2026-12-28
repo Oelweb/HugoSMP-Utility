@@ -69,7 +69,7 @@ The mod only knows prices you have seen yourself in `/ah` or `/order`, and it on
 
 ## Ender chest value
 The title row of your ender chest shows what everything in it is worth, shulkers with contents included. A **+** means that some items have no known price yet. Click the value to check the current prices: every click on **Next** searches one item in the AH, and the total updates as you go. Single joke offers far above the other prices do not count.
-How it is calculated (median, lowest price, best order) is set in the **Inventory value** module; the module itself can stay off.
+Which prices count is set in the **Inventory value** module: AH (median or lowest price), `/order` and `/sell`, each with its own switch. The best of them counts; the module itself can stay off. The `/sell` prices are those of `/worth`, without your multiplier.
 
 ## Shopping list
 **List** tab in the market window: search for an item, enter an amount and a maximum price. Items in your inventory and in shulkers inside it count.
