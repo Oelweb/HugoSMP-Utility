@@ -276,6 +276,13 @@ class LogicTest {
     }
 
     @Test
+    void recognizesTheLastPage() {
+        assertFalse(LoreParser.lastPage(54, i -> i >= 36 && i < 45), "the row above the buttons is always empty");
+        assertTrue(LoreParser.lastPage(54, i -> i >= 12 && i < 45));
+        assertFalse(LoreParser.lastPage(54, i -> i < 45), "still loading");
+    }
+
+    @Test
     void knowsWhatTheServerPays() {
         assertEquals(25_000, Worth.of("minecraft:elytra"));
         assertEquals(0.03, Worth.of("minecraft:cobblestone_slab"));

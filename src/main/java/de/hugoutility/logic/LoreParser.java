@@ -3,6 +3,7 @@ package de.hugoutility.logic;
 import java.util.List;
 import java.util.Locale;
 import java.util.OptionalDouble;
+import java.util.function.IntPredicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -88,6 +89,11 @@ public final class LoreParser {
     public static int page(String name) {
         String s = Money.clean(name).toLowerCase(Locale.ROOT);
         return NEXT.matcher(s).find() ? 1 : PREVIOUS.matcher(s).find() ? -1 : 0;
+    }
+
+    /** The button for the next page is always there. A page has 36 places for offers, below them an empty row and the buttons. */
+    public static boolean lastPage(int slots, IntPredicate empty) {
+        return slots == 54 && !empty.test(0) && empty.test(35);
     }
 
     /** Button that changes the order of the list. @return 1 if the best price is first, 0 if another order is on, -1 for any other item */

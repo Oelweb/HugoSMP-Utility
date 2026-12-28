@@ -32,11 +32,15 @@ import net.minecraft.world.item.ItemStack;
  * player; nothing repeats by itself, because the server forbids macros.
  */
 public final class Live {
-    /** @param slot null for an offer on another page @param remaining open amount of an order, -1 if unknown @param usual median, -1 with too few offers */
-    public record Offer(Slot slot, ItemStack stack, String key, String name, double unit, long remaining, double usual, EnchantMatch.Maxed maxed) {
+    /** @param slot null for an offer on another page @param remaining open amount of an order, -1 if unknown @param usual median, -1 with too few offers @param times equal offers in this row */
+    public record Offer(Slot slot, ItemStack stack, String key, String name, double unit, long remaining, double usual, EnchantMatch.Maxed maxed, int times) {
         /** Stays the same while the list is read again and again. */
         public Object id() {
             return slot != null ? slot : key + "@" + unit + "x" + stack.getCount();
+        }
+
+        private Offer again() {
+            return new Offer(slot, stack, key, name, unit, remaining, usual, maxed, times + 1);
         }
     }
 
@@ -139,7 +143,7 @@ public final class Live {
     /** The button for the next page stays even on the last one, but that one is not full. */
     private static boolean lastPage() {
         List<Slot> chest = chest();
-        return !canTurn(1) || chest.subList(0, Math.max(0, chest.size() - 9)).stream().anyMatch(s -> s.getItem().isEmpty());
+        return !canTurn(1) || LoreParser.lastPage(chest.size(), i -> chest.get(i).getItem().isEmpty());
     }
 
     /** The best price comes first, so an offer cannot follow after a worse one. */
@@ -170,7 +174,7 @@ public final class Live {
     }
 
     private static boolean same(Offer a, Offer b) {
-        return a.key.equals(b.key) && Math.abs(a.unit - b.unit) <= b.unit / 1000 && (orders || a.stack.getCount() == b.stack.getCount());
+        return a.key.equals(b.key) && near(a.unit, b.unit) && (orders || a.stack.getCount() == b.stack.getCount());
     }
 
     private static void expect(long now) {
@@ -236,7 +240,7 @@ public final class Live {
             if (enchanted() && maxed.count() == 0) continue;
             PriceBook.Entry e = ItemPrices.entry(stack);
             double usual = e == null || PriceBook.samples(e, now, window) < 3 ? -1 : PriceBook.median(e, now, window);
-            out.add(new Offer(slot, stack, ItemPrices.key(stack), ItemPrices.name(stack), orders ? order.unit() : listing.unit(), orders ? order.remaining() : -1, usual, maxed));
+            out.add(new Offer(slot, stack, ItemPrices.key(stack), ItemPrices.name(stack), orders ? order.unit() : listing.unit(), orders ? order.remaining() : -1, usual, maxed, 1));
         }
         Offer arrived = target == null ? null : out.stream().filter(o -> same(o, target)).findFirst().orElse(null);
         if (arrived != null) {
@@ -263,7 +267,7 @@ public final class Live {
             double usual = PriceBook.samples(e, now, window) < 3 ? -1 : PriceBook.median(e, now, window);
             Map<Object, Offer> found = new LinkedHashMap<>();
             if (orders) e.orders.stream().filter(o -> now - o.seen <= recent(now) && o.remaining != 0).map(o -> elsewhere(key, 1, o.unit, o.remaining, usual, maxed)).forEach(o -> found.put(o.id(), o));
-            else e.listings.stream().filter(l -> now - l.seen <= recent(now)).map(l -> elsewhere(key, l.count, l.unit, -1, usual, maxed)).forEach(o -> found.put(o.id(), o));
+            else e.listings.stream().filter(l -> now - l.seen <= recent(now)).map(l -> elsewhere(key, l.count, l.unit, -1, usual, maxed)).forEach(o -> found.merge(o.id(), o, (a, b) -> a.again()));
             for (Offer o : found.values()) {
                 if (here.stream().noneMatch(h -> same(h, o))) out.add(o);
             }
@@ -273,7 +277,7 @@ public final class Live {
     private static Offer elsewhere(String key, int count, double unit, long remaining, double usual, EnchantMatch.Maxed maxed) {
         ItemStack stack = ItemPrices.icon(itemId);
         stack.setCount(count);
-        return new Offer(null, stack, key, ItemPrices.nameOf(key), unit, remaining, usual, maxed);
+        return new Offer(null, stack, key, ItemPrices.nameOf(key), unit, remaining, usual, maxed, 1);
     }
 
     /** Counts from the search on, so that nothing disappears while somebody reads the list. */
@@ -375,11 +379,12 @@ public final class Live {
         List<String> lore = ItemPrices.lore(stack);
         LoreParser.Listing listing = LoreParser.listing(lore, stack.getCount());
         LoreParser.Order order = LoreParser.order(lore);
-        return listing != null && near(listing.unit()) || order != null && near(order.unit());
+        return listing != null && near(listing.unit(), markedUnit) || order != null && near(order.unit(), markedUnit);
     }
 
-    private static boolean near(double unit) {
-        return Math.abs(unit - markedUnit) <= markedUnit / 1000;
+    /** Equal apart from rounding; $74,990 and $75,000 are different offers. */
+    private static boolean near(double a, double b) {
+        return Math.abs(a - b) <= b / 1_000_000;
     }
 
     /** Searches in the original window and marks the best offer known so far. */

@@ -149,7 +149,7 @@ public final class LiveScreen extends BaseScreen {
         int count = o.stack().getCount(), cy = y + 38, by = y + h - 48;
         d.item(o.stack(), dx, cy, 24);
         d.clipped((count > 1 && !Live.orders ? count + "x " : "") + MarketScreen.plain(o.key(), o.name()), dx + 31, cy + 3, dw - 31, Theme.TEXT);
-        String about = o.slot() == null ? t("On another page") : maxed.full() ? "★ " + t("Fully enchanted") : maxed.total() > 0 ? t("%s of %s at the highest level", maxed.count(), maxed.total()) : amount(o);
+        String about = o.slot() == null ? t("On another page") + times(o) : maxed.full() ? "★ " + t("Fully enchanted") : maxed.total() > 0 ? t("%s of %s at the highest level", maxed.count(), maxed.total()) : amount(o);
         d.clipped(about, dx + 31, cy + 14, dw - 31, o.slot() == null || maxed.full() ? Theme.YELLOW : Theme.MUTED);
         cy += 33;
         String price = Money.format(o.unit());
@@ -219,7 +219,7 @@ public final class LiveScreen extends BaseScreen {
             }
             d.clipped((count > 1 && !Live.orders ? count + "x " : "") + MarketScreen.plain(o.key(), o.name()), lx + 29, ry + 3, space, Theme.TEXT);
             String maxed = o.maxed().total() == 0 ? "" : (o.maxed().full() ? "★ " + t("full") : t("%s of %s", o.maxed().count(), o.maxed().total())) + " · ";
-            d.clipped((o.slot() == null ? "» " : "") + maxed + MarketScreen.variant(o.key(), amount(o)), lx + 29, ry + 13, space, o.maxed().full() ? Theme.YELLOW : Theme.MUTED);
+            d.clipped((o.slot() == null ? "» " : "") + maxed + MarketScreen.variant(o.key(), amount(o)) + times(o), lx + 29, ry + 13, space, o.maxed().full() ? Theme.YELLOW : Theme.MUTED);
         }
         endClip(d);
         if (!offers.isEmpty()) return;
@@ -233,6 +233,11 @@ public final class LiveScreen extends BaseScreen {
                 ask();
             });
         } else if (!searching) d.centered(Live.loaded() && Sharing.lookingUp() ? t("Our bot is searching all pages…") : Live.loaded() && Live.canTurn(1) ? t("Try the next page") : Live.loaded() || Live.unanswered() ? t("Try another name") : t("Type an item and press Enter"), lx + lw / 2, ly + 42, Theme.MUTED);
+    }
+
+    /** Nobody shares more than ten equal offers. */
+    private static String times(Live.Offer o) {
+        return o.times() == 1 ? "" : " · " + t("%s offers", o.times() < 10 ? o.times() : "10+");
     }
 
     private static String amount(Live.Offer o) {
