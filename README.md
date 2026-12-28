@@ -42,6 +42,7 @@ In the tab list and above the head, ★ marks your friends and our logo marks ev
 Click a friend to write messages, wave, pin them or fill in your coordinates. You can set a status text and be "Do not disturb" or "Invisible". **Friends online** in the HUD category shows who is there.
 
 For this the mod connects to `hugoutility.oel.best` while you are in a world. That server stores your player name, your UUID, your friend list and when you were last online (not while you are invisible). Messages are stored there until they are delivered, at most 7 days, and are not end-to-end encrypted. Other players with the mod can see your name while you are online.
+The mod asks before it connects for the first time. **Friends → ⚙ → Delete my data** removes everything about you from the server.
 Mojang confirms that the account is yours; your access token goes only to Mojang. Turn the **Friends** module off and there is no connection and nobody sees you there. The server code is in [`server/`](server). Details: [privacy policy](PRIVACY.md).
 
 You can still write private tags and notes about any player under **Chat → Player notes**.

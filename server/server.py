@@ -68,6 +68,7 @@ class Service:
         self.db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         self.db.executescript("""
             PRAGMA journal_mode=WAL;
+            PRAGMA secure_delete=ON;
             CREATE TABLE IF NOT EXISTS users(uuid TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE, token TEXT NOT NULL UNIQUE);
             CREATE INDEX IF NOT EXISTS user_names ON users(name);
             CREATE TABLE IF NOT EXISTS friends(sender TEXT NOT NULL, target TEXT NOT NULL, accepted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(sender, target));
@@ -142,6 +143,18 @@ class Service:
             waiting = self.db.execute("SELECT m.id, u.name, m.text, m.wave, m.at FROM messages m JOIN users u ON u.uuid=m.sender WHERE m.target=? ORDER BY m.id LIMIT 20", (me,))
             messages = [{"id": i, "from": n, "text": t, "wave": bool(w), "at": a} for i, n, t, w, a in waiting]
             return {**self.state(me), "messages": messages}
+
+    def delete(self, token):
+        """Everything about this player, also the friendships and messages others see."""
+        with self.lock:
+            me = self.user(token)
+            self.db.execute("BEGIN")
+            for table in ("friends", "messages"):
+                self.db.execute(f"DELETE FROM {table} WHERE sender=? OR target=?", (me, me))
+            self.db.execute("DELETE FROM users WHERE uuid=?", (me,))
+            self.db.execute("COMMIT")
+            self.online.pop(me, None)
+        return {}
 
     def visible(self, uuid):
         o = self.online.get(uuid)
@@ -247,6 +260,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.service.login(body.get("name"), body.get("nonce"))
             case "/sync":
                 return self.service.sync(token, body.get("mode", "online"), body.get("status", ""), body.get("got", []))
+            case "/delete":
+                return self.service.delete(token)
             case "/message":
                 return self.service.message(token, body.get("to"), body.get("text", ""), body.get("wave", False))
             case "/friend":

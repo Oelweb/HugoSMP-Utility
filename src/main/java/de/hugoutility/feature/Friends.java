@@ -11,6 +11,7 @@ import de.hugoutility.HugoUtility;
 import de.hugoutility.compat.Compat;
 import de.hugoutility.core.Config;
 import de.hugoutility.core.Modules;
+import de.hugoutility.gui.ConsentScreen;
 import de.hugoutility.gui.FriendScreen;
 import de.hugoutility.logic.Circle;
 import java.io.IOException;
@@ -27,6 +28,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.User;
+import net.minecraft.client.gui.screens.TitleScreen;
 
 /**
  * Friends and who has the mod, from our own server (see server/ in the repository).
@@ -57,7 +59,7 @@ public final class Friends {
     // Only used on the game thread
     private static Circle circle = Circle.EMPTY;
     private static String problem;
-    private static boolean connected, syncing;
+    private static boolean connected, syncing, asked;
     private static long next;
     /** Received messages the server may delete now. */
     private static final List<Long> GOT = new ArrayList<>();
@@ -78,9 +80,61 @@ public final class Friends {
         return name != null && circle.userNames().contains(name.toLowerCase(Locale.ROOT));
     }
 
+    /** Turned on, but the player has not agreed yet. */
+    public static boolean asks() {
+        return Modules.FRIENDS.on && !Config.friendsAsked;
+    }
+
+    public static void answer(boolean on) {
+        Modules.FRIENDS.on = on;
+        Config.friendsAsked = true;
+        Config.save();
+    }
+
+    /** Once per start, on the title screen: nobody should be interrupted while playing. */
+    static void askOnce() {
+        if (asked || !asks() || !(Compat.screen() instanceof TitleScreen title)) return;
+        asked = true;
+        Compat.open(new ConsentScreen(title));
+    }
+
+    /** Removes everything about this account from the server and turns the friends off. */
+    public static void deleteData() {
+        Minecraft mc = Minecraft.getInstance();
+        User user = mc.getUser();
+        boolean before = Modules.FRIENDS.on;
+        Modules.FRIENDS.on = false; // Otherwise the next sync would sign in again.
+        THREAD.execute(() -> {
+            boolean done = false;
+            try {
+                // A new login, because the old one may have expired.
+                login(user);
+                post("/delete", new JsonObject());
+                token = null;
+                done = true;
+            } catch (AuthenticationException | IOException | InterruptedException | RuntimeException e) {
+                HugoUtility.LOG.warn("Friend data could not be deleted", e);
+            }
+            boolean deleted = done;
+            mc.execute(() -> {
+                if (!deleted) {
+                    Modules.FRIENDS.on = before;
+                    Toasts.warn(t("Not deleted: the friend server is not reachable"));
+                    return;
+                }
+                Config.talks.clear();
+                Config.pinned.clear();
+                Config.saveTalks();
+                Config.save();
+                Toasts.info(t("Your friend data is deleted"));
+            });
+        });
+    }
+
     /** Why there is no list right now, or null if everything works. */
     public static String problem() {
         if (!Modules.FRIENDS.on) return t("Turned off");
+        if (asks()) return t("Not turned on yet");
         if (problem != null) return t(problem);
         if (connected) return null;
         return Minecraft.getInstance().player == null ? t("Join a server first") : t("Connecting…");
@@ -91,7 +145,7 @@ public final class Friends {
     }
 
     public static void tick() {
-        if (!Modules.FRIENDS.on) {
+        if (!Modules.FRIENDS.on || asks()) {
             circle = Circle.EMPTY;
             problem = null;
             connected = false;
@@ -225,6 +279,10 @@ public final class Friends {
      * @param done only runs if the server accepted it
      */
     private static void send(String path, JsonObject body, String name, Runnable done) {
+        if (!Modules.FRIENDS.on || asks()) {
+            Toasts.info(problem());
+            return;
+        }
         Minecraft mc = Minecraft.getInstance();
         User user = mc.getUser();
         THREAD.execute(() -> {

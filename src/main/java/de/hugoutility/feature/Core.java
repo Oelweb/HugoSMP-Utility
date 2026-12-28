@@ -55,6 +55,7 @@ public final class Core implements Hooks {
     public void tick() {
         Lang.update();
         Keys.tick();
+        Friends.askOnce();
         if (Minecraft.getInstance().player == null) return;
         ticks++;
         Compat.tick();

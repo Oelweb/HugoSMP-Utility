@@ -351,6 +351,11 @@ public final class MenuScreen extends BaseScreen {
         hit(fx + fw - 30, cy - 2, 30, 18, mx, my, () -> Modules.FRIENDS.on = !Modules.FRIENDS.on);
         Theme.toggle(d, fx + fw - 24, cy + 3, anim.to("onfriends", Modules.FRIENDS.on));
         cy += 19;
+        if (Friends.asks()) {
+            d.centered(t("Friends need our server"), fx + fw / 2, cy + 26, Theme.TEXT);
+            button(d, fx + fw / 2 - 70, cy + 42, 140, 18, t("Read and decide"), true, mx, my, () -> Compat.open(new ConsentScreen(friends())));
+            return cy + 60;
+        }
 
         frameField(d, fx, cy, fw, getFocused() == friendName);
         placeBox(friendName, fx + 5, cy, top, height);
@@ -378,7 +383,12 @@ public final class MenuScreen extends BaseScreen {
             }
             cy += 6;
             for (Setting<?> s : Modules.FRIENDS.settings) cy = drawSetting(d, s, fx, cy, fw, top, height, mx, my) + 4;
-            return cy;
+            int half = (fw - 3) / 2;
+            button(d, fx, cy, half, 18, t("Privacy policy"), false, mx, my, () -> ConsentScreen.privacy(this));
+            button(d, fx + half + 3, cy, half, 18, t("Delete my data"), false, mx, my, () -> {
+                if (Market.confirmed("friend data", t("Delete your friends, messages and name from the server? Click again."))) Friends.deleteData();
+            });
+            return cy + 22;
         }
 
         List<String> friends = c.friends().stream().sorted(Comparator.comparing((Circle.Friend f) -> !Config.pinned.contains(f.name().toLowerCase(Locale.ROOT)))

@@ -51,6 +51,19 @@ class ServerTest(unittest.TestCase):
         self.s.friend(b, "remove", "Alex")
         self.assertEqual([], self.s.sync(b)["messages"])
 
+    def test_delete(self):
+        a, b = self.friends()
+        self.s.message(a, "Ben", "hi", False)
+        self.s.sync(a)
+        self.assertEqual({}, self.s.delete(a))
+        self.fails("login", self.s.sync, a)
+        state = self.s.sync(b)
+        self.assertEqual(([], [], ["Ben"]), (state["friends"], state["messages"], state["users"]))
+        for table in ("friends", "messages"):
+            self.assertEqual(0, self.s.db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])
+        self.fails("no_mod", self.s.friend, b, "add", "Alex")
+        self.assertEqual([], self.s.sync(self.login("Alex"))["friends"])  # Starts from zero
+
     def test_message_limits(self):
         a, b = self.friends()
         for _ in range(MESSAGE_RATE):

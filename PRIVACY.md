@@ -10,7 +10,7 @@ This policy covers the HugoUtility mod and its friends server at `hugoutility.oe
 Contact: [open an issue](https://github.com/Oelweb/HugoSMP-Utility/issues). Issues are public, so please do not post private information there. Just write that you have a privacy request.
 
 ## In short
-- Only the **Friends** module sends data about you to our server. It is on by default. Turn it off and the mod no longer connects to that server.
+- Only the **Friends** module sends data about you to our server. From version 1.18.0 on, the mod asks before it connects for the first time. Turn the module off and the mod no longer connects to that server.
 - No ads, no analytics, no tracking, no selling of data.
 - Your Minecraft access token is never sent to us.
 
@@ -18,7 +18,7 @@ Contact: [open an issue](https://github.com/Oelweb/HugoSMP-Utility/issues). Issu
 
 | Data | Why | How long |
 | --- | --- | --- |
-| Player name and UUID | To recognize you and show you to friends and other mod users | Until you ask for deletion |
+| Player name and UUID | To recognize you and show you to friends and other mod users | Until you delete it |
 | Hash of your login token | To keep you signed in | Replaced at every new login, otherwise until deletion |
 | Friends, open requests and when a friendship began | The friend list | Until one of you removes the other, or until deletion |
 | When you were last online | Shown to your friends; not updated while you are invisible | Until deletion |
@@ -26,11 +26,13 @@ Contact: [open an issue](https://github.com/Oelweb/HugoSMP-Utility/issues). Issu
 | Online state and status text | Shown to your friends | In memory only, gone shortly after you go offline |
 | IP address | To answer your request and to limit abuse | In memory only in our program, for a short time |
 
-The web server in front of our program may also keep technical access logs with IP address, time and requested address. They are used only for operation and security and kept only as long as needed for that.
+The web server in front of our program keeps technical logs with IP address, time and requested address. They are used only for operation and security. Access logs are deleted after about 5 weeks, error logs after about 11 weeks.
 
 Messages are encrypted on their way to the server, but not end-to-end. The operator could technically read messages that are still waiting for delivery.
 
 **Who can see it:** other players using the Friends module can see your name and UUID and that you are online, unless you are invisible. Only accepted friends see your status text and when you were last online. People you send a request to see your name.
+
+**Delete it yourself:** open **Friends → ⚙ → Delete my data** in the mod (from version 1.18.0 on). This removes your name, UUID, friends, requests and waiting messages from the friends server right away and turns the module off.
 
 ## What stays on your computer
 Settings, recorded market prices, alerts, the shopping list and your notes about players are saved only in your Minecraft folder. We do not receive them. Delete the `hugoutility` files in the `config` folder to remove them.
