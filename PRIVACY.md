@@ -1,0 +1,58 @@
+# Privacy policy
+
+Last updated: December 28, 2026
+
+This policy covers the HugoUtility mod and its friends server at `hugoutility.oel.best`. HugoUtility is a free community project. It is not run by HugoSMP, Mojang or Microsoft.
+
+## Who is responsible
+[Oelweb](https://github.com/Oelweb), who maintains this project and runs the friends server.
+
+Contact: [open an issue](https://github.com/Oelweb/HugoSMP-Utility/issues). Issues are public, so please do not post private information there. Just write that you have a privacy request.
+
+## In short
+- Only the **Friends** module sends data about you to our server. It is on by default. Turn it off and the mod no longer connects to that server.
+- No ads, no analytics, no tracking, no selling of data.
+- Your Minecraft access token is never sent to us.
+
+## What the friends server processes
+
+| Data | Why | How long |
+| --- | --- | --- |
+| Player name and UUID | To recognize you and show you to friends and other mod users | Until you ask for deletion |
+| Hash of your login token | To keep you signed in | Replaced at every new login, otherwise until deletion |
+| Friends, open requests and when a friendship began | The friend list | Until one of you removes the other, or until deletion |
+| When you were last online | Shown to your friends; not updated while you are invisible | Until deletion |
+| Messages and waves, including coordinates you choose to send | To deliver them | Until delivered; undelivered ones about 7 days |
+| Online state and status text | Shown to your friends | In memory only, gone shortly after you go offline |
+| IP address | To answer your request and to limit abuse | In memory only in our program, for a short time |
+
+The web server in front of our program may also keep technical access logs with IP address, time and requested address. They are used only for operation and security and kept only as long as needed for that.
+
+Messages are encrypted on their way to the server, but not end-to-end. The operator could technically read messages that are still waiting for delivery.
+
+**Who can see it:** other players using the Friends module can see your name and UUID and that you are online, unless you are invisible. Only accepted friends see your status text and when you were last online. People you send a request to see your name.
+
+## What stays on your computer
+Settings, recorded market prices, alerts, the shopping list and your notes about players are saved only in your Minecraft folder. We do not receive them. Delete the `hugoutility` files in the `config` folder to remove them.
+
+## Other services
+- **Mojang / Microsoft:** when you sign in to the friends server, your game confirms to Mojang that the account is yours, and our server asks Mojang for the result. [Privacy statement](https://privacy.microsoft.com/privacystatement)
+- **GitHub:** the mod looks for updates on GitHub and downloads them there. GitHub receives your IP address. [Privacy statement](https://docs.github.com/site-policy/privacy-policies/github-privacy-statement)
+
+These companies may process data outside the EU, including in the USA, under their own privacy policies. Links you open from the mod, such as hugosmp.net, are also covered by the policies of those sites.
+
+## Legal basis
+- Friend list, requests and messages: providing the function you use (Art. 6(1)(b) GDPR)
+- Showing who uses the mod, protection against abuse, access logs and updates: our legitimate interest in a working and secure mod (Art. 6(1)(f) GDPR)
+
+You do not have to provide any of this data. Without the Friends module, everything else in the mod still works.
+
+## Your rights
+You can ask for access to your data, a copy of it, correction, deletion or restriction, and you can **object to processing based on legitimate interest**. Contact us as described above. We may ask you to show that the Minecraft account is yours.
+
+You can also complain to a data protection authority, for example the one where you live.
+
+There is no automated decision-making or profiling.
+
+## Changes
+If the mod starts to process other data, this page is updated. Earlier versions are in the [history of this file](https://github.com/Oelweb/HugoSMP-Utility/commits/main/PRIVACY.md).
