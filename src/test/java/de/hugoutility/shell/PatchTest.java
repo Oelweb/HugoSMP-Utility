@@ -74,6 +74,29 @@ class PatchTest {
         }
     }
 
+    @Test
+    void leavesTheModsFolderAloneOnlyInOneClient() throws IOException {
+        Path mods = Files.createDirectories(dir.resolve("mods")), staging = Files.createDirectories(dir.resolve("staging"));
+        String end = "+26.3.jar", gui = "de/hugoutility/gui/A.class", mixin = "de/hugoutility/mixin/B.class";
+        Path own = jar("mods/hugoutility-1.2.0" + end, Map.of(gui, new byte[] {1}, mixin, new byte[] {1}));
+        Path older = jar("mods/hugoutility-1.1.0" + end, Map.of()), other = jar("mods/hugoutility-1.1.0+26.4.jar", Map.of());
+        Path stale = jar("staging/hugoutility-1.2.0" + end, Map.of()), waiting = jar("staging/hugoutility-1.9.0" + end, Map.of(gui, new byte[] {2}, mixin, new byte[] {1}));
+        Path newest = jar("staging/hugoutility-1.10.0" + end, Map.of(gui, new byte[] {3}, mixin, new byte[] {1}));
+        Files.createFile(dir.resolve(".oneclient-mods.json"));
+        assertEquals(newest, Store.cleanUp(own, staging, "1.2.0", "26.3"));
+        assertTrue(Files.exists(own) && Files.exists(other) && Files.exists(newest));
+        assertFalse(Files.exists(older) || Files.exists(stale) || Files.exists(waiting));
+        // Needs a restart: the jar has to be exchanged even there.
+        Path big = jar("staging/hugoutility-1.11.0" + end, Map.of(mixin, new byte[] {2}));
+        Store.cleanUp(own, staging, "1.2.0", "26.3");
+        assertTrue(Files.exists(mods.resolve(big.getFileName())) && !Files.exists(big));
+        // Every other launcher: the update moves to the mods folder.
+        Files.delete(dir.resolve(".oneclient-mods.json"));
+        Path next = jar("staging/hugoutility-1.12.0" + end, Map.of(gui, new byte[] {4}, mixin, new byte[] {1}));
+        assertNull(Store.cleanUp(own, staging, "1.2.0", "26.3"));
+        assertTrue(Files.exists(mods.resolve(next.getFileName())) && !Files.exists(next));
+    }
+
     /** Otherwise the game would keep calling the old version after an update in the running game. */
     @Test
     void fixedPartsNeverUseReplaceableOnes() throws IOException {

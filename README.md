@@ -14,6 +14,8 @@ Under **General** you can switch this to "Notify only" or "Off" and search for u
 
 **Early access:** while playing, **General → Update** can also install the update right away in the running game. Updates that change mixins, textures or the `shell` package still need a restart; the mod tells you so.
 
+The old jar is deleted after every update. OneClient keeps every replaced jar in its list as a switched off mod, so there the jar in the mods folder stays as it is and the update is loaded from `.hugoutility` in the game folder. Only updates that need a restart still replace the jar.
+
 ## Language
 The mod follows the game language: German if the game is German, English otherwise. You can choose the language yourself under **General → Language**.
 

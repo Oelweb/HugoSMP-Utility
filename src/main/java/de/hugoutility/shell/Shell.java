@@ -3,12 +3,9 @@ package de.hugoutility.shell;
 import de.hugoutility.HugoUtility;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.util.ArrayList;
-import java.util.List;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
 import net.fabricmc.loader.api.metadata.ModOrigin;
@@ -48,13 +45,32 @@ public final class Shell {
     }
 
     public static void start() {
-        cleanUp();
+        if (startUpdate()) return;
         try {
             hooks = create(Shell.class.getClassLoader());
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }
         hooks.start();
+    }
+
+    /** @return true if a newer version from our own folder is running now; without one the mods folder decides */
+    private static boolean startUpdate() {
+        Path own = jar();
+        if (own == null) return false;
+        try {
+            Path update = Store.cleanUp(own, STAGING, version(), minecraft());
+            if (update == null) return false;
+            Hooks next = create(new Patch(update, Shell.class.getClassLoader()));
+            version = Store.versionOf(update);
+            next.start();
+            hooks = next;
+            return true;
+        } catch (IOException | ReflectiveOperationException | RuntimeException | LinkageError e) {
+            HugoUtility.LOG.warn("Could not finish the update, starting the version in the mods folder", e);
+            version = VERSION[0];
+            return false;
+        }
     }
 
     private static Hooks create(ClassLoader loader) throws ReflectiveOperationException {
@@ -108,6 +124,7 @@ public final class Shell {
         Path own = jar(), update = staged;
         if (own == null || update == null) return;
         try {
+            if (Store.keeps(own, update)) return; // Loaded from our folder at the next start.
             Path program = STAGING.resolve(Swap.class.getName().replace('.', '/') + ".class");
             Files.createDirectories(program.getParent());
             try (InputStream in = Shell.class.getResourceAsStream("Swap.class")) {
@@ -120,36 +137,5 @@ public final class Shell {
         } catch (IOException e) {
             HugoUtility.LOG.warn("The update is installed at the next start instead", e);
         }
-    }
-
-    /** Finishes what {@link Swap} could not do, e.g. after a crash, and deletes older jars for the same Minecraft version. */
-    private static void cleanUp() {
-        Path own = jar();
-        if (own == null) return;
-        try {
-            if (Files.isDirectory(STAGING)) {
-                for (Path p : jars(STAGING)) {
-                    if (newer(versionOf(p), version())) Files.move(p, own.resolveSibling(p.getFileName()), StandardCopyOption.REPLACE_EXISTING);
-                    else Files.delete(p);
-                }
-            }
-            for (Path p : jars(own.getParent())) {
-                if (newer(version(), versionOf(p)) && !Files.isSameFile(p, own)) Files.delete(p);
-            }
-        } catch (IOException e) {
-            HugoUtility.LOG.warn("Could not clean up after the update", e);
-        }
-    }
-
-    private static List<Path> jars(Path folder) throws IOException {
-        try (DirectoryStream<Path> files = Files.newDirectoryStream(folder, "hugoutility-*+" + minecraft() + ".jar")) {
-            List<Path> out = new ArrayList<>();
-            for (Path p : files) if (versionOf(p).matches("\\d{1,5}(\\.\\d{1,5}){1,3}")) out.add(p);
-            return out;
-        }
-    }
-
-    private static String versionOf(Path jar) {
-        return jar.getFileName().toString().replaceFirst("^hugoutility-", "").split("\\+")[0];
     }
 }
