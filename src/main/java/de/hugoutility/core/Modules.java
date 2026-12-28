@@ -155,6 +155,7 @@ public final class Modules {
     public static final Setting.Bool ANIMATIONS = GENERAL.bool("animations", "Animations", true);
     public static final Setting.Choice LANGUAGE = GENERAL.choice("language", "Language", "Game language", "English", "Deutsch");
     public static final Setting.Choice UPDATES = GENERAL.choice("updates", "Updates", "Automatic", "Notify only", "Off");
+    public static final Setting.Choice DESIGN = GENERAL.choice("design", "Menu design", "New", "Classic");
     public static final Setting.Choice COLOR = GENERAL.choice("color", "Color", "Red", "Purple", "Blue", "Green", "Custom");
     public static final Setting.Num HUE = GENERAL.num("hue", "Hue", 320, 0, 360, 1, "°");
 

@@ -16,6 +16,7 @@ import net.minecraft.util.FormattedCharSequence;
 public final class ConsentScreen extends BaseScreen {
     private static final String TEXT = "Friends, their messages and the logo next to other players need our server. It stores your player name, your UUID, your friend list and when you were last online. "
             + "Other players with the mod can see that you are online.";
+    /** Null = the friend page of the menu. */
     private final Screen back;
 
     public ConsentScreen(Screen back) {
@@ -62,6 +63,6 @@ public final class ConsentScreen extends BaseScreen {
 
     @Override
     public void onClose() {
-        Compat.open(back);
+        Compat.open(back == null ? MenuScreen.friends() : back);
     }
 }

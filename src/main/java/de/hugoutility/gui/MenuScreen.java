@@ -36,9 +36,14 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
-/** Main menu: categories on the left, module cards or the settings of one module on the right. */
+/**
+ * Main menu: categories on the left, then the modules. The new design shows the settings of the selected module next to
+ * the list if there is space; the classic one has cards and opens the settings as a page.
+ */
 public final class MenuScreen extends BaseScreen {
     private static final int SIDE = 96, CARD_H = 46, GAP = 6;
+    /** New design: width of the module list, height of its rows, space for the search at the bottom. */
+    private static final int LIST = 152, ROW = 26, FOOT = 28;
     private static final int FAVORITES = -1;
 
     /** Position in Category.values() or FAVORITES. */
@@ -56,7 +61,9 @@ public final class MenuScreen extends BaseScreen {
     private Setting.Key binding;
     private long pageSince = System.currentTimeMillis();
     private int x, y, w, h, navH, scrollMax;
-    private double scroll, scrollShown;
+    private double scroll, scrollShown, listScroll;
+    private int listMax;
+    private long listSince = System.currentTimeMillis();
 
     public MenuScreen() {
         super("HugoUtility");
@@ -69,20 +76,22 @@ public final class MenuScreen extends BaseScreen {
 
     @Override
     protected void init() {
-        w = Math.min(width - 20, 460);
+        w = Math.min(width - 20, modern() ? 500 : 460);
         h = Math.min(height - 20, 272);
         x = (width - w) / 2;
         y = (height - h) / 2;
-        navH = Math.min(18, (h - 108) / (Module.Category.values().length + 3)); // Space between the title and the buttons at the bottom
-        search = addRenderableWidget(field(contentX() + 5, y + 15, contentWidth() - 10, t("Search module…")));
+        int rows = Module.Category.values().length + 3;
+        navH = modern() ? Math.min(19, (h - 70) / rows) : Math.min(18, (h - 108) / rows); // Space between the title and the buttons at the bottom
+        search = addRenderableWidget(modern() ? field(contentX() + 5, y + h - 19, searchWidth() - 10, t("Search…")) : field(contentX() + 5, y + 15, contentWidth() - 10, t("Search module…")));
         search.setValue(query);
         search.setResponder(s -> {
             query = s;
-            if (opened != null && !s.isEmpty()) show(null);
-            scroll = scrollShown = 0;
+            if (!s.isEmpty() && (split() ? !visible().contains(opened) : opened != null)) show(null);
+            scroll = scrollShown = listScroll = 0;
         });
         boxes.clear();
         profileName = friendName = null;
+        if (opened == null) opened = first();
         if (opened == null) return;
         if (opened == Modules.GENERAL) {
             profileName = addRenderableWidget(field(0, 0, settingWidth() - 92, t("Name for the new profile")));
@@ -123,6 +132,25 @@ public final class MenuScreen extends BaseScreen {
         d.fill(fx + 1, fy + 14, fw - 2, 1, Theme.mix(Theme.LINE, Theme.accent, anim.to("field" + fx + fw, focused)));
     }
 
+    private static boolean modern() {
+        return Modules.DESIGN.value.equals("New");
+    }
+
+    /** Is there space for the list and the settings next to each other? */
+    private boolean split() {
+        return modern() && w >= 440;
+    }
+
+    /** Friends and General have no module list. */
+    private static boolean fullPage() {
+        return opened == Modules.GENERAL || opened == Modules.FRIENDS;
+    }
+
+    /** With list and settings side by side something is always selected. */
+    private Module first() {
+        return split() ? visible().stream().filter(m -> m != Modules.FRIENDS).findFirst().orElse(null) : null;
+    }
+
     private int contentX() {
         return x + SIDE + 9;
     }
@@ -131,12 +159,24 @@ public final class MenuScreen extends BaseScreen {
         return w - SIDE - 18;
     }
 
+    private int searchWidth() {
+        return contentWidth() - 3 * footWidth() - 9;
+    }
+
+    private int footWidth() {
+        return split() ? 50 : 36;
+    }
+
+    private int settingX() {
+        return split() && !fullPage() ? contentX() + LIST + 15 : contentX();
+    }
+
     private int settingWidth() {
-        return Math.min(contentWidth(), 270);
+        return split() && !fullPage() ? contentWidth() - LIST - 15 : Math.min(contentWidth(), 270);
     }
 
     private void show(Module m) {
-        opened = m;
+        opened = m == null ? first() : m;
         binding = null;
         scroll = scrollShown = 0;
         pageSince = System.currentTimeMillis();
@@ -148,6 +188,8 @@ public final class MenuScreen extends BaseScreen {
     private void category(int index) {
         category = index;
         query = "";
+        listScroll = 0;
+        listSince = System.currentTimeMillis();
         show(null);
     }
 
@@ -156,6 +198,10 @@ public final class MenuScreen extends BaseScreen {
         boxes.values().forEach(b -> b.setVisible(false));
         if (profileName != null) profileName.setVisible(false);
         if (friendName != null) friendName.setVisible(false);
+        if (modern()) {
+            drawModern(d, mx, my);
+            return;
+        }
         Theme.window(d, x, y, w, h);
         drawSidebar(d, mx, my);
         frameField(d, contentX(), y + 11, contentWidth(), getFocused() == search);
@@ -167,11 +213,81 @@ public final class MenuScreen extends BaseScreen {
                 : drawSettings(d, top - (int) Math.round(scrollShown), top, height, mx, my);
         endClip(d);
         scrollMax = Math.max(0, bottom + (int) Math.round(scrollShown) - top - height);
-        if (scrollMax > 0) {
-            int bar = Math.max(12, height * height / (height + scrollMax));
-            d.fill(x + w - 5, top, 2, height, Theme.BLACK);
-            d.fill(x + w - 5, top + (int) ((height - bar) * scrollShown / scrollMax), 2, bar, Theme.accent);
+        scrollBar(d, x + w - 5, top, height, scrollShown, scrollMax);
+    }
+
+    private static void scrollBar(Draw d, int bx, int top, int height, double at, int max) {
+        if (max <= 0) return;
+        int bar = Math.max(12, height * height / (height + max));
+        d.fill(bx, top, 2, height, Theme.BLACK);
+        d.fill(bx, top + (int) ((height - bar) * Math.min(at, max) / max), 2, bar, Theme.accent);
+    }
+
+    // ---- New design ----
+
+    private void drawModern(Draw d, int mx, int my) {
+        d.fill(x - 1, y - 1, w + 2, h + 2, Theme.BLACK);
+        d.fill(x, y, w, h, 0xF7110C15);
+        d.clip(x, y, SIDE + 6, 60);
+        Theme.title(d, x + SIDE / 2 + 2, y + 9, 74);
+        d.unclip();
+        drawNav(d, y + 62, mx, my);
+
+        boolean full = fullPage(), split = split() && opened != null; // Nothing found or no favorites: the message gets all the space.
+        int cx = contentX(), top = y + 10, height = h - 10 - FOOT;
+        if (!full && (split || opened == null)) {
+            drawList(d, cx, top, split ? LIST : contentWidth(), height, mx, my);
+            if (split) d.fill(cx + LIST + 7, top, 1, height, Theme.LINE);
         }
+        if (opened != null) {
+            scroll = Math.clamp(scroll, 0, scrollMax);
+            scrollShown = anim.to("scroll", scroll, 0.4);
+            int sx = settingX();
+            beginClip(d, sx - 2, top, x + w - 7 - sx + 2, height);
+            int bottom = drawSettings(d, top - (int) Math.round(scrollShown), top, height, mx, my);
+            endClip(d);
+            scrollMax = Math.max(0, bottom + (int) Math.round(scrollShown) - top - height);
+            scrollBar(d, x + w - 5, top, height, scrollShown, scrollMax);
+        }
+
+        int fy = y + h - 23, bw = footWidth(), bx = cx + searchWidth() + 3;
+        frameField(d, cx, fy, searchWidth(), getFocused() == search);
+        button(d, bx, fy, bw, 16, "Live", false, mx, my, () -> Compat.open(new LiveScreen()));
+        button(d, bx + bw + 3, fy, bw, 16, t("Market"), false, mx, my, () -> Compat.open(new MarketScreen()));
+        button(d, bx + 2 * (bw + 3), fy, bw, 16, "HUD", false, mx, my, () -> Compat.open(new HudEditorScreen()));
+    }
+
+    private void drawList(Draw d, int lx, int top, int lw, int height, int mx, int my) {
+        List<Module> list = visible();
+        String title = !query.isBlank() ? t("Results") : category == FAVORITES ? t("Favorites") : t(Module.Category.values()[category].title);
+        d.text(title, lx, top + 4, Theme.TEXT);
+        if (!list.isEmpty()) d.clipped(t("%s of %s on", list.stream().filter(m -> m.on).count(), list.size()), lx + font.width(title) + 7, top + 4, lw - font.width(title) - 7, Theme.MUTED);
+        if (list.isEmpty()) {
+            boolean favorites = query.isBlank();
+            d.centered(favorites ? t("No favorites yet") : t("Nothing found"), lx + lw / 2, top + 50, Theme.TEXT);
+            if (favorites) d.centered(t("Click a star next to a name"), lx + lw / 2, top + 63, Theme.MUTED);
+            return;
+        }
+        int ly = top + 19, lh = height - 19;
+        listMax = Math.max(0, list.size() * ROW - 3 - lh);
+        listScroll = Math.clamp(listScroll, 0, listMax);
+        int shown = (int) Math.round(anim.to("list", listScroll, 0.4));
+        beginClip(d, lx, ly, lw, lh);
+        for (int i = 0; i < list.size(); i++) {
+            Module m = list.get(i);
+            int ry = ly + i * ROW - shown + Math.round(14 * (1 - Anim.since(listSince, i * 28, 190)));
+            float hover = anim.to("row" + m.id, hit(lx, ry, lw, ROW - 3, mx, my, () -> show(m))), on = anim.to("on" + m.id, m.on), selected = anim.to("selected" + m.id, m == opened);
+            d.fill(lx, ry, lw, ROW - 3, Theme.mix(0xFF19131D, Theme.HOVER, Math.max(selected, hover * 0.6f)));
+            d.item(new ItemStack(m.icon), lx + 5, ry + 4, 16);
+            boolean over = hit(lx + lw - 42, ry, 13, ROW - 3, mx, my, () -> m.favorite = !m.favorite);
+            boolean star = m.favorite || hover > 0.5f;
+            d.clipped(t(m.name), lx + 26, ry + 8, lw - (star ? 68 : 57), Theme.mix(Theme.MUTED, Theme.TEXT, 0.35f + 0.65f * Math.max(on, Math.max(hover, selected))));
+            if (star) d.text(m.favorite ? "★" : "☆", lx + lw - 39, ry + 8, m.favorite || over ? Theme.YELLOW : Theme.MUTED);
+            hit(lx + lw - 29, ry, 29, ROW - 3, mx, my, () -> m.on = !m.on);
+            Theme.toggle(d, lx + lw - 27, ry + 6, on);
+        }
+        endClip(d);
+        scrollBar(d, lx + lw + 2, ly, lh, shown, listMax);
     }
 
     // ---- Sidebar ----
@@ -183,14 +299,28 @@ public final class MenuScreen extends BaseScreen {
         Theme.title(d, x + SIDE / 2, y + 12, 78);
         d.unclip();
 
-        int count = Module.Category.values().length, navY = y + 66;
+        drawNav(d, y + 66, mx, my);
+        int half = (SIDE - 11) / 2;
+        button(d, x + 4, y + h - 40, SIDE - 8, 16, "Live", false, mx, my, () -> Compat.open(new LiveScreen()));
+        d.fill(x + SIDE / 2 - 20, y + h - 34, 4, 4, Theme.mix(Theme.RED, Theme.BLACK, Modules.ANIMATIONS.value ? 0.3f + 0.3f * (float) Math.sin(System.currentTimeMillis() % 100_000 / 300.0) : 0));
+        button(d, x + 4, y + h - 21, half, 16, t("Market"), false, mx, my, () -> Compat.open(new MarketScreen()));
+        button(d, x + 7 + half, y + h - 21, half, 16, "HUD", false, mx, my, () -> Compat.open(new HudEditorScreen()));
+    }
+
+    private void drawNav(Draw d, int navY, int mx, int my) {
+        int count = Module.Category.values().length;
         boolean general = opened == Modules.GENERAL, friends = opened == Modules.FRIENDS;
         int row = general ? count + 2 : friends ? count + 1 : category + 1;
         if (query.isEmpty()) {
             int ny = navY + (int) Math.round(anim.to("nav", row * navH, 0.4));
-            d.fill(x, ny, SIDE, navH - 1, Theme.BLACK);
-            Theme.stone(d, x, ny + 1, SIDE - 1, navH - 3, Theme.accentDark);
-            d.fill(x, ny + 1, 3, navH - 3, Theme.accent);
+            if (modern()) {
+                d.fill(x + 5, ny, SIDE - 5, navH - 1, Theme.HOVER);
+                d.fill(x + 5, ny, 2, navH - 1, Theme.accent);
+            } else {
+                d.fill(x, ny, SIDE, navH - 1, Theme.BLACK);
+                Theme.stone(d, x, ny + 1, SIDE - 1, navH - 3, Theme.accentDark);
+                d.fill(x, ny + 1, 3, navH - 3, Theme.accent);
+            }
         }
         nav(d, navY, t("Favorites"), Items.NETHER_STAR, row == 0, mx, my, () -> category(FAVORITES));
         for (Module.Category c : Module.Category.values()) {
@@ -205,16 +335,12 @@ public final class MenuScreen extends BaseScreen {
             query = "";
             show(Modules.GENERAL);
         });
-        int half = (SIDE - 11) / 2;
-        button(d, x + 4, y + h - 40, SIDE - 8, 16, "Live", false, mx, my, () -> Compat.open(new LiveScreen()));
-        d.fill(x + SIDE / 2 - 20, y + h - 34, 4, 4, Theme.mix(Theme.RED, Theme.BLACK, Modules.ANIMATIONS.value ? 0.3f + 0.3f * (float) Math.sin(System.currentTimeMillis() % 100_000 / 300.0) : 0));
-        button(d, x + 4, y + h - 21, half, 16, t("Market"), false, mx, my, () -> Compat.open(new MarketScreen()));
-        button(d, x + 7 + half, y + h - 21, half, 16, "HUD", false, mx, my, () -> Compat.open(new HudEditorScreen()));
     }
 
     private void nav(Draw d, int ny, String title, Item icon, boolean active, int mx, int my, Runnable run) {
         float hover = anim.to("nav" + title, hit(x, ny, SIDE, navH, mx, my, run));
         int shift = active ? 3 : Math.round(3 * hover);
+        if (modern()) shift += 4;
         d.item(new ItemStack(icon), x + 7 + shift, ny + (navH - 12) / 2, 11);
         d.text(title, x + 23 + shift, ny + (navH - 8) / 2, active ? Theme.TEXT : Theme.mix(Theme.MUTED, Theme.TEXT, hover));
     }
@@ -271,19 +397,21 @@ public final class MenuScreen extends BaseScreen {
     private int drawSettings(Draw d, int cy, int top, int height, int mx, int my) {
         Module m = opened;
         if (m == Modules.FRIENDS) return drawFriends(d, cy, top, height, mx, my);
-        int sw = settingWidth(), sx = contentX() + Math.round(24 * (1 - Anim.since(pageSince, 0, 190)));
+        int sw = settingWidth(), sx = settingX() + Math.round(24 * (1 - Anim.since(pageSince, 0, 190)));
+        boolean beside = split();
         cy += 2;
-        if (m != Modules.GENERAL) {
+        if (m != Modules.GENERAL && !beside) {
             button(d, sx, cy, 56, 15, t("‹ Back"), false, mx, my, () -> show(null));
             cy += 21;
         }
         d.fill(sx, cy, 28, 28, Theme.BLACK);
         d.fill(sx + 2, cy + 2, 24, 24, Theme.mix(Theme.SIDEBAR, Theme.accentDark, anim.to("on" + m.id, m.on) * 0.55f));
         d.item(new ItemStack(m.icon), sx + 4, cy + 4, 20);
-        d.push(sx + 35, cy + 8, 1.4f);
-        d.text(t(m.name), 0, 0, Theme.TEXT);
+        float big = beside && m != Modules.GENERAL ? 1.2f : 1.4f;
+        d.push(sx + 35, cy + 8, big);
+        d.clipped(t(m.name), 0, 0, (int) ((sw - 35 - (m == Modules.GENERAL ? 0 : beside ? 2 : 32)) / big), Theme.TEXT);
         d.pop();
-        if (m != Modules.GENERAL) {
+        if (m != Modules.GENERAL && !beside) { // Otherwise the list has the switch.
             hit(sx + sw - 30, cy + 4, 30, 20, mx, my, () -> m.on = !m.on);
             Theme.toggle(d, sx + sw - 24, cy + 9, anim.to("on" + m.id, m.on));
         }
@@ -353,7 +481,7 @@ public final class MenuScreen extends BaseScreen {
         cy += 19;
         if (Friends.asks()) {
             d.centered(t("Friends need our server"), fx + fw / 2, cy + 26, Theme.TEXT);
-            button(d, fx + fw / 2 - 70, cy + 42, 140, 18, t("Read and decide"), true, mx, my, () -> Compat.open(new ConsentScreen(friends())));
+            button(d, fx + fw / 2 - 70, cy + 42, 140, 18, t("Read and decide"), true, mx, my, () -> Compat.open(new ConsentScreen(null)));
             return cy + 60;
         }
 
@@ -566,19 +694,23 @@ public final class MenuScreen extends BaseScreen {
     }
 
     private int drawSetting(Draw d, Setting<?> setting, int sx, int cy, int sw, int top, int height, int mx, int my) {
-        int rowH = setting instanceof Setting.Text ? 36 : setting instanceof Setting.Num ? 28 : 20;
+        // In the new design the value only takes the space it needs, and long names get a second line.
+        String value = setting instanceof Setting.Choice c ? t(c.value) : setting instanceof Setting.Key k ? binding == k ? t("Press a key…") : k.display() : "";
+        int vw = modern() ? Math.min(sw / 2, font.width(value) + 14) : sw / 2 - 2;
+        List<FormattedCharSequence> name = !modern() ? List.of() : font.split(Component.literal(t(setting.name)), setting instanceof Setting.Bool ? sw - 42 : sw - vw - 14);
+        int rowH = setting instanceof Setting.Text ? 36 : setting instanceof Setting.Num ? 28 : name.size() > 1 ? 29 : 20;
         d.fill(sx, cy, sw, rowH, Theme.BLACK);
         d.fill(sx + 1, cy + 1, sw - 2, rowH - 2, Theme.CARD);
         switch (setting) {
             case Setting.Bool b -> {
                 hit(sx, cy, sw, rowH, mx, my, () -> b.value = !b.value);
-                d.clipped(t(b.name), sx + 7, cy + 6, sw - 42, Theme.TEXT);
-                Theme.toggle(d, sx + sw - 28, cy + 5, anim.to(b, b.value));
+                settingName(d, b, name, sx + 7, cy, sw - 42);
+                Theme.toggle(d, sx + sw - 28, cy + rowH / 2 - 5, anim.to(b, b.value));
             }
             case Setting.Num n -> {
-                int vw = font.width(n.display()), bar = sw - 14;
-                d.clipped(t(n.name), sx + 7, cy + 5, bar - vw - 4, Theme.TEXT);
-                d.text(n.display(), sx + sw - vw - 7, cy + 5, Theme.accentLight);
+                int nw = font.width(n.display()), bar = sw - 14;
+                d.clipped(t(n.name), sx + 7, cy + 5, bar - nw - 4, Theme.TEXT);
+                d.text(n.display(), sx + sw - nw - 7, cy + 5, Theme.accentLight);
                 boolean over = slider(sx + 7, cy + 14, bar, 12, mx, my, f -> n.set(n.min + f * (n.max - n.min)));
                 int pos = (int) Math.round(anim.to(n, (n.value - n.min) / (n.max - n.min) * (bar - 6), 0.3));
                 d.fill(sx + 7, cy + 18, bar, 4, Theme.BLACK);
@@ -586,17 +718,17 @@ public final class MenuScreen extends BaseScreen {
                 d.fill(sx + 7 + pos, cy + 15, 6, 10, Theme.mix(Theme.accent, 0xFFFFFFFF, anim.to("drag" + n.id, over) * 0.4f));
             }
             case Setting.Choice c -> {
-                d.clipped(t(c.name), sx + 7, cy + 6, sw / 2 - 12, Theme.TEXT);
-                button(d, sx + sw / 2, cy + 2, sw / 2 - 2, 16, t(c.value), false, mx, my, () -> {
+                settingName(d, c, name, sx + 7, cy, sw / 2 - 12);
+                button(d, sx + sw - vw - 2, cy + rowH / 2 - 8, vw, 16, value, false, mx, my, () -> {
                     c.next();
-                    if (c != Modules.LANGUAGE) return;
+                    if (c != Modules.LANGUAGE && c != Modules.DESIGN) return;
                     Lang.update();
-                    rebuildWidgets(); // The text fields keep their hints otherwise.
+                    rebuildWidgets(); // The text fields keep their hints and places otherwise.
                 });
             }
             case Setting.Key k -> {
-                d.clipped(t(k.name), sx + 7, cy + 6, sw / 2 - 12, Theme.TEXT);
-                button(d, sx + sw / 2, cy + 2, sw / 2 - 2, 16, binding == k ? t("Press a key…") : k.display(), binding == k, mx, my, () -> binding = k);
+                settingName(d, k, name, sx + 7, cy, sw / 2 - 12);
+                button(d, sx + sw - vw - 2, cy + rowH / 2 - 8, vw, 16, value, binding == k, mx, my, () -> binding = k);
             }
             case Setting.Text t -> {
                 d.clipped(t(t.name), sx + 7, cy + 5, sw - 14, Theme.TEXT);
@@ -607,6 +739,12 @@ public final class MenuScreen extends BaseScreen {
             default -> { }
         }
         return cy + rowH;
+    }
+
+    /** @param lines empty in the classic design, which cuts long names off */
+    private static void settingName(Draw d, Setting<?> s, List<FormattedCharSequence> lines, int nx, int cy, int width) {
+        if (lines.isEmpty()) d.clipped(t(s.name), nx, cy + 6, width, Theme.TEXT);
+        for (int i = 0; i < Math.min(2, lines.size()); i++) d.text(lines.get(i), nx, cy + 6 + i * 10, Theme.TEXT);
     }
 
     @Override
@@ -624,7 +762,7 @@ public final class MenuScreen extends BaseScreen {
             sendRequest();
             return true;
         }
-        if (e.key() == InputConstants.KEY_ESCAPE && opened != null) {
+        if (e.key() == InputConstants.KEY_ESCAPE && opened != null && !split()) {
             show(null);
             return true;
         }
@@ -637,7 +775,8 @@ public final class MenuScreen extends BaseScreen {
 
     @Override
     public boolean mouseScrolled(double mx, double my, double dx, double dy) {
-        scroll = Math.clamp(scroll - dy * 26, 0, scrollMax);
+        if (modern() && !fullPage() && (opened == null || split() && mx < settingX() - 7)) listScroll = Math.clamp(listScroll - dy * ROW, 0, listMax);
+        else scroll = Math.clamp(scroll - dy * 26, 0, scrollMax);
         return true;
     }
 

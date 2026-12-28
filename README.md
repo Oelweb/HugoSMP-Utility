@@ -21,7 +21,7 @@ The mod follows the game language: German if the game is German, English otherwi
 
 ## Modules
 At first only Copy name, Quick Search, Market window, Price tooltip, AH highlight, Friends, Player notes and Shulker preview are on.
-Turn on the rest on their cards in the menu, or with a profile under **General**. Clicking a card opens its settings.
+Turn on the rest in the menu, or with a profile under **General**. Clicking a module shows its settings. If you prefer the old menu with cards, choose **General → Menu design → Classic**.
 
 ## Keys (can be changed on the page of each module)
 | Key | Function |
