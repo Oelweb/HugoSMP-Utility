@@ -158,12 +158,17 @@ async function search (bot, reader, { order: isOrder, item }, report) {
 /** Lets only the owner teleport to the bot. The name in the command keeps faked chat lines from letting in anybody else. */
 function welcome (bot, owner) {
   let last = 0
-  const name = new RegExp(`(?<!\\w)${owner}(?!\\w)`, 'i')
+  const accept = new RegExp(`/tpaccept ${owner} tpa\\w*`, 'i') // The request itself says how to accept it.
   bot.on('messagestr', m => {
-    if (!name.test(m) || !/\btpa|teleport/i.test(m) || /\w: /.test(m) || Date.now() - last < 5000) return
+    const command = accept.exec(m)?.[0]
+    if (!command) {
+      if (Date.now() - last < 5000 && m.trim() && !/\w: /.test(m)) log('after the request:', m.trim().slice(0, 200))
+      return
+    }
+    if (/\w: /.test(m) || Date.now() - last < 5000) return
     last = Date.now()
-    log('teleport request:', m.trim())
-    setTimeout(() => { if (!bot.ended) bot.chat('/tpaccept ' + owner) }, COMMAND_PAUSE)
+    log(command)
+    setTimeout(() => { if (!bot.ended) bot.chat(command) }, COMMAND_PAUSE)
   })
 }
 
@@ -217,6 +222,9 @@ async function main () {
     bot.once('spawn', async () => {
       log('joined as', bot.username)
       wait = 60
+      await sleep(5000)
+      if (bot.ended) return
+      bot.chat('/afk') // The area where the server wants players who only stand around.
       await sleep(5000)
       work(bot, reader)
     })
