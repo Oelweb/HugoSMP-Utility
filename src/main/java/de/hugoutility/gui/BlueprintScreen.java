@@ -46,6 +46,8 @@ public final class BlueprintScreen extends BaseScreen {
     private static final int ROW = 26, BUILDS = 0, FILES = 1, MATERIALS = 2, FRIENDS = 3;
     private static int tab;
     private static boolean whole, raw;
+    /** Materials of the file that is looked at instead of the active build. */
+    private boolean ofFile;
     private static String file;
 
     private EditBox search;
@@ -65,7 +67,10 @@ public final class BlueprintScreen extends BaseScreen {
     private List<Map.Entry<Item, Integer>> cost = List.of();
 
     /** @param have carried, by friends as well @param open not placed yet @param missing nobody has it */
-    private record Line(String id, ItemStack icon, String name, long have, long open, long missing) {}
+    private record Line(String id, ItemStack icon, String name, long have, long open, long missing, String note) {}
+
+    /** In front of the name of an animal, because a chicken is also something to eat. */
+    private static final String MOB = "mob:";
 
     private List<Line> lines = List.of();
     private long linesAt;
@@ -77,6 +82,7 @@ public final class BlueprintScreen extends BaseScreen {
         Modules.BLUEPRINT.on = true;
         if (tab == BUILDS && Config.builds.isEmpty()) tab = FILES;
         if (!Together.invites().isEmpty()) tab = FRIENDS;
+        if (Builds.placing()) tab = BUILDS;
     }
 
     /** With the friends in front. */
@@ -111,6 +117,8 @@ public final class BlueprintScreen extends BaseScreen {
         scroll = 0;
         search.setValue("");
         path.clear();
+        ofFile = false;
+        linesAt = 0;
     }
 
     private boolean found(String name) {
@@ -206,7 +214,28 @@ public final class BlueprintScreen extends BaseScreen {
         });
         if (all.isEmpty()) empty(d, t("Nothing built yet"), t("Choose a schematic under Files"));
         button(d, lx, y + h - 23, lw, 16, "+ " + t("New build"), all.isEmpty(), mx, my, () -> show(FILES));
-        if (chosen != null) build(d, chosen, mx, my);
+        if (Builds.placing()) putting(d, mx, my);
+        else if (chosen != null) build(d, chosen, mx, my);
+    }
+
+    /** The build still follows the crosshair; here it can be put down without a click into the world. */
+    private void putting(Draw d, int mx, int my) {
+        Config.Build b = Builds.active();
+        int cy = top, half = (rw - 3) / 2;
+        title(d, b.name, rx, cy, rw);
+        cy += 14;
+        d.clipped(b.x + " " + b.y + " " + b.z + " · " + t("not put down yet"), rx, cy, rw, Theme.YELLOW);
+        cy += 16;
+        button(d, rx, cy, rw, 20, t("Put it here"), true, mx, my, () -> {
+            Builds.put();
+            onClose();
+        });
+        cy += 23;
+        button(d, rx, cy, half, 16, t("Turn"), false, mx, my, () -> Builds.turn(false));
+        button(d, rx + half + 3, cy, half, 16, t("Mirror"), false, mx, my, () -> Builds.turn(true));
+        cy += 19;
+        button(d, rx, cy, rw, 16, t("Cancel"), false, mx, my, Builds::cancel);
+        wrapped(d, t("Or close this window, look where it should stand and left click. The mouse wheel moves it up and down."), cy + 24, Theme.MUTED);
     }
 
     private void build(Draw d, Config.Build b, int mx, int my) {
@@ -324,7 +353,7 @@ public final class BlueprintScreen extends BaseScreen {
         Builds.read(name, b -> {
             if (!name.equals(file)) return;
             preview = b;
-            cost = Builds.cost(b).entrySet().stream().sorted(Map.Entry.<Item, Integer>comparingByValue().reversed()).toList();
+            cost = Materials.cost(b).entrySet().stream().sorted(Map.Entry.<Item, Integer>comparingByValue().reversed()).toList();
             paint();
         }, e -> {
             if (name.equals(file)) error = e;
@@ -394,10 +423,25 @@ public final class BlueprintScreen extends BaseScreen {
             cy += 11;
         }
         // The biggest amounts and how much of them is in the inventory.
-        int columns = 2, cw = rw / columns;
-        for (int i = 0; i < cost.size() && cy + i / columns * 14 + 13 < by - 4; i++) {
-            Map.Entry<Item, Integer> e = cost.get(i);
+        List<Builds.Also> also = Builds.also(preview);
+        int columns = 2, cw = rw / columns, slots = Math.max(0, (by - 4 - cy) / 14) * columns, count = also.size() + cost.size();
+        boolean over = hit(rx, cy, rw, slots / columns * 14, mx, my, () -> {
+            show(MATERIALS);
+            ofFile = true;
+        });
+        for (int i = 0; i < Math.min(slots, count); i++) {
             int px = rx + i % columns * cw, py = cy + i / columns * 14;
+            if (i == slots - 1) {
+                d.clipped((count > slots ? t("%s more", count - i) : t("Show all")) + " ›", px + 15, py + 2, cw - 18, over ? Theme.accentLight : Theme.MUTED);
+                break;
+            }
+            if (i < also.size()) {
+                Builds.Also a = also.get(i);
+                d.item(new ItemStack(a.icon()), px, py, 12);
+                d.clipped((a.need() > 0 ? a.need() + " " : "") + name(a), px + 15, py + 2, cw - 18, Theme.YELLOW);
+                continue;
+            }
+            Map.Entry<Item, Integer> e = cost.get(i - also.size());
             d.item(new ItemStack(e.getKey()), px, py, 12);
             d.clipped(amount(e.getValue(), new ItemStack(e.getKey()).getMaxStackSize()), px + 15, py + 2, cw - 18, Builds.own().getOrDefault(e.getKey(), 0) >= e.getValue() ? Theme.GREEN : Theme.TEXT);
         }
@@ -433,16 +477,31 @@ public final class BlueprintScreen extends BaseScreen {
 
     // ---- Materials ----
 
+    private static String name(Builds.Also a) {
+        return a.mob() ? Builds.name(a.id()) : new ItemStack(a.icon()).getHoverName().getString();
+    }
+
+    /** @param b null for the file that is looked at */
     private void collect(Config.Build b) {
         if (System.currentTimeMillis() - linesAt < 400) return;
         linesAt = System.currentTimeMillis();
-        List<Builds.Need> needs = Builds.needs(whole || b.all ? -1 : b.layer);
+        boolean everything = b == null || whole || b.all;
+        List<Builds.Need> needs = b == null ? Builds.needs(preview) : Builds.needs(everything ? -1 : b.layer);
+        List<Line> all = new ArrayList<>();
+        // One layer says nothing about animals and minecarts.
+        if (everything) for (Builds.Also a : Builds.also(b == null ? preview : Builds.print())) {
+            all.add(new Line((a.mob() ? MOB : "") + a.id(), new ItemStack(a.icon()), name(a), a.have(), a.need(), a.mob() ? 0 : Math.max(0, a.need() - a.have()), a.note()));
+        }
+        all.addAll(blocks(needs));
+        lines = all;
+    }
+
+    private List<Line> blocks(List<Builds.Need> needs) {
         if (!raw || Guide.origins() == null) {
-            lines = needs.stream().map(n -> {
+            return needs.stream().map(n -> {
                 ItemStack icon = new ItemStack(n.item());
-                return new Line(BuiltInRegistries.ITEM.getKey(n.item()).toString(), icon, icon.getHoverName().getString(), n.carried() + n.mates(), n.open(), n.missing());
+                return new Line(BuiltInRegistries.ITEM.getKey(n.item()).toString(), icon, icon.getHoverName().getString(), n.carried() + n.mates(), n.open(), n.missing(), null);
             }).toList();
-            return;
         }
         Map<String, Long> open = new LinkedHashMap<>(), have = new HashMap<>();
         for (Builds.Need n : needs) {
@@ -451,22 +510,23 @@ public final class BlueprintScreen extends BaseScreen {
             if (n.mates() > 0) have.put(id, (long) n.mates());
         }
         Builds.own().forEach((item, n) -> have.merge(BuiltInRegistries.ITEM.getKey(item).toString(), (long) n, Long::sum));
-        lines = Guide.origins().raw(open, have).entrySet().stream().sorted(Map.Entry.<String, Long>comparingByValue().reversed()).map(e -> {
+        return Guide.origins().raw(open, have).entrySet().stream().sorted(Map.Entry.<String, Long>comparingByValue().reversed()).map(e -> {
             ItemStack icon = ItemPrices.icon(e.getKey());
-            return new Line(e.getKey(), icon, icon.getHoverName().getString(), 0, e.getValue(), e.getValue());
+            return new Line(e.getKey(), icon, icon.getHoverName().getString(), 0, e.getValue(), e.getValue(), null);
         }).toList();
     }
 
     private void materials(Draw d, int mx, int my) {
-        Config.Build b = Builds.active();
-        search.setVisible(b != null && !Builds.placing());
-        if (b == null || Builds.placing()) {
-            empty(d, t("No build is active"), t("Start or continue one first"));
+        Config.Build b = ofFile && preview != null || Builds.print() == null ? null : Builds.active();
+        search.setVisible(b != null || preview != null);
+        if (b == null && preview == null) {
+            empty(d, t("No build is active"), t("Choose a schematic under Files"));
             return;
         }
         collect(b);
         int half = (lw - 3) / 2, by = y + h - 23;
-        button(d, lx, top, half, 15, whole || b.all ? t("Whole build") : t("Only layer %s", b.layer + 1), !(whole || b.all), mx, my, () -> {
+        boolean layer = b != null && !whole && !b.all;
+        button(d, lx, top, half, 15, layer ? t("Only layer %s", b.layer + 1) : t("Whole build"), layer, mx, my, () -> {
             whole = !whole;
             linesAt = 0;
         });
@@ -485,12 +545,14 @@ public final class BlueprintScreen extends BaseScreen {
             Theme.row(d, lx, ry, lw, ROW - 2, anim.to("item" + l.id, hover || on));
             d.item(l.icon, lx + 5, ry + 4, 16);
             int color = l.open == 0 || l.have >= l.open ? Theme.GREEN : l.have > 0 ? Theme.YELLOW : Theme.TEXT;
-            String right = l.open == 0 ? "✔" : raw ? number(l.open) : number(l.have) + "/" + number(l.open);
+            boolean unknown = l.note != null && l.open == 0;
+            if (unknown) color = l.have > 0 ? Theme.GREEN : Theme.YELLOW;
+            String right = unknown ? l.have > 0 ? number(l.have) : "?" : l.open == 0 ? "✔" : raw && l.note == null ? number(l.open) : number(l.have) + "/" + number(l.open);
             d.text(right, lx + lw - 6 - font.width(right), ry + 4, color);
             d.clipped(l.name, lx + 26, ry + 4, lw - 36 - font.width(right), Theme.TEXT);
             String who = getter(l.id), more = hover || on || l.missing > 0 ? t("More") + " ›" : "";
             d.text(more, lx + lw - 6 - font.width(more), ry + 14, hover || on ? Theme.accentLight : Theme.MUTED);
-            d.clipped(who != null ? t("%s gets it", who) : l.missing > 0 ? t("%s missing", amount(l.missing, l.icon.getMaxStackSize())) : l.open == 0 ? t("All placed") : t("Everything there"), lx + 26, ry + 14,
+            d.clipped(who != null ? t("%s gets it", who) : l.note != null ? l.note : l.missing > 0 ? t("%s missing", amount(l.missing, l.icon.getMaxStackSize())) : l.open == 0 ? t("All placed") : t("Everything there"), lx + 26, ry + 14,
                     lw - 36 - font.width(more), who != null ? Theme.PURPLE : Theme.MUTED);
         });
         if (all.isEmpty()) empty(d, query.isBlank() ? t("Nothing is missing here") : t("Nothing found"));
@@ -503,10 +565,30 @@ public final class BlueprintScreen extends BaseScreen {
             Toasts.info(t("%s items are on your shopping list", missing.size()));
         });
         if (path.isEmpty()) {
-            wrapped(d, t("Click a material to see how to get it"), top + 4, Theme.MUTED);
+            int cy = wrapped(d, b == null ? t("%s, not started yet. Click a material to see how to get it.", preview.name()) : t("Click a material to see how to get it"), top + 4, Theme.MUTED) + 8;
+            List<String> notes = (b == null ? preview : Builds.print()).extras().notes();
+            if (notes.isEmpty()) return;
+            d.clipped(t("Written on the signs:"), rx, cy, rw, Theme.TEXT);
+            cy += 13;
+            for (String s : notes) if (cy + 22 < y + h - 8) cy = wrapped(d, "• " + s, cy, Theme.YELLOW) + 2;
+            return;
+        }
+        if (path.getLast().getKey().startsWith(MOB)) {
+            mob(d, path.getLast().getKey());
             return;
         }
         item(d, b, path.getLast().getKey(), path.getLast().getValue(), mx, my);
+    }
+
+    private void mob(Draw d, String key) {
+        Line l = lines.stream().filter(i -> i.id.equals(key)).findFirst().orElse(null);
+        if (l == null) return;
+        int cy = top;
+        d.item(l.icon, rx, cy, 22);
+        d.clipped(l.name, rx + 28, cy + 2, rw - 30, Theme.TEXT);
+        d.clipped(l.open > 0 ? t("%s of %s are there", number(l.have), number(l.open)) : t("The file does not say how many"), rx + 28, cy + 13, rw - 30, Theme.YELLOW);
+        cy = wrapped(d, l.note, cy + 30, Theme.TEXT) + 6;
+        for (String s : Guide.mob(key.substring(MOB.length()))) cy = wrapped(d, s, cy, Theme.MUTED) + 4;
     }
 
     /** Who said that they get this, or null. */
@@ -583,7 +665,7 @@ public final class BlueprintScreen extends BaseScreen {
         }
         button(d, rx, by - 19, half, 16, t("Search in the AH"), true, mx, my, () -> live(name, false));
         button(d, rx + half + 3, by - 19, half, 16, t("See orders"), false, mx, my, () -> live(name, true));
-        boolean shared = b.shared != null, mine = b.claims.contains(id);
+        boolean shared = b != null && b.shared != null, mine = shared && b.claims.contains(id);
         button(d, rx, by, shared ? half : rw, 16, "+ " + t("Shopping list"), false, mx, my, () -> {
             want(id, name, need);
             Config.save();

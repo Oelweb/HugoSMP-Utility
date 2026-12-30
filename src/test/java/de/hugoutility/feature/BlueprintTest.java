@@ -5,16 +5,21 @@ import static org.junit.jupiter.api.Assertions.*;
 import de.hugoutility.feature.Materials.Check;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.DoubleTag;
 import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.server.Bootstrap;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -93,6 +98,71 @@ class BlueprintTest {
         assertEquals(5, b.blocks());
         assertEquals(-1, b.cell(3, 0, 0));
         assertEquals(-1, b.cell(0, -1, 0));
+    }
+
+    private static CompoundTag thing(String id, double x, double y, double z) {
+        CompoundTag t = new CompoundTag();
+        ListTag at = new ListTag();
+        for (double d : new double[] {x, y, z}) at.add(DoubleTag.valueOf(d));
+        t.putString("id", id);
+        t.put("Pos", at);
+        return t;
+    }
+
+    @Test
+    void readsAnimalsContentsAndSigns() throws IOException {
+        CompoundTag root = new CompoundTag(), regions = new CompoundTag(), a = new CompoundTag(), sign = new CompoundTag(), front = new CompoundTag(), hopper = new CompoundTag(), item = new CompoundTag(), cart = thing("minecraft:hopper_minecart", 0.5, 0, 1.5);
+        a.put("Position", xyz(5, 0, 5));
+        a.put("Size", xyz(-3, 2, 2)); // Positions count from the corner at 5, not from the smallest one at 3.
+        a.put("BlockStatePalette", list(state("air"), state("hopper")));
+        a.putLongArray("BlockStates", new long[] {1});
+        cart.put("Passengers", list(thing("minecraft:villager", 0, 0, 0)));
+        a.put("Entities", list(thing("minecraft:fox", -1.5, 0, 0.5), thing("minecraft:chicken", 900, 0, 0), cart, thing("minecraft:arrow", 0, 0, 0)));
+        ListTag lines = new ListTag();
+        for (String s : new String[] {"\"foxes go on \"", "{\"text\":\"carpet\",\"extra\":[\" 2 each\"]}", "\"\"", "\"Bone meal, turtle\""}) lines.add(StringTag.valueOf(s));
+        front.put("messages", lines);
+        sign.putString("id", "minecraft:sign");
+        sign.put("front_text", front);
+        item.putString("id", "minecraft:stone");
+        item.putByte("Count", (byte) 41);
+        hopper.putString("id", "minecraft:hopper");
+        hopper.put("Items", list(item, item));
+        a.put("TileEntities", list(sign, hopper));
+        regions.put("a", a);
+        root.put("Regions", regions);
+        root.putInt("MinecraftDataVersion", OLD);
+
+        Blueprint b = Blueprint.read(pack(root), "x.litematic");
+        for (Blueprint p : List.of(b, b.turned(1, true).turned(1, true), Blueprint.read(b.write(), "x.schem"))) {
+            Extras e = p.extras();
+            assertEquals(List.of("minecraft:fox", "minecraft:chicken", "minecraft:hopper_minecart", "minecraft:villager", "minecraft:arrow"), e.things().stream().map(Extras.Thing::id).toList());
+            assertEquals(new Extras.Thing("minecraft:fox", 0.5, 0, 0.5), e.things().getFirst());
+            assertFalse(e.things().get(1).placed());
+            assertEquals(Map.of("minecraft:stone", 82), e.inside());
+            assertEquals(List.of("foxes go on carpet 2 each Bone meal, turtle"), e.notes());
+            // Foxes are in the file already; an arrow is nothing to place.
+            assertEquals(Set.of("minecraft:turtle", "minecraft:bone_meal"), Materials.hints(p).keySet());
+            assertEquals(Map.of(Items.HOPPER, 1, Items.HOPPER_MINECART, 1), Materials.cost(p));
+        }
+        assertEquals(new Extras.Thing("minecraft:fox", 1.5, 0, 0.5), b.turned(1, false).extras().things().getFirst());
+    }
+
+    @Test
+    void guessesWhatFarmsNeed() {
+        assertEquals(Set.of("minecraft:villager"), hints("Iron farm v2", Blocks.STONE));
+        assertEquals(Set.of(), hints("Iron door", Blocks.STONE));
+        assertEquals(Set.of("minecraft:fox"), hints("berries", Blocks.HOPPER, Blocks.SWEET_BERRY_BUSH, Blocks.SWEET_BERRY_BUSH, Blocks.SWEET_BERRY_BUSH, Blocks.SWEET_BERRY_BUSH));
+        assertEquals(Set.of("minecraft:hopper_minecart"), hints("track", Blocks.HOPPER, Blocks.POWERED_RAIL));
+    }
+
+    private static Set<String> hints(String name, Block... blocks) {
+        List<BlockState> palette = new ArrayList<>(List.of(Blueprint.ANY, Blocks.AIR.defaultBlockState()));
+        char[] cells = new char[blocks.length];
+        for (int i = 0; i < blocks.length; i++) {
+            palette.add(blocks[i].defaultBlockState());
+            cells[i] = (char) (i + 2);
+        }
+        return Materials.hints(new Blueprint(name, "", blocks.length, 1, 1, palette, cells, 0, Extras.NONE)).keySet();
     }
 
     @Test

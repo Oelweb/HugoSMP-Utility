@@ -379,12 +379,17 @@ class LogicTest {
                 "recipe/iron_block.json", "{\"type\":\"minecraft:crafting_shaped\",\"key\":{\"#\":\"minecraft:iron_ingot\"},\"pattern\":[\"###\",\"###\",\"###\"],\"result\":{\"id\":\"minecraft:iron_block\"}}",
                 "recipe/iron_ingot.json", "{\"type\":\"minecraft:crafting_shapeless\",\"ingredients\":[\"minecraft:iron_block\"],\"result\":{\"id\":\"minecraft:iron_ingot\",\"count\":9}}",
                 "recipe/broken.json", "{\"type\":5}",
+                "tags/item/fox_food.json", "{\"values\":[\"minecraft:sweet_berries\"]}",
+                "worldgen/biome/taiga.json", "{\"spawners\":{\"creature\":[{\"type\":\"minecraft:fox\",\"weight\":8}]}}",
+                "worldgen/biome/grove.json", "{\"attributes\":{\"natural_mob_spawns\":{\"argument\":{\"creature\":[{\"type\":\"minecraft:fox\",\"count\":{\"type\":\"uniform\"},\"weight\":8}]}}}}",
                 "loot_table/entities/creeper.json", "{\"pools\":[{\"entries\":[{\"type\":\"minecraft:item\",\"name\":\"minecraft:gunpowder\"}]}]}");
         for (var e : files.entrySet()) {
             java.nio.file.Files.createDirectories(data.resolve(e.getKey()).getParent());
             java.nio.file.Files.writeString(data.resolve(e.getKey()), e.getValue());
         }
         Origins o = Origins.load(data);
+        assertEquals(java.util.List.of("grove", "taiga"), o.homes("minecraft:fox"));
+        assertEquals(java.util.List.of("minecraft:sweet_berries"), o.food("minecraft:fox"));
         assertEquals(8, o.recipes("minecraft:chest").getFirst().parts().getFirst().count());
         assertEquals(java.util.List.of(new Origins.Source("entity", "minecraft:creeper")), o.sources("minecraft:gunpowder"));
         // 3 chests need 24 planks; 5 are there, so 19 more, which are 5 logs. Blocks and ingots must not run in circles.

@@ -37,7 +37,7 @@ Only when you invite a friend to a build, or accept such an invitation. Building
 
 | Data | Why | How long |
 | --- | --- | --- |
-| The schematic, its name, the server address, the dimension and the coordinates of the build | So that your friends see the same build in the same place | Until you stop sharing or delete the build, or 60 days after somebody last had it open |
+| The schematic (blocks, animals, hopper contents and the texts on its signs), its name, the server address, the dimension and the coordinates of the build | So that your friends see the same build in the same place | Until you stop sharing or delete the build, or 60 days after somebody last had it open |
 | Who is invited and who takes part | To let only these friends in | Until they leave, you remove them or the build ends |
 | The layer you work on, how much of the needed materials you carry, and what you said you will get | Shown to the others in the build | In memory only, at most 24 hours |
 

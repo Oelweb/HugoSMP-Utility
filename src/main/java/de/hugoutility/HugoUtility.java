@@ -22,6 +22,7 @@ import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 /*import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
 *///?}
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
+import net.fabricmc.fabric.api.event.client.player.ClientPreAttackCallback;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
@@ -58,6 +59,7 @@ public final class HugoUtility implements ClientModInitializer {
         ClientReceiveMessageEvents.MODIFY_GAME.register((message, overlay) -> Shell.hooks.message(message, overlay));
         ClientSendMessageEvents.ALLOW_COMMAND.register(command -> Shell.hooks.allowCommand(command));
         ClientSendMessageEvents.COMMAND.register(command -> Shell.hooks.command(command));
+        ClientPreAttackCallback.EVENT.register((mc, player, clicks) -> Shell.hooks.attack(clicks));
         ItemTooltipCallback.EVENT.register((stack, ctx, flag, lines) -> Shell.hooks.tooltip(stack, lines));
 
         //? if >=26.1 {

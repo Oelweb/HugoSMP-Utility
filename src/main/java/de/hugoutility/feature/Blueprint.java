@@ -16,10 +16,12 @@ import java.util.zip.GZIPInputStream;
 import net.minecraft.SharedConstants;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.DoubleTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.datafix.DataFixers;
@@ -33,13 +35,14 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
 
 /**
- * The blocks of a schematic. Reads .litematic, .schem, .schematic and .nbt; chest contents, signs and entities are left out.
+ * The blocks of a schematic. Reads .litematic, .schem, .schematic and .nbt.
  *
  * @param w size in x, h in y, l in z
  * @param cells number in the palette for every block: x first, then z, then y
  * @param unknown blocks this Minecraft version does not have
+ * @param extras animals, minecarts, contents and signs
  */
-public record Blueprint(String name, String author, int w, int h, int l, List<BlockState> palette, char[] cells, int unknown) {
+public record Blueprint(String name, String author, int w, int h, int l, List<BlockState> palette, char[] cells, int unknown, Extras extras) {
     /** Places the schematic says nothing about. */
     static final BlockState ANY = Blocks.STRUCTURE_VOID.defaultBlockState();
     private static final BlockState AIR = Blocks.AIR.defaultBlockState();
@@ -126,7 +129,11 @@ public record Blueprint(String name, String author, int w, int h, int l, List<Bl
         int w = x1 - x0, h = y1 - y0, l = z1 - z0, unknown = 0;
         char[] cells = cells((long) x1 - x0, (long) y1 - y0, (long) z1 - z0);
         Palette palette = new Palette();
+        Extras.Reader extras = new Extras.Reader(version, w, h, l);
         for (Region r : all) {
+            CompoundTag at = r.tag.getCompoundOrEmpty("Position");
+            extras.entities(r.tag.getListOrEmpty("Entities"), new double[] {at.getIntOr("x", 0) - x0, at.getIntOr("y", 0) - y0, at.getIntOr("z", 0) - z0});
+            extras.tiles(r.tag.getListOrEmpty("TileEntities"));
             ListTag states = r.tag.getListOrEmpty("BlockStatePalette");
             int[] numbers = new int[states.size()];
             for (int i = 0; i < numbers.length; i++) numbers[i] = number(palette, states.getCompoundOrEmpty(i), version);
@@ -140,7 +147,7 @@ public record Blueprint(String name, String author, int w, int h, int l, List<Bl
                 if (n > 1 || cells[cell] == 0) cells[cell] = (char) Math.max(0, n);
             }
         }
-        return new Blueprint(text(about.getStringOr("Name", ""), fileName), text(about.getStringOr("Author", ""), ""), w, h, l, List.copyOf(palette.states), cells, unknown);
+        return new Blueprint(text(about.getStringOr("Name", ""), fileName), text(about.getStringOr("Author", ""), ""), w, h, l, List.copyOf(palette.states), cells, unknown, extras.done());
     }
 
     /** Numbers of a fixed amount of bits, also across the border of two longs. */
@@ -174,7 +181,13 @@ public record Blueprint(String name, String author, int w, int h, int l, List<Bl
             if (n < 0) unknown++;
             cells[i] = (char) Math.max(0, n);
         }
-        return new Blueprint(text(about.getStringOr("Name", ""), fileName), text(about.getStringOr("Author", ""), ""), w, h, l, List.copyOf(palette.states), cells, unknown);
+        Extras.Reader extras = new Extras.Reader(version, w, h, l);
+        int[] offset = root.getIntArray("Offset").filter(o -> o.length == 3).orElse(new int[3]);
+        extras.entities(root.getListOrEmpty("Entities"), new double[3], new double[] {-offset[0], -offset[1], -offset[2]});
+        extras.tiles(blocks.contains("BlockEntities") ? blocks.getListOrEmpty("BlockEntities") : root.getListOrEmpty("TileEntities"));
+        ListTag notes = about.getListOrEmpty("HugoNotes");
+        for (int i = 0; i < notes.size(); i++) extras.note(notes.getStringOr(i, ""));
+        return new Blueprint(text(about.getStringOr("Name", ""), fileName), text(about.getStringOr("Author", ""), ""), w, h, l, List.copyOf(palette.states), cells, unknown, extras.done());
     }
 
     private static int size(CompoundTag root, String side) {
@@ -195,7 +208,10 @@ public record Blueprint(String name, String author, int w, int h, int l, List<Bl
             if (n < 0) unknown++;
             cells[i] = (char) Math.max(0, n);
         }
-        return new Blueprint(fileName, "", w, h, l, List.copyOf(palette.states), cells, unknown);
+        Extras.Reader extras = new Extras.Reader(root.getIntOr("DataVersion", NUMBERS), w, h, l);
+        extras.entities(root.getListOrEmpty("Entities"), new double[3], new double[] {-root.getIntOr("WEOriginX", 0), -root.getIntOr("WEOriginY", 0), -root.getIntOr("WEOriginZ", 0)});
+        extras.tiles(root.getListOrEmpty("TileEntities"));
+        return new Blueprint(fileName, "", w, h, l, List.copyOf(palette.states), cells, unknown, extras.done());
     }
 
     /** Structure blocks. */
@@ -214,7 +230,10 @@ public record Blueprint(String name, String author, int w, int h, int l, List<Bl
             if (n < 0) unknown++;
             cells[(at.getIntOr(1, 0) * l + at.getIntOr(2, 0)) * w + at.getIntOr(0, 0)] = (char) Math.max(0, n);
         }
-        return new Blueprint(fileName, text(root.getStringOr("author", ""), ""), w, h, l, List.copyOf(palette.states), cells, unknown);
+        Extras.Reader extras = new Extras.Reader(version, w, h, l);
+        extras.entities(root.getListOrEmpty("entities"), new double[3]);
+        extras.tiles(blocks);
+        return new Blueprint(fileName, text(root.getStringOr("author", ""), ""), w, h, l, List.copyOf(palette.states), cells, unknown, extras.done());
     }
 
     /** Names from files other people made: one short line. */
@@ -306,10 +325,10 @@ public record Blueprint(String name, String author, int w, int h, int l, List<Bl
         }
         Rotation rotation = Rotation.values()[q];
         List<BlockState> states = palette.stream().map(s -> s.mirror(mirrored ? Mirror.FRONT_BACK : Mirror.NONE).rotate(rotation)).toList();
-        return new Blueprint(name, author, nw, h, nl, states, out, unknown);
+        return new Blueprint(name, author, nw, h, nl, states, out, unknown, extras.turned(q, mirrored, w, l));
     }
 
-    /** As a .schem file with nothing but the blocks. */
+    /** As a .schem file with what this mod can show. */
     public byte[] write() throws IOException {
         CompoundTag root = new CompoundTag(), states = new CompoundTag(), about = new CompoundTag();
         root.putInt("Version", 2);
@@ -329,6 +348,32 @@ public record Blueprint(String name, String author, int w, int h, int l, List<Bl
         root.putByteArray("BlockData", data.toByteArray());
         about.putString("Name", name);
         about.putString("Author", author);
+        ListTag things = new ListTag(), tiles = new ListTag(), notes = new ListTag();
+        for (Extras.Thing t : extras.things()) {
+            CompoundTag e = new CompoundTag();
+            ListTag at = new ListTag();
+            for (double d : new double[] {t.x(), t.y(), t.z()}) at.add(DoubleTag.valueOf(d));
+            e.putString("Id", t.id());
+            e.put("Pos", at);
+            things.add(e);
+        }
+        extras.inside().forEach((id, count) -> {
+            for (int left = count; left > 0; left -= 64) {
+                CompoundTag tile = new CompoundTag(), item = new CompoundTag();
+                ListTag items = new ListTag();
+                item.putString("id", id);
+                item.putInt("count", Math.min(64, left));
+                items.add(item);
+                tile.putString("Id", "minecraft:hopper");
+                tile.putIntArray("Pos", new int[3]);
+                tile.put("Items", items);
+                tiles.add(tile);
+            }
+        });
+        extras.notes().forEach(n -> notes.add(StringTag.valueOf(n)));
+        root.put("Entities", things);
+        root.put("BlockEntities", tiles);
+        about.put("HugoNotes", notes);
         root.put("Metadata", about);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         NbtIo.writeCompressed(root, out);

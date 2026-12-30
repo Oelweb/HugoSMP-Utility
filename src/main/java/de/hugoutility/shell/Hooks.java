@@ -60,6 +60,9 @@ public interface Hooks {
     /** @return true if the pressed mouse button was used */
     boolean mouse(int button);
 
+    /** Second way for the left click, in case another mod keeps the first one from us. @param clicks 0 while held @return true if it was used */
+    boolean attack(int clicks);
+
     /** @return true if the mouse wheel was used */
     boolean scroll(double by);
 

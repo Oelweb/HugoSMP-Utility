@@ -1,10 +1,18 @@
 package de.hugoutility.feature;
 
+import static de.hugoutility.core.Lang.t;
+
+import com.google.common.base.Suppliers;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Supplier;
+import java.util.regex.Pattern;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
@@ -86,6 +94,90 @@ public final class Materials {
         Map<Item, Integer> items = of(wanted);
         return !items.isEmpty() && items.equals(of(there)) ? Check.TURN : Check.WRONG;
     }
+
+    // ---- Animals, minecarts and what the file only hints at ----
+
+    /** Things that are placed as an item. */
+    private static final Pattern PLACED = Pattern.compile("minecraft:(.*minecart|.*_boat|.*_raft|(glow_)?item_frame|armor_stand|painting|end_crystal)");
+    /** What farms are called and whom they do not work without. */
+    private static final Map<String, String> FARMS = Map.ofEntries(Map.entry("iron|villager|breeder|trading", "villager"), Map.entry("wool|sheep", "sheep"), Map.entry("cow|leather|beef|steak", "cow"),
+            Map.entry("chicken|feather", "chicken"), Map.entry("honey|honeycomb|bees?", "bee"), Map.entry("fox|foxes", "fox"), Map.entry("frog|frogs|froglights?", "frog"), Map.entry("allays?", "allay"),
+            Map.entry("snow|snowballs?", "snow_golem"), Map.entry("pigs?|pork|porkchops?", "pig"), Map.entry("rabbits?", "rabbit"), Map.entry("turtles?|scutes?", "turtle"), Map.entry("goats?", "goat"));
+    private static final Pattern MACHINE = Pattern.compile(".*(farm|breeder|cooker|factory|generator|hall|auto).*");
+    /** Supplies people mention on signs. */
+    private static final List<String> SUPPLIES = List.of("bone_meal", "shears", "glass_bottle", "flint_and_steel");
+
+    /** @return the item a minecart, boat or item frame is placed with, or null */
+    static Item item(String thing) {
+        return PLACED.matcher(thing).matches() ? BuiltInRegistries.ITEM.getOptional(Identifier.parse(thing)).orElse(null) : null;
+    }
+
+    /** Minecarts, item frames and everything else that is placed but is no block. */
+    static Map<Item, Integer> things(Blueprint b) {
+        Map<Item, Integer> out = new LinkedHashMap<>();
+        for (Extras.Thing i : b.extras().things()) if (item(i.id()) instanceof Item item) out.merge(item, 1, Integer::sum);
+        return out;
+    }
+
+    /** Everything a blueprint takes, as items. */
+    public static Map<Item, Integer> cost(Blueprint b) {
+        Map<Item, Integer> out = new HashMap<>(things(b));
+        int[] counts = b.counts();
+        for (int i = 2; i < counts.length; i++) {
+            int n = counts[i];
+            of(b.palette().get(i)).forEach((item, count) -> out.merge(item, count * n, Integer::sum));
+        }
+        return out;
+    }
+
+    /** @return the spawn egg, which every animal and monster has, or null for anything else */
+    public static Item egg(String thing) {
+        return BuiltInRegistries.ITEM.getOptional(Identifier.parse(thing + "_spawn_egg")).orElse(null);
+    }
+
+    /**
+     * What a build probably needs although the file does not contain it. Most files are saved without animals.
+     *
+     * @return animal or item and the reason, as a text for the player
+     */
+    static Map<String, String> hints(Blueprint b) {
+        Map<String, String> out = new LinkedHashMap<>();
+        Extras extras = b.extras();
+        for (String note : extras.notes()) {
+            String text = " " + note.toLowerCase(Locale.ROOT).replaceAll("[^a-z]+", " ") + " ";
+            // Longer names first, so that a zombie villager is not a villager as well.
+            for (String id : MOBS.get()) {
+                String shorter = text.replaceAll(" " + id.replace('_', ' ') + "(s|es)? ", "  ");
+                if (!shorter.equals(text)) out.putIfAbsent("minecraft:" + id, t("On a sign: “%s”", note));
+                text = shorter;
+            }
+            for (String id : SUPPLIES) if (text.replace(" ", "").contains(id.replace("_", ""))) out.putIfAbsent("minecraft:" + id, t("On a sign: “%s”", note));
+        }
+        Map<String, Integer> blocks = new HashMap<>();
+        int[] counts = b.counts();
+        for (int i = 2; i < counts.length; i++) blocks.merge(BuiltInRegistries.BLOCK.getKey(b.palette().get(i).getBlock()).getPath().replaceFirst("^(white|orange|magenta|light_blue|yellow|lime|pink|gray|light_gray|cyan|purple|blue|brown|green|red|black)_bed$", "bed"), counts[i], Integer::sum);
+        boolean hopper = blocks.containsKey("hopper");
+        String usual = t("Not in the file, but such farms need it");
+        if (hopper && blocks.getOrDefault("sweet_berry_bush", 0) >= 4) out.putIfAbsent("minecraft:fox", usual);
+        if (hopper && blocks.getOrDefault("bed", 0) >= 6) out.putIfAbsent("minecraft:villager", usual); // Two blocks each
+        if (blocks.containsKey("beehive") || blocks.containsKey("bee_nest")) out.putIfAbsent("minecraft:bee", usual);
+        String name = b.name().toLowerCase(Locale.ROOT);
+        if (MACHINE.matcher(name).matches()) {
+            List<String> words = List.of(name.split("[^a-z]+"));
+            FARMS.forEach((farm, mob) -> {
+                if (words.stream().anyMatch(w -> w.matches(farm))) out.putIfAbsent("minecraft:" + mob, usual);
+            });
+        }
+        if (blocks.keySet().stream().anyMatch(i -> i.endsWith("rail")) && extras.things().stream().noneMatch(i -> i.id().endsWith("minecart"))) {
+            out.putIfAbsent(hopper ? "minecraft:hopper_minecart" : "minecraft:minecart", t("There are rails, but the file has no minecart"));
+        }
+        extras.things().forEach(i -> out.remove(i.id()));
+        extras.inside().keySet().forEach(out::remove);
+        return out;
+    }
+
+    private static final Supplier<List<String>> MOBS = Suppliers.memoize(() -> BuiltInRegistries.ENTITY_TYPE.keySet().stream().filter(i -> i.getNamespace().equals("minecraft") && egg(i.toString()) != null)
+            .map(Identifier::getPath).sorted(Comparator.comparing(String::length).reversed().thenComparing(Comparator.naturalOrder())).toList());
 
     /** Everything in the inventory and in the shulkers inside it. */
     static Map<Item, Integer> carried() {

@@ -77,11 +77,12 @@ Which prices count is set in the **Inventory value** module: AH (median or lowes
 ## Build helper
 **Build** in the menu shows schematics as ghosts in the world. You place every block yourself; the mod never places or breaks anything.
 
-1. **Files:** drag `.litematic`, `.schem`, `.schematic` or `.nbt` files onto the window, or put them into the `schematics` folder (the same one Litematica uses). Folders are fine. You see a picture, the size and what it costs.
-2. **Build this:** the ghost follows your crosshair. Left click puts it down, right click cancels, the mouse wheel moves it up and down, **R** turns, **M** mirrors.
-3. **Build:** it shows one layer and goes to the next one when it is done, or everything at once. Red blocks are wrong, orange ones have to be turned, purple ones are in the way. The HUD shows progress, the block you look at and what is missing.
+1. **Files:** drag `.litematic`, `.schem`, `.schematic` or `.nbt` files onto the window, or put them into the `schematics` folder (the same one Litematica uses). Folders are fine. You see a picture, the size and what it costs; click the list to see all of it.
+2. **Build this:** the ghost follows your crosshair. Left click or Enter puts it down (or **Put it here** in the window), right click cancels, the mouse wheel moves it up and down, **R** turns, **M** mirrors.
+3. **Build:** every missing block is a ghost with an outline. Look at everything at once, or at one layer that goes to the next one when it is done. Red blocks are wrong, orange ones have to be turned, purple ones are in the way. The HUD shows progress, the block you look at and what is missing.
 4. **Materials:** what you need for the layer or the whole build, as blocks or raw materials, minus what you carry. Click one to see how to craft or find it, what it costs, and search it in the AH or at the orders, or add it to the shopping list.
-5. **Take a break** whenever you like. The build stays in **My builds**, with place, progress and time, and comes back by itself after a restart.
+   Animals, minecarts and the contents of hoppers are listed as well. Many files are saved without animals, so the mod also reads the signs ("foxes go on carpet") and knows what common farms need; those entries say where they come from.
+5. **Take a break** whenever you like. The build stays in **My builds**, with place, progress and time, and comes back by itself after a restart. The file is read again every time, and also when you replace it while building.
 
 **Together:** click a friend in the window or the ⛏ on their card to build together. They get the schematic and see where it stands. Everyone sees who works on which layer, what others carry, and who gets which material. Only the owner can move it.
 

@@ -41,6 +41,7 @@ public final class Origins {
     private final Map<String, List<Recipe>> recipes = new HashMap<>();
     private final Map<String, Set<Source>> sources = new HashMap<>();
     private final Map<String, List<String>> tags = new HashMap<>();
+    private final Map<String, Set<String>> homes = new HashMap<>();
 
     /** @param data the folder data/minecraft; what is missing or not readable is left out */
     public static Origins load(Path data) {
@@ -50,6 +51,9 @@ public final class Origins {
         o.each(data.resolve("loot_table"), (id, json) -> o.loot(id, json));
         o.each(data.resolve("villager_trade"), (id, json) -> {
             if (json.get("gives") instanceof JsonObject gives && gives.has("id")) o.source(gives.get("id").getAsString(), new Source("trade", id.split("/")[0]));
+        });
+        o.each(data.resolve("worldgen/biome"), (id, json) -> {
+            for (String key : List.of("spawners", "attributes")) if (json.has(key)) o.home(json.get(key), id); // The second one since 26.3.
         });
         // Undoing a block of nine is no way to get something, so that comes last.
         for (Map.Entry<String, List<Recipe>> e : o.recipes.entrySet()) e.getValue().sort(Comparator.comparing((Recipe r) -> o.circular(e.getKey(), r)).thenComparing(r -> KINDS.indexOf(r.kind))
@@ -154,6 +158,27 @@ public final class Origins {
 
     private void source(String item, Source s) {
         sources.computeIfAbsent(item, k -> new TreeSet<>()).add(s);
+    }
+
+    private void home(JsonElement e, String biome) {
+        if (e instanceof JsonArray list) {
+            for (JsonElement i : list) home(i, biome);
+        } else if (e instanceof JsonObject o) {
+            if (o.has("type") && o.has("weight")) homes.computeIfAbsent(o.get("type").getAsString(), k -> new TreeSet<>()).add(biome);
+            else for (Map.Entry<String, JsonElement> i : o.entrySet()) home(i.getValue(), biome);
+        }
+    }
+
+    /** Biomes where an animal or monster lives. */
+    public List<String> homes(String mob) {
+        return List.copyOf(homes.getOrDefault(mob, Set.of()));
+    }
+
+    /** What an animal is bred with. */
+    public List<String> food(String mob) {
+        List<String> out = new ArrayList<>();
+        expand("#" + mob + "_food", out, 0);
+        return out;
     }
 
     /** Block of nine back to ingots, or ingots from nuggets: possible, but nobody gets them that way. */

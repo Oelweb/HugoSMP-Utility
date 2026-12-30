@@ -151,6 +151,11 @@ public final class Core implements Hooks {
     }
 
     @Override
+    public boolean attack(int clicks) {
+        return Builds.attack(clicks);
+    }
+
+    @Override
     public boolean scroll(double by) {
         return Builds.scroll(by);
     }

@@ -7,6 +7,7 @@ import de.hugoutility.core.Config;
 import de.hugoutility.core.Modules;
 import de.hugoutility.feature.Materials.Check;
 import de.hugoutility.gui.Theme;
+import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import java.util.Arrays;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -14,31 +15,44 @@ import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
 
 /** Draws the missing blocks of a build see-through and marks the wrong ones. */
 final class Ghosts {
     /** More would cost too many frames; the nearest ones stay. */
-    private static final int MAX = 5000, MAX_WHOLE = 8_000;
+    private static final int MAX = 5000, MAX_WHOLE = 8_000, MAX_EDGES = 12_000;
     private static final int LIGHT = 0xF000F0, NO_OVERLAY = 10 << 16;
-    private static final int WRONG = 0xFFFF3B30, TURN = 0xFFFFA726, EXTRA = 0xFFC45CFF;
+    private static final int WRONG = 0xFFFF3B30, TURN = 0xFFFFA726, EXTRA = 0xFFC45CFF, MISSING = 0xFF7FE9FF, THING = 0xFFFFD83D;
     private static final Direction[] SIDES = Direction.values();
 
     /** Corners of all faces: x, y, z, u, v each; and one color per face. */
     private static float[] corners = new float[0];
     private static int[] colors = new int[0];
     private static int faces;
+    /** Both ends of all edges, x, y, z each; and one color per edge. */
+    private static float[] edges = new float[0];
+    private static int[] edgeColors = new int[0];
+    private static int edgeCount;
+    /** Neighbors share their edges; each one is drawn once. */
+    private static final IntOpenHashSet drawn = new IntOpenHashSet();
     private static Vec3 builtAt;
     private static long builtTime;
     private static double alpha;
-    private static boolean extra, whole, empty = true;
+    private static boolean extra, lines, whole, empty = true;
 
     private Ghosts() {}
 
     static void clear() {
         empty = true;
-        faces = 0;
+        faces = edgeCount = 0;
         Builds.dirty = true;
     }
 
@@ -55,6 +69,18 @@ final class Ghosts {
         boolean single = !b.all && !Builds.placing();
         out.submitCustomGeometry(pose, RenderTypes.lines(), (p, v) -> {
             box(p, v, 0, 0, 0, print.w(), print.h(), print.l(), Theme.accent, 2.5f);
+            for (int i = 0; i < edgeCount; i++) {
+                int e = i * 6;
+                float x = edges[e], y = edges[e + 1], z = edges[e + 2], x2 = edges[e + 3], y2 = edges[e + 4], z2 = edges[e + 5];
+                line(p, v, x, y, z, x2, y2, z2, x2 > x ? 1 : 0, y2 > y ? 1 : 0, z2 > z ? 1 : 0, edgeColors[i], edgeColors[i] == MISSING ? 2 : 3);
+            }
+            for (Extras.Thing t : Builds.waiting()) {
+                if (new Vec3(b.x + t.x(), b.y + t.y(), b.z + t.z()).distanceToSqr(camera) > 64 * 64) continue;
+                EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getOptional(Identifier.parse(t.id())).orElse(null);
+                if (type == null) continue;
+                float x = (float) t.x(), y = (float) t.y(), z = (float) t.z(), r = type.getWidth() / 2;
+                box(p, v, x - r, y, z - r, x + r, y + type.getHeight(), z + r, THING, 3);
+            }
             if (single) box(p, v, 0, layer, 0, print.w(), layer + 1, print.l(), Theme.PURPLE, 2);
             if (looked != null) {
                 int x = looked.getX() - b.x, y = looked.getY() - b.y, z = looked.getZ() - b.z;
@@ -67,7 +93,7 @@ final class Ghosts {
     /** Only builds the faces again when something has changed, at most a few times per second. */
     private static void update(Config.Build b, Blueprint print, Vec3 camera) {
         long now = System.currentTimeMillis();
-        boolean settings = alpha != Modules.BLUEPRINT_ALPHA.value || extra != Modules.BLUEPRINT_EXTRA.value || whole != Builds.placing();
+        boolean settings = alpha != Modules.BLUEPRINT_ALPHA.value || extra != Modules.BLUEPRINT_EXTRA.value || lines != Modules.BLUEPRINT_LINES.value || whole != Builds.placing();
         // A build that is being placed moves along as it is.
         boolean moved = !Builds.placing() && (builtAt == null || builtAt.distanceToSqr(camera) > 9);
         if (!empty && !settings && !(Builds.dirty || moved) || !empty && now - builtTime < 150) return;
@@ -75,12 +101,18 @@ final class Ghosts {
         builtTime = now;
         alpha = Modules.BLUEPRINT_ALPHA.value;
         extra = Modules.BLUEPRINT_EXTRA.value;
+        lines = Modules.BLUEPRINT_LINES.value;
         whole = Builds.placing();
         empty = false;
         Builds.dirty = false;
-        faces = 0;
+        faces = edgeCount = 0;
+        drawn.clear();
         int[] cells = whole ? all(print) : near(b, print, camera);
         for (int cell : cells) block(print, cell);
+        if (whole) return;
+        // The color of a mistake wins where two blocks share an edge.
+        for (int cell : cells) if (Builds.check(cell) != Check.MISSING) outline(print, cell);
+        if (lines) for (int cell : cells) if (Builds.check(cell) == Check.MISSING) outline(print, cell);
     }
 
     /** Surface of the whole thing; of very big ones only every so many blocks. */
@@ -105,6 +137,33 @@ final class Ghosts {
     private static int neighbor(Blueprint print, int cell, Direction d) {
         int size = print.w() * print.l(), row = cell % size;
         return print.cell(row % print.w() + d.getStepX(), cell / size + d.getStepY(), row / print.w() + d.getStepZ());
+    }
+
+    /** Edges of a block that has to be placed or changed, in the shape it will have. */
+    private static void outline(Blueprint print, int cell) {
+        int size = print.w() * print.l(), row = cell % size, x = row % print.w(), y = cell / size, z = row / print.w();
+        Check c = Builds.check(cell);
+        int color = c == Check.WRONG ? WRONG : c == Check.TURN ? TURN : c == Check.EXTRA ? EXTRA : MISSING;
+        VoxelShape shape = c == Check.MISSING ? print.at(cell).getShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO) : Shapes.block();
+        AABB b = shape.isEmpty() ? new AABB(0, 0, 0, 1, 1, 1) : shape.bounds();
+        boolean full = b.minX == 0 && b.minY == 0 && b.minZ == 0 && b.maxX == 1 && b.maxY == 1 && b.maxZ == 1;
+        for (int axis = 0; axis < 3; axis++) for (int i = 0; i < 4; i++) {
+            if (edgeCount == MAX_EDGES) return;
+            boolean first = i % 2 == 1, second = i > 1, bx = axis != 0 && first, by = axis == 0 ? first : axis == 2 && second, bz = axis != 2 && second;
+            if (full && !drawn.add((((y + (by ? 1 : 0)) * (print.l() + 1) + z + (bz ? 1 : 0)) * (print.w() + 1) + x + (bx ? 1 : 0)) * 3 + axis)) continue;
+            if (edgeCount == edgeColors.length) {
+                edgeColors = Arrays.copyOf(edgeColors, Math.max(1000, edgeCount * 2));
+                edges = Arrays.copyOf(edges, edgeColors.length * 6);
+            }
+            int e = edgeCount * 6;
+            edges[e] = (float) (x + (bx ? b.maxX : b.minX));
+            edges[e + 1] = (float) (y + (by ? b.maxY : b.minY));
+            edges[e + 2] = (float) (z + (bz ? b.maxZ : b.minZ));
+            edges[e + 3] = axis == 0 ? (float) (x + b.maxX) : edges[e];
+            edges[e + 4] = axis == 1 ? (float) (y + b.maxY) : edges[e + 1];
+            edges[e + 5] = axis == 2 ? (float) (z + b.maxZ) : edges[e + 2];
+            edgeColors[edgeCount++] = color;
+        }
     }
 
     private static int[] near(Config.Build b, Blueprint print, Vec3 camera) {

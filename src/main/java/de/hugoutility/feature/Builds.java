@@ -35,10 +35,15 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -59,6 +64,14 @@ public final class Builds {
             return total - placed;
         }
     }
+
+    /**
+     * Something the blocks alone do not tell: an animal, supplies, the filter of a sorter.
+     *
+     * @param mob an animal or monster; otherwise an item
+     * @param need 0 if the file does not say how many
+     */
+    public record Also(String id, boolean mob, Item icon, int need, int have, String note) {}
 
     /** Same folder as Litematica, so that existing files show up by themselves. */
     public static final Path FOLDER = FabricLoader.getInstance().getGameDir().toAbsolutePath().resolve("schematics");
@@ -86,6 +99,15 @@ public final class Builds {
     private static int[] before;
 
     private static Map<Item, Integer> carried = Map.of();
+    /** Animals, minecarts and so on standing in the build right now. */
+    private static Map<String, Integer> present = Map.of();
+    private static List<Extras.Thing> waiting = List.of();
+    private static Blueprint hinted;
+    private static Map<String, String> hints = Map.of();
+    /** Time stamp of the file that is shown, 0 before the first look. */
+    private static long fileTime;
+    /** The click that put the build down must not break a block as well. */
+    private static boolean held;
     private static List<Hud.Row> rows = List.of();
     private static long workedAt;
     private static int ticks;
@@ -241,6 +263,7 @@ public final class Builds {
         b.id = UUID.randomUUID().toString();
         b.file = file;
         b.name = plain.name();
+        HugoUtility.LOG.info("Build: placing {}", file);
         show(b, plain, true);
     }
 
@@ -262,6 +285,7 @@ public final class Builds {
         active = b;
         placing = place;
         lift = 0;
+        fileTime = 0;
         Modules.BLUEPRINT.on = true;
         use(plain.turned(b.turn, b.mirror));
         b.usedAt = System.currentTimeMillis();
@@ -290,6 +314,9 @@ public final class Builds {
         placing = false;
         checks = new Materials.Check[0];
         rows = List.of();
+        present = Map.of();
+        waiting = List.of();
+        looked = null;
         Ghosts.clear();
         Config.building = null;
         Config.saveBuilds();
@@ -314,6 +341,8 @@ public final class Builds {
         checks = new Materials.Check[turned.cells().length];
         Arrays.fill(checks, Materials.Check.UNKNOWN);
         for (int i = 0; i < checks.length; i++) if (turned.cells()[i] > 1) open[layerOf(i)]++;
+        waiting = turned.extras().things().stream().filter(Extras.Thing::placed).toList();
+        looked = null;
         dirty = true;
         Ghosts.clear();
     }
@@ -381,8 +410,11 @@ public final class Builds {
         Config.saveBuilds();
     }
 
-    private static void put() {
+    /** Puts the build down where it is shown right now. */
+    public static void put() {
+        if (active == null || !placing || Minecraft.getInstance().level == null) return;
         placing = false;
+        held = true;
         before = null;
         active.server = place();
         active.dimension = dimension();
@@ -390,10 +422,12 @@ public final class Builds {
         Config.building = active.id;
         use(print);
         moved();
+        HugoUtility.LOG.info("Build: put down at {} {} {} in {}", active.x, active.y, active.z, active.dimension);
         Toasts.alarm(new ItemStack(Items.FILLED_MAP), active.name, t("Placed. Have fun building!"), "Chime");
     }
 
-    private static void cancel() {
+    public static void cancel() {
+        HugoUtility.LOG.info("Build: placing cancelled");
         Config.Build b = active;
         boolean stood = Config.builds.contains(b);
         pause();
@@ -432,6 +466,14 @@ public final class Builds {
         return true;
     }
 
+    /** From the attack key itself; only gets here if {@link #mouse} did not. */
+    static boolean attack(int clicks) {
+        if (held) return true;
+        if (!busy()) return false;
+        if (clicks > 0) put();
+        return true;
+    }
+
     public static boolean scroll(double by) {
         if (!busy()) return false;
         lift += (int) Math.signum(by);
@@ -444,7 +486,8 @@ public final class Builds {
 
     public static void layer(int by) {
         if (active == null || print == null) return;
-        active.layer = Math.clamp(active.layer + by, 0, print.h() - 1);
+        // Coming from the whole build, start where something is missing.
+        active.layer = active.all ? lowest() : Math.clamp(active.layer + by, 0, print.h() - 1);
         active.all = false;
         active.follow = false; // Otherwise it would jump back right away.
         changed();
@@ -496,6 +539,9 @@ public final class Builds {
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
         if (player == null) return;
+        if (held && !mc.options.keyAttack.isDown()) held = false;
+        // The window also shows what a file needs that is not being built.
+        if (ticks % 10 == 0 && (active == null || placing || !here(active)) && Compat.screen() instanceof BlueprintScreen) carried = Materials.carried();
         if (active == null) {
             if (Config.building != null && ticks % 20 == 0 && !loading) reload();
             return;
@@ -513,8 +559,22 @@ public final class Builds {
         scan(player);
         if (ticks % 2 == 0) looked = crosshair(player);
         if (ticks % 10 == 0) refresh();
-        if (ticks % 100 == 0) note();
+        if (ticks % 100 == 0) {
+            note();
+            watch();
+        }
         Together.tick();
+    }
+
+    /** Reads the file again if it was replaced while the build is open. */
+    private static void watch() {
+        Config.Build b = active;
+        work(() -> FOLDER.resolve(b.file).toFile().lastModified(), time -> {
+            if (b != active || placing || time == 0) return;
+            boolean changed = fileTime != 0 && fileTime != time;
+            fileTime = time;
+            if (changed) resume(b);
+        }, e -> { });
     }
 
     /** After a restart the last build is back as soon as the player is in the right world. */
@@ -604,13 +664,17 @@ public final class Builds {
             }
             return;
         }
-        int lowest = 0;
-        while (lowest < open.length - 1 && open[lowest] == 0) lowest++;
         if (built && !active.all && open[active.layer] == 0) Toasts.alarm(t("Layer %s is done, %s left", active.layer + 1, layersLeft()), "Chime");
         if (active.follow && !active.all) {
-            active.layer = lowest;
+            active.layer = lowest();
             dirty = true;
         }
+    }
+
+    private static int lowest() {
+        int layer = 0;
+        while (layer < open.length - 1 && open[layer] == 0) layer++;
+        return layer;
     }
 
     public static int layersLeft() {
@@ -703,6 +767,11 @@ public final class Builds {
             sum[0] += all[i] * e.getValue();
             sum[1] += stand[i] * e.getValue();
         }
+        if (layer < 0) Materials.things(print).forEach((item, count) -> {
+            int[] sum = sums.computeIfAbsent(item, k -> new int[2]);
+            sum[0] += count;
+            sum[1] += Math.min(count, present.getOrDefault(BuiltInRegistries.ITEM.getKey(item).toString(), 0));
+        });
         Map<Item, Integer> mates = Together.carried();
         return sums.entrySet().stream().filter(e -> e.getValue()[0] > 0)
                 .map(e -> new Need(e.getKey(), e.getValue()[0], e.getValue()[1], Math.min(carried.getOrDefault(e.getKey(), 0), e.getValue()[0] - e.getValue()[1]), mates.getOrDefault(e.getKey(), 0)))
@@ -710,15 +779,34 @@ public final class Builds {
                         .thenComparing(Need::open, Comparator.reverseOrder())).toList();
     }
 
-    /** For a blueprint that is not placed yet. */
-    public static Map<Item, Integer> cost(Blueprint b) {
-        Map<Item, Integer> out = new HashMap<>();
-        int[] counts = b.counts();
-        for (int i = 2; i < counts.length; i++) {
-            int n = counts[i];
-            Materials.of(b.palette().get(i)).forEach((item, count) -> out.merge(item, count * n, Integer::sum));
+    /** The same for a file that is only looked at. */
+    public static List<Need> needs(Blueprint b) {
+        return Materials.cost(b).entrySet().stream().map(e -> new Need(e.getKey(), e.getValue(), 0, Math.min(carried.getOrDefault(e.getKey(), 0), e.getValue()), 0))
+                .sorted(Comparator.comparing((Need n) -> n.missing() == 0).thenComparing(Need::missing, Comparator.reverseOrder())).toList();
+    }
+
+    /** Animals, supplies and contents: first what the file is sure about, then what it only hints at. */
+    public static List<Also> also(Blueprint b) {
+        List<Also> out = new ArrayList<>();
+        Map<String, Integer> here = b == print ? present : Map.of(), mobs = new LinkedHashMap<>();
+        for (Extras.Thing i : b.extras().things()) if (Materials.egg(i.id()) != null) mobs.merge(i.id(), 1, Integer::sum);
+        mobs.forEach((id, n) -> out.add(new Also(id, true, Materials.egg(id), n, Math.min(n, here.getOrDefault(id, 0)), t("Yellow boxes show where they belong"))));
+        if (hinted != b) {
+            hints = Materials.hints(b);
+            hinted = b;
         }
+        hints.forEach((id, note) -> {
+            Item egg = Materials.egg(id), icon = egg != null ? egg : BuiltInRegistries.ITEM.getValue(Identifier.parse(id));
+            out.add(new Also(id, egg != null, icon, 0, egg != null || Materials.item(id) != null ? here.getOrDefault(id, 0) : carried.getOrDefault(icon, 0), note));
+        });
+        b.extras().inside().forEach((id, n) -> BuiltInRegistries.ITEM.getOptional(Identifier.parse(id))
+                .ifPresent(item -> out.add(new Also(id, false, item, n, Math.min(n, carried.getOrDefault(item, 0)), t("Belongs into hoppers or dispensers")))));
         return out;
+    }
+
+    /** Where animals and minecarts are still missing. */
+    static List<Extras.Thing> waiting() {
+        return waiting;
     }
 
     /** In the inventory, also inside shulkers. */
@@ -728,6 +816,14 @@ public final class Builds {
 
     private static void refresh() {
         carried = Materials.carried();
+        Map<String, Integer> found = new HashMap<>();
+        if (here(active)) {
+            AABB box = new AABB(active.x - 2, active.y - 2, active.z - 2, active.x + print.w() + 2, active.y + print.h() + 2, active.z + print.l() + 2);
+            for (Entity e : Minecraft.getInstance().level.entitiesForRendering()) if (box.contains(e.position())) found.merge(EntityType.getKey(e.getType()).toString(), 1, Integer::sum);
+        }
+        present = found;
+        Map<String, Long> all = print.extras().things().stream().collect(Collectors.groupingBy(Extras.Thing::id, Collectors.counting()));
+        waiting = print.extras().things().stream().filter(i -> i.placed() && found.getOrDefault(i.id(), 0) < all.get(i.id())).toList();
         rows = build();
     }
 
@@ -736,7 +832,7 @@ public final class Builds {
     }
 
     private static List<Hud.Row> hints() {
-        return List.of(Hud.Row.of(Items.FILLED_MAP, active.name), Hud.Row.of(Items.EMERALD, t("Left click: put it here"), Theme.GREEN), Hud.Row.of(Items.LADDER, t("Mouse wheel: higher, lower")),
+        return List.of(Hud.Row.of(Items.FILLED_MAP, active.name), Hud.Row.of(Items.EMERALD, t("Left click or Enter: put it here"), Theme.GREEN), Hud.Row.of(Items.LADDER, t("Mouse wheel: higher, lower")),
                 Hud.Row.of(Items.COMPASS, t("R: turn, M: mirror")), Hud.Row.of(Items.BARRIER, t("Right click: cancel"), Theme.RED_LIGHT));
     }
 
@@ -763,9 +859,16 @@ public final class Builds {
         List<Need> needs = needs(active.all ? -1 : active.layer);
         needs.stream().filter(n -> n.open() > 0).limit(4).forEach(n -> out.add(Hud.Row.of(n.item, n.carried + "/" + n.open() + " " + new ItemStack(n.item).getHoverName().getString(),
                 n.carried >= n.open() ? Theme.GREEN : n.missing() == 0 ? Theme.YELLOW : Theme.TEXT)));
+        if (active.all) also(print).stream().filter(a -> a.mob && a.have < Math.max(1, a.need)).limit(2)
+                .forEach(a -> out.add(Hud.Row.of(a.icon, a.have + "/" + (a.need == 0 ? "?" : a.need) + " " + name(a.id), Theme.YELLOW)));
         Together.mates().stream().filter(Together.Mate::online).limit(4)
                 .forEach(m -> out.add(Hud.Row.of(Items.PLAYER_HEAD, m.name() + " · " + (m.layer() < 0 ? t("all layers") : t("Layer %s", m.layer() + 1)), Theme.MUTED)));
         return out;
+    }
+
+    /** Of an animal, in the language of the game. */
+    public static String name(String mob) {
+        return BuiltInRegistries.ENTITY_TYPE.getOptional(Identifier.parse(mob)).map(e -> e.getDescription().getString()).orElse(mob);
     }
 
     /** How a block has to be placed, as far as the player decides it. */

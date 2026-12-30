@@ -97,7 +97,7 @@ public final class Config {
         public int x, y, z, turn, layer, done, total;
         public boolean mirror, finished;
         /** Show everything at once; otherwise only one layer, which follows the progress. */
-        public boolean all, follow = true;
+        public boolean all = true, follow = true;
         public long seconds, usedAt;
         /** Number on our server if it is built together with friends, and whose it is. */
         public String shared, owner;

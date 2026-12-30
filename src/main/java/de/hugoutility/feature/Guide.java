@@ -68,6 +68,23 @@ public final class Guide {
         return out;
     }
 
+    /** Where an animal lives and how to get more of them. */
+    public static List<String> mob(String id) {
+        if (origins() == null) return List.of();
+        List<String> out = new ArrayList<>();
+        if (id.equals("minecraft:villager")) out.add(t("Lives in villages. Move them in a boat or minecart."));
+        else if (id.equals("minecraft:iron_golem")) out.add(t("Build it from 4 iron blocks and a carved pumpkin"));
+        else if (id.equals("minecraft:snow_golem")) out.add(t("Build it from 2 snow blocks and a carved pumpkin"));
+        Language names = Language.getInstance();
+        List<String> homes = origins.homes(id).stream().map(b -> names.getOrDefault("biome.minecraft." + b.replace('/', '.'), plain(b))).toList();
+        // Zombies and the like are everywhere.
+        if (homes.size() > 20) out.add(t("Lives almost everywhere"));
+        else if (!homes.isEmpty()) out.add(t("Lives in: %s", homes.stream().limit(8).collect(Collectors.joining(", ")) + (homes.size() > 8 ? " …" : "")));
+        List<String> food = origins.food(id).stream().map(i -> names.getOrDefault("item." + i.replace(':', '.'), names.getOrDefault("block." + i.replace(':', '.'), plain(i.substring(i.indexOf(':') + 1))))).toList();
+        if (!food.isEmpty()) out.add(t("Breed or lure with: %s", food.stream().limit(5).collect(Collectors.joining(", ")) + (food.size() > 5 ? " …" : "")));
+        return out;
+    }
+
     private static String name(Origins.Source s) {
         String path = s.id().replace("minecraft:", "");
         Language names = Language.getInstance();
