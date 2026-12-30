@@ -196,7 +196,7 @@ public final class Together {
                 if (Builds.here(old)) Builds.resume(old);
                 return;
             }
-            Builds.store(s.print, s.name, file -> {
+            Builds.store(s.print, "shared", s.name, file -> {
                 busy = false;
                 Config.Build b = new Config.Build();
                 b.id = UUID.randomUUID().toString();

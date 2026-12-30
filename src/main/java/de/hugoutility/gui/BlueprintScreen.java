@@ -9,6 +9,7 @@ import de.hugoutility.core.Config;
 import de.hugoutility.core.Modules;
 import de.hugoutility.feature.Blueprint;
 import de.hugoutility.feature.Builds;
+import de.hugoutility.feature.Capture;
 import de.hugoutility.feature.Friends;
 import de.hugoutility.feature.Guide;
 import de.hugoutility.feature.ItemPrices;
@@ -50,8 +51,8 @@ public final class BlueprintScreen extends BaseScreen {
     private boolean ofFile;
     private static String file;
 
-    private EditBox search;
-    private String query = "";
+    private EditBox search, nameBox;
+    private String query = "", named = "";
     private int x, y, w, h, lx, lw, rx, rw, top, bottom, scroll, scrollMax;
 
     private Config.Build chosen = Builds.active();
@@ -72,6 +73,13 @@ public final class BlueprintScreen extends BaseScreen {
     /** In front of the name of an animal, because a chicken is also something to eat. */
     private static final String MOB = "mob:";
 
+    /** @param unknown kinds of items nobody has seen a price of @param top the most expensive ones with their share */
+    private record Price(double sum, int unknown, List<Map.Entry<String, Double>> top) {}
+
+    private static final Price FREE = new Price(0, 0, List.of());
+    /** Of the whole file, and of what is still missing in the list of materials. */
+    private Price price = FREE, missing = FREE;
+
     private List<Line> lines = List.of();
     private long linesAt;
     /** Items clicked through one after the other, with the amounts needed. */
@@ -89,6 +97,13 @@ public final class BlueprintScreen extends BaseScreen {
     static BlueprintScreen friends() {
         tab = FRIENDS;
         return new BlueprintScreen();
+    }
+
+    /** With the files in front. */
+    public static BlueprintScreen files() {
+        BlueprintScreen s = new BlueprintScreen();
+        tab = FILES;
+        return s;
     }
 
     @Override
@@ -109,6 +124,10 @@ public final class BlueprintScreen extends BaseScreen {
             query = s;
             scroll = 0;
         });
+        nameBox = input(t("Name"));
+        nameBox.setMaxLength(40);
+        nameBox.setValue(named);
+        nameBox.setResponder(s -> named = s);
         if (file != null && preview == null) load(file);
     }
 
@@ -145,6 +164,7 @@ public final class BlueprintScreen extends BaseScreen {
         }
         d.fill(lx + lw + 7, top, 1, y + h - 8 - top, Theme.LINE);
         search.setVisible(tab != BUILDS);
+        nameBox.setVisible(tab == FILES && Capture.ready());
         if (tab == FILES) files(d, mx, my);
         else if (tab == MATERIALS) materials(d, mx, my);
         else if (tab == FRIENDS) friends(d, mx, my);
@@ -253,14 +273,7 @@ public final class BlueprintScreen extends BaseScreen {
         cy += 12;
         int by = y + h - 23, half = (rw - 3) / 2, third = (rw - 6) / 3;
         if (!active) {
-            button(d, rx, cy, rw, 20, t("Continue building"), true, mx, my, () -> {
-                if (!here) {
-                    Toasts.info(t("This build stands in another world"));
-                    return;
-                }
-                Builds.resume(b);
-                onClose();
-            });
+            button(d, rx, cy, rw, 20, t("Continue building"), true, mx, my, () -> resume(b));
             delete(d, b, rx, by, rw, mx, my);
             return;
         }
@@ -296,7 +309,10 @@ public final class BlueprintScreen extends BaseScreen {
             button(d, rx + third + 3, by - 19, third, 16, t("Turn"), false, mx, my, () -> Builds.turn(false));
             button(d, rx + 2 * (third + 3), by - 19, third, 16, t("Mirror"), false, mx, my, () -> Builds.turn(true));
         }
-        button(d, rx, by, half, 16, t("Take a break"), true, mx, my, Builds::pause);
+        button(d, rx, by, half, 16, t("Take a break"), true, mx, my, () -> {
+            Builds.pause();
+            Toasts.info(t("Your progress is safe. Continue any time under My builds."));
+        });
         delete(d, b, rx + half + 3, by, half, mx, my);
     }
 
@@ -354,6 +370,7 @@ public final class BlueprintScreen extends BaseScreen {
             if (!name.equals(file)) return;
             preview = b;
             cost = Materials.cost(b).entrySet().stream().sorted(Map.Entry.<Item, Integer>comparingByValue().reversed()).toList();
+            price = price(Builds.needs(b).stream().map(n -> Map.entry(n.item(), (long) n.total())).toList());
             paint();
         }, e -> {
             if (name.equals(file)) error = e;
@@ -382,7 +399,7 @@ public final class BlueprintScreen extends BaseScreen {
             Builds.files(f -> files = f);
         }
         List<String> all = files == null ? List.of() : files.stream().filter(this::found).toList();
-        list(d, top, bottom, all.size(), (i, ry) -> {
+        list(d, top, bottom - 19, all.size(), (i, ry) -> {
             String f = all.get(i);
             int slash = f.lastIndexOf('/'), dot = f.lastIndexOf('.');
             Theme.row(d, lx, ry, lw, ROW - 2, anim.to("file" + f, hit(lx, ry, lw, ROW - 1, mx, my, () -> load(f)) || f.equals(file)));
@@ -395,9 +412,17 @@ public final class BlueprintScreen extends BaseScreen {
             else empty(d, t("Nothing found"));
         }
         int by = y + h - 23, bw = font.width(t("Open folder")) + 12;
+        button(d, lx, by - 19, lw, 16, "+ " + t("Save own build"), Capture.ready(), mx, my, () -> {
+            Capture.begin();
+            onClose();
+        });
         place(d, search, lx, by, lw - bw - 3);
         button(d, lx + lw - bw, by, bw, 16, t("Open folder"), all.isEmpty(), mx, my, BlueprintScreen::folder);
 
+        if (Capture.ready()) {
+            keep(d, mx, my);
+            return;
+        }
         if (file == null) {
             d.clipped(t("Choose a schematic on the left"), rx, top + 4, rw, Theme.MUTED);
             return;
@@ -407,6 +432,7 @@ public final class BlueprintScreen extends BaseScreen {
             return;
         }
         int cy = top, ph = pictureHeight();
+        Config.Build begun = Config.builds.stream().filter(b -> b.file.equals(file)).max(Comparator.comparingLong(b -> b.usedAt)).orElse(null);
         title(d, preview.name(), rx, cy, rw);
         cy += 14;
         d.clipped(preview.w() + " x " + preview.l() + ", " + t("%s high", preview.h()) + " · " + t("%s blocks", number(preview.blocks())) + (preview.author().isBlank() ? "" : " · " + preview.author()), rx, cy, rw, Theme.MUTED);
@@ -423,6 +449,10 @@ public final class BlueprintScreen extends BaseScreen {
             cy += 11;
         }
         // The biggest amounts and how much of them is in the inventory.
+        if (price.sum > 0) {
+            d.clipped(t("In the AH about %s", Money.format(price.sum)) + (price.unknown > 0 ? " · " + t("%s without a price", price.unknown) : ""), rx, cy, rw, Theme.GREEN);
+            cy += 12;
+        }
         List<Builds.Also> also = Builds.also(preview);
         int columns = 2, cw = rw / columns, slots = Math.max(0, (by - 4 - cy) / 14) * columns, count = also.size() + cost.size();
         boolean over = hit(rx, cy, rw, slots / columns * 14, mx, my, () -> {
@@ -445,10 +475,56 @@ public final class BlueprintScreen extends BaseScreen {
             d.item(new ItemStack(e.getKey()), px, py, 12);
             d.clipped(amount(e.getValue(), new ItemStack(e.getKey()).getMaxStackSize()), px + 15, py + 2, cw - 18, Builds.own().getOrDefault(e.getKey(), 0) >= e.getValue() ? Theme.GREEN : Theme.TEXT);
         }
-        button(d, rx, by - 2, rw, 18, t("Build this"), true, mx, my, () -> {
+        int half = (rw - 3) / 2;
+        if (begun != null) button(d, rx, by - 2, half, 18, t("Continue building"), true, mx, my, () -> {
+            chosen = begun;
+            if (begun == Builds.active()) show(BUILDS);
+            else resume(begun);
+        });
+        button(d, begun == null ? rx : rx + half + 3, by - 2, begun == null ? rw : half, 18, begun == null ? t("Build this") : t("Build it again"), begun == null, mx, my, () -> {
             Builds.begin(file, preview);
             onClose();
         });
+    }
+
+    private void resume(Config.Build b) {
+        if (!Builds.here(b)) {
+            Toasts.info(t("This build stands in another world"));
+            return;
+        }
+        Builds.resume(b);
+        onClose();
+    }
+
+    /** Both corners are marked; now it needs a name. */
+    private void keep(Draw d, int mx, int my) {
+        int cy = top, half = (rw - 3) / 2;
+        int[] s = Capture.size();
+        title(d, t("Save own build"), rx, cy, rw);
+        cy += 14;
+        d.clipped(s[0] + " x " + s[2] + ", " + t("%s high", s[1]), rx, cy, rw, Theme.MUTED);
+        cy += 15;
+        place(d, nameBox, rx, cy, rw);
+        cy += 20;
+        button(d, rx, cy, rw, 20, t("Save"), true, mx, my, () -> {
+            if (named.isBlank()) {
+                Toasts.info(t("Give it a name first"));
+                return;
+            }
+            Capture.save(named.strip(), saved -> {
+                named = "";
+                nameBox.setValue("");
+                filesAt = 0;
+                load(saved);
+            });
+        });
+        cy += 23;
+        button(d, rx, cy, half, 16, t("Mark again"), false, mx, my, () -> {
+            Capture.begin();
+            onClose();
+        });
+        button(d, rx + half + 3, cy, half, 16, t("Cancel"), false, mx, my, Capture::cancel);
+        wrapped(d, t("Blocks, animals and signs are saved, what lies in chests is not. You can share it with friends under Together."), cy + 24, Theme.MUTED);
     }
 
     private static void folder() {
@@ -477,6 +553,11 @@ public final class BlueprintScreen extends BaseScreen {
 
     // ---- Materials ----
 
+    /** Does the list show the active build and not just a file? */
+    private boolean ofBuild() {
+        return Builds.print() != null && !(ofFile && preview != null);
+    }
+
     private static String name(Builds.Also a) {
         return a.mob() ? Builds.name(a.id()) : new ItemStack(a.icon()).getHoverName().getString();
     }
@@ -493,14 +574,34 @@ public final class BlueprintScreen extends BaseScreen {
             all.add(new Line((a.mob() ? MOB : "") + a.id(), new ItemStack(a.icon()), name(a), a.have(), a.need(), a.mob() ? 0 : Math.max(0, a.need() - a.have()), a.note()));
         }
         all.addAll(blocks(needs));
+        missing = price(needs.stream().map(n -> Map.entry(n.item(), (long) n.missing())).toList());
         lines = all;
+    }
+
+    private static Price price(List<Map.Entry<Item, Long>> items) {
+        double sum = 0;
+        int unknown = 0;
+        List<Map.Entry<String, Double>> all = new ArrayList<>();
+        for (Map.Entry<Item, Long> i : items) {
+            if (i.getValue() == 0) continue;
+            ItemStack s = new ItemStack(i.getKey());
+            double each = ItemPrices.usual(s);
+            if (each <= 0) {
+                unknown++;
+                continue;
+            }
+            sum += each * i.getValue();
+            all.add(Map.entry(s.getHoverName().getString(), each * i.getValue()));
+        }
+        all.sort(Map.Entry.<String, Double>comparingByValue().reversed());
+        return new Price(sum, unknown, all.stream().limit(3).toList());
     }
 
     private List<Line> blocks(List<Builds.Need> needs) {
         if (!raw || Guide.origins() == null) {
             return needs.stream().map(n -> {
                 ItemStack icon = new ItemStack(n.item());
-                return new Line(BuiltInRegistries.ITEM.getKey(n.item()).toString(), icon, icon.getHoverName().getString(), n.carried() + n.mates(), n.open(), n.missing(), null);
+                return new Line(BuiltInRegistries.ITEM.getKey(n.item()).toString(), icon, icon.getHoverName().getString(), n.carried() + n.stored() + n.mates(), n.open(), n.missing(), null);
             }).toList();
         }
         Map<String, Long> open = new LinkedHashMap<>(), have = new HashMap<>();
@@ -509,6 +610,7 @@ public final class BlueprintScreen extends BaseScreen {
             if (n.open() > 0) open.put(id, (long) n.open());
             if (n.mates() > 0) have.put(id, (long) n.mates());
         }
+        if (ofBuild()) Builds.stored().forEach((item, n) -> have.merge(BuiltInRegistries.ITEM.getKey(item).toString(), (long) n, Long::sum));
         Builds.own().forEach((item, n) -> have.merge(BuiltInRegistries.ITEM.getKey(item).toString(), (long) n, Long::sum));
         return Guide.origins().raw(open, have).entrySet().stream().sorted(Map.Entry.<String, Long>comparingByValue().reversed()).map(e -> {
             ItemStack icon = ItemPrices.icon(e.getKey());
@@ -517,7 +619,7 @@ public final class BlueprintScreen extends BaseScreen {
     }
 
     private void materials(Draw d, int mx, int my) {
-        Config.Build b = ofFile && preview != null || Builds.print() == null ? null : Builds.active();
+        Config.Build b = ofBuild() ? Builds.active() : null;
         search.setVisible(b != null || preview != null);
         if (b == null && preview == null) {
             empty(d, t("No build is active"), t("Choose a schematic under Files"));
@@ -566,6 +668,16 @@ public final class BlueprintScreen extends BaseScreen {
         });
         if (path.isEmpty()) {
             int cy = wrapped(d, b == null ? t("%s, not started yet. Click a material to see how to get it.", preview.name()) : t("Click a material to see how to get it"), top + 4, Theme.MUTED) + 8;
+            if (missing.sum > 0) {
+                cy = wrapped(d, t("What is missing costs about %s in the AH", Money.format(missing.sum)) + (missing.unknown > 0 ? " · " + t("%s without a price", missing.unknown) : ""), cy, Theme.GREEN) + 2;
+                for (Map.Entry<String, Double> e : missing.top) {
+                    String p = Money.format(e.getValue());
+                    d.clipped(e.getKey(), rx + 6, cy, rw - 12 - font.width(p), Theme.MUTED);
+                    d.text(p, rx + rw - font.width(p), cy, Theme.TEXT);
+                    cy += 11;
+                }
+                cy += 8;
+            }
             List<String> notes = (b == null ? preview : Builds.print()).extras().notes();
             if (notes.isEmpty()) return;
             d.clipped(t("Written on the signs:"), rx, cy, rw, Theme.TEXT);
@@ -621,6 +733,11 @@ public final class BlueprintScreen extends BaseScreen {
         d.clipped(name, rx + 28, cy + 2, rw - 50, Theme.TEXT);
         d.clipped(t("%s needed", amount(need, icon.getMaxStackSize())), rx + 28, cy + 13, rw - 50, Theme.YELLOW);
         cy += 28;
+        int stored = b == null ? 0 : Builds.stored().getOrDefault(icon.getItem(), 0);
+        if (stored > 0) {
+            d.clipped(t("%s in the chests here", number(stored)), rx, cy, rw, Theme.TEXT);
+            cy += 13;
+        }
         double price = ItemPrices.usual(icon);
         if (price > 0) {
             d.clipped(t("In the AH %s each, together about %s", Money.format(price), Money.format(price * need)), rx, cy, rw, Theme.GREEN);

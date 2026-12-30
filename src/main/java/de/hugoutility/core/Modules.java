@@ -151,6 +151,8 @@ public final class Modules {
     public static final Setting.Num BLUEPRINT_ALPHA = BLUEPRINT.num("alpha", "How solid ghosts look", 65, 20, 100, 5, " %");
     public static final Setting.Num BLUEPRINT_RANGE = BLUEPRINT.num("range", "Show up to", 32, 8, 64, 4, " m");
     public static final Setting.Bool BLUEPRINT_LINES = BLUEPRINT.bool("lines", "Outline missing blocks", true);
+    public static final Setting.Bool BLUEPRINT_HAND = BLUEPRINT.bool("hand", "Highlight the block in your hand", true);
+    public static final Setting.Bool BLUEPRINT_ARROWS = BLUEPRINT.bool("arrows", "Arrows for the direction", true);
     public static final Setting.Bool BLUEPRINT_EXTRA = BLUEPRINT.bool("extra", "Mark blocks in the way", true);
     public static final Setting.Bool BLUEPRINT_HUD = BLUEPRINT.bool("hud", "Show progress and materials", true);
 

@@ -30,7 +30,8 @@ final class Ghosts {
     /** More would cost too many frames; the nearest ones stay. */
     private static final int MAX = 5000, MAX_WHOLE = 8_000, MAX_EDGES = 12_000;
     private static final int LIGHT = 0xF000F0, NO_OVERLAY = 10 << 16;
-    private static final int WRONG = 0xFFFF3B30, TURN = 0xFFFFA726, EXTRA = 0xFFC45CFF, MISSING = 0xFF7FE9FF, THING = 0xFFFFD83D;
+    private static final int WRONG = 0xFFFF3B30, TURN = 0xFFFFA726, EXTRA = 0xFFC45CFF, READY = 0xFF63F58A, LATER = 0xFF4F8B99, ARROW = 0xFFFFFFFF, THING = 0xFFFFD83D;
+    private static final double ARROWS = 6;
     private static final Direction[] SIDES = Direction.values();
 
     /** Corners of all faces: x, y, z, u, v each; and one color per face. */
@@ -57,6 +58,13 @@ final class Ghosts {
     }
 
     static void draw(PoseStack pose, SubmitNodeCollector out, Vec3 camera) {
+        AABB marked = Modules.BLUEPRINT.on && Minecraft.getInstance().level != null ? Capture.box() : null;
+        if (marked != null) {
+            pose.pushPose();
+            pose.translate(marked.minX - camera.x, marked.minY - camera.y, marked.minZ - camera.z);
+            out.submitCustomGeometry(pose, RenderTypes.lines(), (p, v) -> box(p, v, 0, 0, 0, (float) (marked.maxX - marked.minX), (float) (marked.maxY - marked.minY), (float) (marked.maxZ - marked.minZ), THING, 3));
+            pose.popPose();
+        }
         Config.Build b = Builds.active();
         Blueprint print = Builds.print();
         if (b == null || print == null || !Modules.BLUEPRINT.on || Minecraft.getInstance().level == null || !Builds.placing() && !Builds.here(b)) return;
@@ -71,8 +79,8 @@ final class Ghosts {
             box(p, v, 0, 0, 0, print.w(), print.h(), print.l(), Theme.accent, 2.5f);
             for (int i = 0; i < edgeCount; i++) {
                 int e = i * 6;
-                float x = edges[e], y = edges[e + 1], z = edges[e + 2], x2 = edges[e + 3], y2 = edges[e + 4], z2 = edges[e + 5];
-                line(p, v, x, y, z, x2, y2, z2, x2 > x ? 1 : 0, y2 > y ? 1 : 0, z2 > z ? 1 : 0, edgeColors[i], edgeColors[i] == MISSING ? 2 : 3);
+                float x = edges[e], y = edges[e + 1], z = edges[e + 2], nx = edges[e + 3] - x, ny = edges[e + 4] - y, nz = edges[e + 5] - z, length = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
+                line(p, v, x, y, z, edges[e + 3], edges[e + 4], edges[e + 5], nx / length, ny / length, nz / length, edgeColors[i], edgeColors[i] == LATER ? 1.5f : 3);
             }
             for (Extras.Thing t : Builds.waiting()) {
                 if (new Vec3(b.x + t.x(), b.y + t.y(), b.z + t.z()).distanceToSqr(camera) > 64 * 64) continue;
@@ -96,7 +104,9 @@ final class Ghosts {
         boolean settings = alpha != Modules.BLUEPRINT_ALPHA.value || extra != Modules.BLUEPRINT_EXTRA.value || lines != Modules.BLUEPRINT_LINES.value || whole != Builds.placing();
         // A build that is being placed moves along as it is.
         boolean moved = !Builds.placing() && (builtAt == null || builtAt.distanceToSqr(camera) > 9);
-        if (!empty && !settings && !(Builds.dirty || moved) || !empty && now - builtTime < 150) return;
+        // Blocks next to the build decide as well what can be placed, and nobody tells us about those.
+        boolean old = !Builds.placing() && now - builtTime > 1000;
+        if (!empty && !settings && !(Builds.dirty || moved || old) || !empty && now - builtTime < 150) return;
         builtAt = camera;
         builtTime = now;
         alpha = Modules.BLUEPRINT_ALPHA.value;
@@ -111,8 +121,16 @@ final class Ghosts {
         for (int cell : cells) block(print, cell);
         if (whole) return;
         // The color of a mistake wins where two blocks share an edge.
-        for (int cell : cells) if (Builds.check(cell) != Check.MISSING) outline(print, cell);
-        if (lines) for (int cell : cells) if (Builds.check(cell) == Check.MISSING) outline(print, cell);
+        for (int cell : cells) if (Builds.check(cell) != Check.MISSING) outline(print, cell, color(Builds.check(cell)));
+        if (Modules.BLUEPRINT_ARROWS.value) for (int cell : cells) arrow(b, print, cell, camera);
+        if (!lines) return;
+        boolean[] ready = new boolean[cells.length];
+        for (int i = 0; i < cells.length; i++) {
+            if (Builds.check(cells[i]) != Check.MISSING || !Builds.highlighted(cells[i])) continue;
+            ready[i] = Builds.ready(cells[i]);
+            if (ready[i]) outline(print, cells[i], READY);
+        }
+        for (int i = 0; i < cells.length; i++) if (!ready[i] && Builds.check(cells[i]) == Check.MISSING && Builds.highlighted(cells[i])) outline(print, cells[i], LATER);
     }
 
     /** Surface of the whole thing; of very big ones only every so many blocks. */
@@ -140,10 +158,9 @@ final class Ghosts {
     }
 
     /** Edges of a block that has to be placed or changed, in the shape it will have. */
-    private static void outline(Blueprint print, int cell) {
+    private static void outline(Blueprint print, int cell, int color) {
         int size = print.w() * print.l(), row = cell % size, x = row % print.w(), y = cell / size, z = row / print.w();
         Check c = Builds.check(cell);
-        int color = c == Check.WRONG ? WRONG : c == Check.TURN ? TURN : c == Check.EXTRA ? EXTRA : MISSING;
         VoxelShape shape = c == Check.MISSING ? print.at(cell).getShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO) : Shapes.block();
         AABB b = shape.isEmpty() ? new AABB(0, 0, 0, 1, 1, 1) : shape.bounds();
         boolean full = b.minX == 0 && b.minY == 0 && b.minZ == 0 && b.maxX == 1 && b.maxY == 1 && b.maxZ == 1;
@@ -151,19 +168,62 @@ final class Ghosts {
             if (edgeCount == MAX_EDGES) return;
             boolean first = i % 2 == 1, second = i > 1, bx = axis != 0 && first, by = axis == 0 ? first : axis == 2 && second, bz = axis != 2 && second;
             if (full && !drawn.add((((y + (by ? 1 : 0)) * (print.l() + 1) + z + (bz ? 1 : 0)) * (print.w() + 1) + x + (bx ? 1 : 0)) * 3 + axis)) continue;
-            if (edgeCount == edgeColors.length) {
-                edgeColors = Arrays.copyOf(edgeColors, Math.max(1000, edgeCount * 2));
-                edges = Arrays.copyOf(edges, edgeColors.length * 6);
-            }
-            int e = edgeCount * 6;
-            edges[e] = (float) (x + (bx ? b.maxX : b.minX));
-            edges[e + 1] = (float) (y + (by ? b.maxY : b.minY));
-            edges[e + 2] = (float) (z + (bz ? b.maxZ : b.minZ));
-            edges[e + 3] = axis == 0 ? (float) (x + b.maxX) : edges[e];
-            edges[e + 4] = axis == 1 ? (float) (y + b.maxY) : edges[e + 1];
-            edges[e + 5] = axis == 2 ? (float) (z + b.maxZ) : edges[e + 2];
-            edgeColors[edgeCount++] = color;
+            double x0 = x + (bx ? b.maxX : b.minX), y0 = y + (by ? b.maxY : b.minY), z0 = z + (bz ? b.maxZ : b.minZ);
+            edge(x0, y0, z0, axis == 0 ? x + b.maxX : x0, axis == 1 ? y + b.maxY : y0, axis == 2 ? z + b.maxZ : z0, color);
         }
+    }
+
+    private static int color(Check c) {
+        return c == Check.WRONG ? WRONG : c == Check.TURN ? TURN : EXTRA;
+    }
+
+    private static void edge(double x0, double y0, double z0, double x1, double y1, double z1, int color) {
+        if (edgeCount == edgeColors.length) {
+            edgeColors = Arrays.copyOf(edgeColors, Math.max(1000, edgeCount * 2));
+            edges = Arrays.copyOf(edges, edgeColors.length * 6);
+        }
+        int e = edgeCount * 6;
+        edges[e] = (float) x0;
+        edges[e + 1] = (float) y0;
+        edges[e + 2] = (float) z0;
+        edges[e + 3] = (float) x1;
+        edges[e + 4] = (float) y1;
+        edges[e + 5] = (float) z1;
+        edgeColors[edgeCount++] = color;
+    }
+
+    /** Arrows on the sides of a close block that show where its front has to be. */
+    private static void arrow(Config.Build b, Blueprint print, int cell, Vec3 camera) {
+        Check c = Builds.check(cell);
+        if (c != Check.MISSING && c != Check.TURN || !Builds.highlighted(cell)) return;
+        int size = print.w() * print.l(), row = cell % size;
+        Vec3 middle = new Vec3(row % print.w() + 0.5, cell / size + 0.5, row / print.w() + 0.5);
+        if (middle.add(b.x, b.y, b.z).distanceToSqr(camera) > ARROWS * ARROWS) return;
+        Direction to = Materials.direction(print.at(cell));
+        if (to == null) return;
+        boolean both = Materials.value(print.at(cell), "facing") == null && Materials.value(print.at(cell), "axis") != null;
+        Vec3 way = step(to);
+        for (Direction side : SIDES) {
+            if (side.getAxis() == to.getAxis()) continue;
+            Vec3 on = middle.add(step(side).scale(0.515)), tip = on.add(way.scale(0.32)), end = on.subtract(way.scale(0.32)), across = way.cross(step(side)).scale(0.15);
+            arrowLine(end, tip);
+            head(tip, way, across);
+            if (both) head(end, way.scale(-1), across);
+        }
+    }
+
+    private static void head(Vec3 tip, Vec3 way, Vec3 across) {
+        Vec3 back = tip.subtract(way.scale(0.2));
+        arrowLine(back.add(across), tip);
+        arrowLine(back.subtract(across), tip);
+    }
+
+    private static void arrowLine(Vec3 from, Vec3 to) {
+        edge(from.x, from.y, from.z, to.x, to.y, to.z, ARROW);
+    }
+
+    private static Vec3 step(Direction d) {
+        return new Vec3(d.getStepX(), d.getStepY(), d.getStepZ());
     }
 
     private static int[] near(Config.Build b, Blueprint print, Vec3 camera) {
@@ -195,11 +255,11 @@ final class Ghosts {
         int size = print.w() * print.l(), row = cell % size, x = row % print.w(), y = cell / size, z = row / print.w();
         Check c = whole ? Check.MISSING : Builds.check(cell);
         if (c != Check.MISSING) {
-            mark(x, y, z, c == Check.WRONG ? WRONG : c == Check.TURN ? TURN : EXTRA);
+            mark(x, y, z, color(c));
             return;
         }
         BlockState s = print.at(cell);
-        int a = (int) Math.round(alpha * 2.55);
+        int a = (int) Math.round(alpha * (whole || Builds.highlighted(cell) ? 2.55 : 0.9));
         for (Models.Face f : Models.of(s)) {
             if (f.side() != null) {
                 // Between two ghosts nothing is seen.

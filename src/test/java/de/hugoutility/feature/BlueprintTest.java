@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import net.minecraft.SharedConstants;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.DoubleTag;
@@ -21,9 +22,11 @@ import net.minecraft.server.Bootstrap;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.SlabType;
 import org.junit.jupiter.api.Test;
@@ -153,6 +156,35 @@ class BlueprintTest {
         assertEquals(Set.of(), hints("Iron door", Blocks.STONE));
         assertEquals(Set.of("minecraft:fox"), hints("berries", Blocks.HOPPER, Blocks.SWEET_BERRY_BUSH, Blocks.SWEET_BERRY_BUSH, Blocks.SWEET_BERRY_BUSH, Blocks.SWEET_BERRY_BUSH));
         assertEquals(Set.of("minecraft:hopper_minecart"), hints("track", Blocks.HOPPER, Blocks.POWERED_RAIL));
+    }
+
+    @Test
+    void countsWhatSignsSay() {
+        Extras signs = new Extras(List.of(), Map.of(), List.of("foxes go on carpet 2 each", "12 villagers here", "a cow"));
+        Blueprint b = Blueprint.of("x", "", 5, 1, 1, (x, y, z) -> x < 3 ? RED_CARPET : Blocks.STONE.defaultBlockState(), () -> signs);
+        Map<String, Materials.Hint> hints = Materials.hints(b);
+        assertEquals(6, hints.get("minecraft:fox").count());
+        assertEquals(12, hints.get("minecraft:villager").count());
+        assertEquals(0, hints.get("minecraft:cow").count());
+        assertEquals("minecraft:red_carpet 5 x", net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(b.at(2).getBlock()) + " " + b.blocks() + " " + b.name());
+    }
+
+    private static final BlockState RED_CARPET = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getValue(net.minecraft.resources.Identifier.parse("minecraft:red_carpet")).defaultBlockState();
+
+    @Test
+    void knowsWhichWay() {
+        BlockState chest = Blocks.CHEST.defaultBlockState().setValue(ChestBlock.FACING, Direction.NORTH), left = chest.setValue(ChestBlock.TYPE, ChestType.LEFT), right = chest.setValue(ChestBlock.TYPE, ChestType.RIGHT);
+        assertTrue(Materials.right(left, chest));
+        assertFalse(Materials.right(left, chest.setValue(ChestBlock.FACING, Direction.EAST)));
+        assertFalse(Materials.right(STAIRS, STAIRS.setValue(StairBlock.FACING, Direction.WEST)));
+        assertTrue(Materials.right(STAIRS, STAIRS.setValue(BlockStateProperties.WATERLOGGED, true)));
+        assertSame(Direction.EAST, Materials.direction(STAIRS));
+        assertSame(Direction.UP, Materials.direction(Blocks.OAK_LOG.defaultBlockState()));
+        assertNull(Materials.direction(Blocks.STONE.defaultBlockState()));
+        // Both halves lead to the same place: seen from the north, left is the western one.
+        BlockPos p = new BlockPos(10, 64, 5);
+        assertEquals(p, Chests.first(p, chest));
+        assertEquals(Chests.first(p, left), Chests.first(p.relative(Direction.EAST), right));
     }
 
     private static Set<String> hints(String name, Block... blocks) {

@@ -12,7 +12,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.Item;
@@ -21,6 +23,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.AbstractCauldronBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.FlowerPotBlock;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -135,31 +138,45 @@ public final class Materials {
         return BuiltInRegistries.ITEM.getOptional(Identifier.parse(thing + "_spawn_egg")).orElse(null);
     }
 
+    /** @param note the reason, as a text for the player @param count 0 if nobody knows */
+    record Hint(String note, int count) {}
+
+    /** "20 foxes", or "foxes go on carpet, 2 each" with the carpets of the build. */
+    private static int count(String note, String mob, Map<String, Integer> blocks) {
+        String text = " " + note.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", " ") + " ";
+        Matcher direct = Pattern.compile(" (\\d{1,3})x? " + mob.replace('_', ' ') + "(s|es)? ").matcher(text), each = Pattern.compile(" (?:(\\d{1,2})x? (?:each|per)|each (\\d{1,2})) ").matcher(text);
+        if (direct.find()) return Integer.parseInt(direct.group(1));
+        if (!each.find()) return 0;
+        int places = blocks.entrySet().stream().filter(e -> text.matches(".* " + e.getKey().replaceFirst(".*_", "") + "s? .*")).mapToInt(Map.Entry::getValue).sum();
+        return places * Integer.parseInt(each.group(1) != null ? each.group(1) : each.group(2));
+    }
+
     /**
      * What a build probably needs although the file does not contain it. Most files are saved without animals.
      *
-     * @return animal or item and the reason, as a text for the player
+     * @return animal or item and why
      */
-    static Map<String, String> hints(Blueprint b) {
-        Map<String, String> out = new LinkedHashMap<>();
+    static Map<String, Hint> hints(Blueprint b) {
+        Map<String, Hint> out = new LinkedHashMap<>();
         Extras extras = b.extras();
+        Map<String, Integer> blocks = new HashMap<>();
+        int[] counts = b.counts();
+        for (int i = 2; i < counts.length; i++) blocks.merge(BuiltInRegistries.BLOCK.getKey(b.palette().get(i).getBlock()).getPath(), counts[i], Integer::sum);
         for (String note : extras.notes()) {
             String text = " " + note.toLowerCase(Locale.ROOT).replaceAll("[^a-z]+", " ") + " ";
             // Longer names first, so that a zombie villager is not a villager as well.
             for (String id : MOBS.get()) {
                 String shorter = text.replaceAll(" " + id.replace('_', ' ') + "(s|es)? ", "  ");
-                if (!shorter.equals(text)) out.putIfAbsent("minecraft:" + id, t("On a sign: “%s”", note));
+                if (!shorter.equals(text)) out.putIfAbsent("minecraft:" + id, new Hint(t("On a sign: “%s”", note), count(note, id, blocks)));
                 text = shorter;
             }
-            for (String id : SUPPLIES) if (text.replace(" ", "").contains(id.replace("_", ""))) out.putIfAbsent("minecraft:" + id, t("On a sign: “%s”", note));
+            for (String id : SUPPLIES) if (text.replace(" ", "").contains(id.replace("_", ""))) out.putIfAbsent("minecraft:" + id, new Hint(t("On a sign: “%s”", note), 0));
         }
-        Map<String, Integer> blocks = new HashMap<>();
-        int[] counts = b.counts();
-        for (int i = 2; i < counts.length; i++) blocks.merge(BuiltInRegistries.BLOCK.getKey(b.palette().get(i).getBlock()).getPath().replaceFirst("^(white|orange|magenta|light_blue|yellow|lime|pink|gray|light_gray|cyan|purple|blue|brown|green|red|black)_bed$", "bed"), counts[i], Integer::sum);
+        int beds = blocks.entrySet().stream().filter(e -> e.getKey().endsWith("_bed")).mapToInt(Map.Entry::getValue).sum();
         boolean hopper = blocks.containsKey("hopper");
-        String usual = t("Not in the file, but such farms need it");
+        Hint usual = new Hint(t("Not in the file, but such farms need it"), 0);
         if (hopper && blocks.getOrDefault("sweet_berry_bush", 0) >= 4) out.putIfAbsent("minecraft:fox", usual);
-        if (hopper && blocks.getOrDefault("bed", 0) >= 6) out.putIfAbsent("minecraft:villager", usual); // Two blocks each
+        if (hopper && beds >= 6) out.putIfAbsent("minecraft:villager", usual); // Two blocks each
         if (blocks.containsKey("beehive") || blocks.containsKey("bee_nest")) out.putIfAbsent("minecraft:bee", usual);
         String name = b.name().toLowerCase(Locale.ROOT);
         if (MACHINE.matcher(name).matches()) {
@@ -169,7 +186,7 @@ public final class Materials {
             });
         }
         if (blocks.keySet().stream().anyMatch(i -> i.endsWith("rail")) && extras.things().stream().noneMatch(i -> i.id().endsWith("minecart"))) {
-            out.putIfAbsent(hopper ? "minecraft:hopper_minecart" : "minecraft:minecart", t("There are rails, but the file has no minecart"));
+            out.putIfAbsent(hopper ? "minecraft:hopper_minecart" : "minecraft:minecart", new Hint(t("There are rails, but the file has no minecart"), 0));
         }
         extras.things().forEach(i -> out.remove(i.id()));
         extras.inside().keySet().forEach(out::remove);
@@ -178,6 +195,25 @@ public final class Materials {
 
     private static final Supplier<List<String>> MOBS = Suppliers.memoize(() -> BuiltInRegistries.ENTITY_TYPE.keySet().stream().filter(i -> i.getNamespace().equals("minecraft") && egg(i.toString()) != null)
             .map(Identifier::getPath).sorted(Comparator.comparing(String::length).reversed().thenComparing(Comparator.naturalOrder())).toList());
+
+    /** What cannot be changed after placing. */
+    private static final Set<String> WAY = Set.of("facing", "axis", "half", "type", "face", "orientation", "hinge", "attachment", "vertical_direction");
+
+    /** Would this state, placed now, be the right way round? */
+    static boolean right(BlockState wanted, BlockState now) {
+        if (wanted.getBlock() != now.getBlock()) return false;
+        // The two halves of a chest find each other later.
+        for (Property<?> p : wanted.getProperties()) if (WAY.contains(p.getName()) && !(wanted.getBlock() instanceof ChestBlock && p.getName().equals("type")) && !wanted.getValue(p).equals(now.getValue(p))) return false;
+        return true;
+    }
+
+    /** Which way a block looks, or null. */
+    static Direction direction(BlockState s) {
+        String d = value(s, "facing");
+        if (d == null && value(s, "orientation") instanceof String o) d = o.split("_")[0];
+        if (d == null && value(s, "axis") instanceof String a) d = a.equals("x") ? "east" : a.equals("y") ? "up" : "south";
+        return d == null ? null : Direction.byName(d);
+    }
 
     /** Everything in the inventory and in the shulkers inside it. */
     static Map<Item, Integer> carried() {

@@ -90,7 +90,7 @@ public final class Hud {
         }
 
         public boolean active() {
-            return module.on && (module != Modules.BLUEPRINT || Modules.BLUEPRINT_HUD.value || Builds.placing());
+            return module.on && (module != Modules.BLUEPRINT || Modules.BLUEPRINT_HUD.value || Builds.placing() || Capture.marking());
         }
     }
 

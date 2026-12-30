@@ -103,6 +103,8 @@ public final class Config {
         public String shared, owner;
         /** Items the player wants to get for everyone. */
         public Set<String> claims = new TreeSet<>();
+        /** Chests the player has opened there: position → item → amount. */
+        public Map<String, Map<String, Integer>> chests = new TreeMap<>();
     }
 
     public static final class Day {

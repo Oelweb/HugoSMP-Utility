@@ -236,6 +236,18 @@ public record Blueprint(String name, String author, int w, int h, int l, List<Bl
         return new Blueprint(fileName, text(root.getStringOr("author", ""), ""), w, h, l, List.copyOf(palette.states), cells, unknown, extras.done());
     }
 
+    interface World {
+        BlockState at(int x, int y, int z);
+    }
+
+    /** From the world. @param extras is asked after all blocks */
+    static Blueprint of(String name, String author, int w, int h, int l, World world, java.util.function.Supplier<Extras> extras) {
+        char[] cells = new char[w * h * l];
+        Palette palette = new Palette();
+        for (int y = 0, i = 0; y < h; y++) for (int z = 0; z < l; z++) for (int x = 0; x < w; x++, i++) cells[i] = (char) palette.number(world.at(x, y, z));
+        return new Blueprint(name, author, w, h, l, List.copyOf(palette.states), cells, 0, extras.get());
+    }
+
     /** Names from files other people made: one short line. */
     private static String text(String s, String otherwise) {
         String clean = s.replaceAll("§.|\\p{Cntrl}", "").strip();
