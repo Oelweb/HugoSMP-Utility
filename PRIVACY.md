@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last updated: December 28, 2026
+Last updated: December 30, 2026
 
 This policy covers the HugoUtility mod and its server at `hugoutility.oel.best`. HugoUtility is a free community project. It is not run by HugoSMP, Mojang or Microsoft.
 
@@ -10,7 +10,7 @@ This policy covers the HugoUtility mod and its server at `hugoutility.oel.best`.
 Contact: [open an issue](https://github.com/Oelweb/HugoSMP-Utility/issues). Issues are public, so please do not post private information there. Just write that you have a privacy request.
 
 ## In short
-- Only two things connect to our server: the **Friends** module and **sharing prices** (from version 1.21.0 on). The mod asks separately before each of them connects for the first time. Turn both off and the mod no longer connects to that server.
+- Only two things connect to our server: the **Friends** module (with building together from version 1.28.0 on) and **sharing prices** (from version 1.21.0 on). The mod asks separately before each of them connects for the first time. Turn both off and the mod no longer connects to that server.
 - No ads, no analytics, no tracking, no selling of data.
 - Your Minecraft access token is never sent to us.
 
@@ -32,6 +32,17 @@ Messages are encrypted on their way to the server, but not end-to-end. The opera
 
 **Who can see it:** other players using the Friends module can see your name and UUID and that you are online, unless you are invisible. Only accepted friends see your status text and when you were last online. People you send a request to see your name.
 
+## What the server processes for building together
+Only when you invite a friend to a build, or accept such an invitation. Building alone sends nothing.
+
+| Data | Why | How long |
+| --- | --- | --- |
+| The schematic, its name, the server address, the dimension and the coordinates of the build | So that your friends see the same build in the same place | Until you stop sharing or delete the build, or 60 days after somebody last had it open |
+| Who is invited and who takes part | To let only these friends in | Until they leave, you remove them or the build ends |
+| The layer you work on, how much of the needed materials you carry, and what you said you will get | Shown to the others in the build | In memory only, at most 24 hours |
+
+**Who can see it:** only the friends you invite. Everyone in a build sees the names of the others in it, even if they are not friends with each other. When a friendship ends, both lose access to each other's builds. Files your friends have already received stay on their computers.
+
 ## What the server processes for shared prices
 If you agree, the mod sends the prices on the pages of `/ah` and `/order` that you open on HugoSMP, and receives those other players saw.
 
@@ -47,10 +58,10 @@ From version 1.22.0 on, looking an item up live or clicking **Refresh** also sen
 Names of sellers and buyers are not sent, and other players do not see who saw a price. To stop, turn off **Market window → Share prices with other players**.
 
 ## Delete your data
-**Delete it yourself:** open **Friends → ⚙ → Delete my data** in the mod (from version 1.18.0 on). This removes your name, UUID, friends, requests and waiting messages from our server right away, removes the link between you and shared prices, and turns the Friends module and sharing off.
+**Delete it yourself:** open **Friends → ⚙ → Delete my data** in the mod (from version 1.18.0 on). This removes your name, UUID, friends, requests, waiting messages and shared builds from our server right away, removes the link between you and shared prices, and turns the Friends module and sharing off.
 
 ## What stays on your computer
-Settings, your price history, alerts, the shopping list and your notes about players are saved only in your Minecraft folder. We do not receive them, apart from the prices described above if you share them. Delete the `hugoutility` files in the `config` folder to remove them.
+Settings, your price history, alerts, the shopping list, your builds and your notes about players are saved only in your Minecraft folder. We do not receive them, apart from the prices and builds described above if you share them. Delete the `hugoutility` files in the `config` folder to remove them.
 
 ## Other services
 - **Mojang / Microsoft:** when you sign in to our server, your game confirms to Mojang that the account is yours, and our server asks Mojang for the result. [Privacy statement](https://privacy.microsoft.com/privacystatement)
@@ -59,7 +70,7 @@ Settings, your price history, alerts, the shopping list and your notes about pla
 These companies may process data outside the EU, including in the USA, under their own privacy policies. Links you open from the mod, such as hugosmp.net, are also covered by the policies of those sites.
 
 ## Legal basis
-- Friend list, requests and messages: providing the function you use (Art. 6(1)(b) GDPR)
+- Friend list, requests, messages and shared builds: providing the function you use (Art. 6(1)(b) GDPR)
 - Sharing prices: your consent (Art. 6(1)(a) GDPR), which you can withdraw at any time by turning it off
 - Showing who uses the mod, protection against abuse, access logs and updates: our legitimate interest in a working and secure mod (Art. 6(1)(f) GDPR)
 

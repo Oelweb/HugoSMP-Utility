@@ -17,16 +17,19 @@ import java.util.UUID;
 
 /** What the friend server knows for us: friends, open requests and everyone who is online with the mod. */
 public record Circle(List<Friend> friends, List<String> incoming, List<String> outgoing, List<String> users, Set<String> friendNames, Set<String> userNames, Map<String, UUID> ids,
-        List<Message> messages) {
+        List<Message> messages, List<Invite> builds) {
     /** @param seen last time online and since when we are friends, in seconds; 0 = unknown */
     public record Friend(String name, boolean online, boolean busy, String status, long seen, long since) {}
 
     /** @param at seconds; wave has no text */
     public record Message(long id, String from, String text, boolean wave, long at) {}
 
-    private record Answer(List<Friend> friends, List<String> incoming, List<String> outgoing, List<String> users, Map<String, String> ids, List<Message> messages) {}
+    /** A friend wants to build something with us. */
+    public record Invite(String id, String name, String from) {}
 
-    public static final Circle EMPTY = new Circle(List.of(), List.of(), List.of(), List.of(), Set.of(), Set.of(), Map.of(), List.of());
+    private record Answer(List<Friend> friends, List<String> incoming, List<String> outgoing, List<String> users, Map<String, String> ids, List<Message> messages, List<Invite> builds) {}
+
+    public static final Circle EMPTY = new Circle(List.of(), List.of(), List.of(), List.of(), Set.of(), Set.of(), Map.of(), List.of(), List.of());
 
     public static Circle parse(String json) throws IOException {
         try {
@@ -37,7 +40,7 @@ public record Circle(List<Friend> friends, List<String> incoming, List<String> o
             Map<String, UUID> ids = new HashMap<>();
             if (a.ids != null) a.ids.forEach((name, id) -> ids.put(name, UUID.fromString(id.replaceFirst("(.{8})(.{4})(.{4})(.{4})(.{12})", "$1-$2-$3-$4-$5"))));
             return new Circle(List.copyOf(a.friends), List.copyOf(a.incoming), List.copyOf(a.outgoing), List.copyOf(a.users), friendNames, userNames, ids,
-                    a.messages == null ? List.of() : List.copyOf(a.messages));
+                    a.messages == null ? List.of() : List.copyOf(a.messages), a.builds == null ? null : List.copyOf(a.builds));
         } catch (JsonParseException | NullPointerException | IllegalArgumentException e) {
             throw new IOException("Unexpected answer from the friend server", e);
         }
@@ -46,6 +49,15 @@ public record Circle(List<Friend> friends, List<String> incoming, List<String> o
     /** @return null if this player is not a friend */
     public Friend friend(String name) {
         return friends.stream().filter(f -> f.name.equalsIgnoreCase(name)).findFirst().orElse(null);
+    }
+
+    /** Only the regular sync knows the invitations; after other answers the old ones stay. */
+    public Circle keep(Circle before) {
+        return builds != null ? this : new Circle(friends, incoming, outgoing, users, friendNames, userNames, ids, messages, before.builds);
+    }
+
+    public List<Invite> newBuilds(Circle before) {
+        return builds.stream().filter(b -> !before.builds.contains(b)).toList();
     }
 
     public List<String> newRequests(Circle before) {

@@ -91,6 +91,20 @@ public final class Config {
         public JsonObject modules;
     }
 
+    /** A schematic somewhere in a world. */
+    public static final class Build {
+        public String id, file, name, server = "", dimension = "";
+        public int x, y, z, turn, layer, done, total;
+        public boolean mirror, finished;
+        /** Show everything at once; otherwise only one layer, which follows the progress. */
+        public boolean all, follow = true;
+        public long seconds, usedAt;
+        /** Number on our server if it is built together with friends, and whose it is. */
+        public String shared, owner;
+        /** Items the player wants to get for everyone. */
+        public Set<String> claims = new TreeSet<>();
+    }
+
     public static final class Day {
         public double in, out, sell;
     }
@@ -100,6 +114,7 @@ public final class Config {
     private static final Path DIR = FabricLoader.getInstance().getConfigDir();
     private static final Path SETTINGS = DIR.resolve("hugoutility.json");
     private static final Path TALKS = DIR.resolve("hugoutility-friends.json");
+    private static final Path BUILDS = DIR.resolve("hugoutility-builds.json");
     private static final Path PRICES = DIR.resolve("hugoutility-prices.json");
 
     /** Widget ID → x fraction, y fraction, scale. */
@@ -118,6 +133,9 @@ public final class Config {
     /** Lower-case names of friends at the top. */
     public static Set<String> pinned = new TreeSet<>();
     public static Map<String, Day> days = new TreeMap<>();
+    public static List<Build> builds = new ArrayList<>();
+    /** The build on the screen, null if none. */
+    public static String building;
     public static PriceBook prices = new PriceBook();
 
     private Config() {}
@@ -168,6 +186,11 @@ public final class Config {
             JsonObject o = json.getAsJsonObject();
             talks = COMPACT.fromJson(o.get("talks"), new TypeToken<TreeMap<String, Talk>>() {}.getType());
             pinned = COMPACT.fromJson(o.get("pinned"), new TypeToken<TreeSet<String>>() {}.getType());
+        });
+        read(BUILDS, json -> {
+            JsonObject o = json.getAsJsonObject();
+            builds = COMPACT.fromJson(o.get("builds"), new TypeToken<ArrayList<Build>>() {}.getType());
+            if (o.has("building")) building = o.get("building").getAsString();
         });
         read(PRICES, json -> prices = COMPACT.fromJson(json, PriceBook.class));
     }
@@ -304,6 +327,13 @@ public final class Config {
         o.add("talks", COMPACT.toJsonTree(talks));
         o.add("pinned", COMPACT.toJsonTree(pinned));
         write(TALKS, COMPACT.toJson(o));
+    }
+
+    public static void saveBuilds() {
+        JsonObject o = new JsonObject();
+        o.add("builds", COMPACT.toJsonTree(builds));
+        if (building != null) o.addProperty("building", building);
+        write(BUILDS, COMPACT.toJson(o));
     }
 
     public static void savePrices() {

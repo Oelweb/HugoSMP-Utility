@@ -6,7 +6,9 @@ import de.hugoutility.compat.BaseScreen;
 import de.hugoutility.compat.Compat;
 import de.hugoutility.compat.Draw;
 import de.hugoutility.core.Config;
+import de.hugoutility.feature.Builds;
 import de.hugoutility.feature.Friends;
+import de.hugoutility.feature.Together;
 import de.hugoutility.logic.Circle;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -105,6 +107,11 @@ abstract class PeopleScreen extends BaseScreen {
                 if (online) {
                     right -= 27;
                     button(d, right, py + 7, 25, 17, "TPA", false, mx, my, () -> Compat.open(new ChatScreen("/tpa " + name, false)));
+                }
+                // One click builds together.
+                if (Together.invite(name) != null || Builds.active() != null && !Builds.placing()) {
+                    right -= 18;
+                    button(d, right, py + 7, 16, 17, "⛏", Together.invite(name) != null || Together.mate(name) != null, mx, my, () -> BlueprintScreen.click(Builds.active(), name));
                 }
             } else if (incoming) {
                 right -= 18;

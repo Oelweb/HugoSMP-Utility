@@ -34,6 +34,9 @@ Turn on the rest in the menu, or with a profile under **General**. Clicking a mo
 | R | Command wheel (turn on first); its page lets you choose for each command whether it is sent right away or opens the chat. A click on the logo in the middle switches to the emotes: **Sit**, end it by sneaking, jumping or walking. If the server has a `/sit` command it is used, otherwise only you see it |
 | J | Player lookup (turn on first): look at a player, `/stats <name>` is sent right away |
 | Hold X | Zoom (turn on first) |
+| B | Build helper (turn on first, or open **Build** in the menu once) |
+| Page Up / Page Down | One layer up or down while building |
+| V | Take the block of the ghost you look at into your hand, if it is in the hotbar |
 
 ## Friends
 **Friends** in the menu: send requests, accept them and see who is online. Both of you need the mod.
@@ -71,6 +74,19 @@ The mod only knows prices you have seen yourself in `/ah` or `/order`, and it on
 The title row of your ender chest shows what everything in it is worth, shulkers with contents included. A **+** means that some items have no known price yet. Click the value to check the current prices: every click on **Next** searches one item in the AH, and the total updates as you go. Single joke offers far above the other prices do not count. Filled shulkers in the AH are judged by what is inside, never by the price of other shulkers.
 Which prices count is set in the **Inventory value** module: AH (median or lowest price), `/order` and `/sell`, each with its own switch. The best of them counts; the module itself can stay off. The `/sell` prices are those of `/worth`, without your multiplier.
 
+## Build helper
+**Build** in the menu shows schematics as ghosts in the world. You place every block yourself; the mod never places or breaks anything.
+
+1. **Files:** drag `.litematic`, `.schem`, `.schematic` or `.nbt` files onto the window, or put them into the `schematics` folder (the same one Litematica uses). Folders are fine. You see a picture, the size and what it costs.
+2. **Build this:** the ghost follows your crosshair. Left click puts it down, right click cancels, the mouse wheel moves it up and down, **R** turns, **M** mirrors.
+3. **Build:** it shows one layer and goes to the next one when it is done, or everything at once. Red blocks are wrong, orange ones have to be turned, purple ones are in the way. The HUD shows progress, the block you look at and what is missing.
+4. **Materials:** what you need for the layer or the whole build, as blocks or raw materials, minus what you carry. Click one to see how to craft or find it, what it costs, and search it in the AH or at the orders, or add it to the shopping list.
+5. **Take a break** whenever you like. The build stays in **My builds**, with place, progress and time, and comes back by itself after a restart.
+
+**Together:** click a friend in the window or the ⛏ on their card to build together. They get the schematic and see where it stands. Everyone sees who works on which layer, what others carry, and who gets which material. Only the owner can move it.
+
+Whether a server allows schematic mods is up to its rules, so ask the team if you are not sure.
+
 ## Shopping list
 **List** tab in the market window: search for an item, enter an amount and a maximum price. Items in your inventory and in shulkers inside it count.
 
@@ -83,4 +99,4 @@ Texts such as commands and trusted players are not shared, so a stranger's code 
 Version differences are Stonecutter comments in `compat/`, `mixin/` and `shell/`.
 Only `compat`, `core`, `feature`, `gui`, `logic` and the translations can be replaced in the running game. The rest reaches them only through `Shell.hooks` (a test checks this), and global events are registered only in `HugoUtility`. Texts are English in the code, German is in `assets/hugoutility/translations/de.json`.
 
-Settings: `config/hugoutility.json`, conversations: `config/hugoutility-friends.json`, prices: `config/hugoutility-prices.json`.
+Settings: `config/hugoutility.json`, conversations: `config/hugoutility-friends.json`, prices: `config/hugoutility-prices.json`, builds: `config/hugoutility-builds.json`.

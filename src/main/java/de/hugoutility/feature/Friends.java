@@ -349,8 +349,13 @@ public final class Friends {
         }
     }
 
-    /** For the shared prices, which use the same server and login. Both answers arrive on the game thread. */
+    /** For shared prices and builds, which use the same server and login. Both answers arrive on the game thread. */
     static <T> void call(String path, JsonObject body, Function<String, T> parse, Consumer<T> done, Runnable failed) {
+        call(path, body, parse, done, code -> failed.run());
+    }
+
+    /** @param failed gets the error code of the server, or "offline" */
+    static <T> void call(String path, JsonObject body, Function<String, T> parse, Consumer<T> done, Consumer<String> failed) {
         Minecraft mc = Minecraft.getInstance();
         User user = mc.getUser();
         THREAD.execute(() -> {
@@ -358,19 +363,21 @@ public final class Friends {
                 T answer = parse.apply(request(user, path, body));
                 mc.execute(() -> done.accept(answer));
             } catch (AuthenticationException | IOException | InterruptedException | RuntimeException e) {
-                HugoUtility.LOG.debug("Shared prices", e);
-                mc.execute(failed);
+                HugoUtility.LOG.debug("Friend server {}", path, e);
+                String code = e instanceof Refused ? e.getMessage() : "offline";
+                mc.execute(() -> failed.accept(code));
             }
         });
     }
 
-    private static void accept(Circle now) {
-        Circle before = circle;
+    private static void accept(Circle answer) {
+        Circle before = circle, now = answer.keep(before);
         circle = now;
         connected = true;
         problem = null;
         receive(now.messages());
         if (Modules.FRIENDS_MODE.value.equals("Do not disturb")) return;
+        now.newBuilds(before).forEach(Together::invited);
         now.newRequests(before).forEach(n -> Toasts.alarm(t("%s wants to be your friend", n)));
         now.newlyAccepted(before).forEach(n -> Toasts.alarm(t("%s is now your friend", n)));
         if (Modules.FRIENDS_ONLINE.value) now.cameOnline(before).forEach(n -> Toasts.alarm(t("★ %s is now online", n), "Chime"));

@@ -16,6 +16,11 @@ import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+//? if >=26.1 {
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+//?} else {
+/*import net.fabricmc.fabric.api.client.rendering.v1.world.WorldRenderEvents;
+*///?}
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.resources.Identifier;
@@ -54,6 +59,11 @@ public final class HugoUtility implements ClientModInitializer {
         ClientSendMessageEvents.ALLOW_COMMAND.register(command -> Shell.hooks.allowCommand(command));
         ClientSendMessageEvents.COMMAND.register(command -> Shell.hooks.command(command));
         ItemTooltipCallback.EVENT.register((stack, ctx, flag, lines) -> Shell.hooks.tooltip(stack, lines));
+
+        //? if >=26.1 {
+        LevelRenderEvents.COLLECT_SUBMITS.register(c -> Shell.hooks.world(c.poseStack(), c.submitNodeCollector(), c.levelState().cameraRenderState.pos));
+        //?} else
+        /*WorldRenderEvents.BEFORE_ENTITIES.register(c -> Shell.hooks.world(c.matrices(), c.commandQueue(), c.worldState().cameraRenderState.pos));*/
 
         //? if >=26.4 {
         HudElementRegistry.attachElementBefore(VanillaHudElements.CHAT, id("hud"), g -> Shell.hooks.hud(g));

@@ -1,6 +1,9 @@
 package de.hugoutility.compat;
 
+//? if >=26.3
+import com.mojang.blaze3d.Blaze3D;
 import com.mojang.blaze3d.platform.InputConstants;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.Stream;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
@@ -10,8 +13,13 @@ import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.Holder;
+//? if <26.4
+/*import net.minecraft.core.registries.BuiltInRegistries;*/
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
+//? if <26.3
+/*import net.minecraft.util.Util;*/
 //? if >=26.1 {
 import net.minecraft.world.inventory.ContainerInput;
 //?} else {
@@ -86,6 +94,22 @@ public final class Compat {
         Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(sound, pitch, 1f));
         //?} else
         /*Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(sound.value(), pitch, 1f));*/
+    }
+
+    /** For something really finished. */
+    public static void fanfare() {
+        //? if >=26.4 {
+        sound(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, 1f);
+        //?} else
+        /*sound(BuiltInRegistries.SOUND_EVENT.wrapAsHolder(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE), 1f);*/
+    }
+
+    /** Shows a folder in the file manager. */
+    public static void openFolder(Path folder) {
+        //? if >=26.3 {
+        Blaze3D.openPath(folder);
+        //?} else
+        /*Util.getPlatform().openPath(folder);*/
     }
 
     /** Left click on a slot of the open container. */

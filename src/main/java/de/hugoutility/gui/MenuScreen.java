@@ -15,6 +15,7 @@ import de.hugoutility.core.Setting;
 import de.hugoutility.feature.Friends;
 import de.hugoutility.feature.Market;
 import de.hugoutility.feature.Toasts;
+import de.hugoutility.feature.Together;
 import de.hugoutility.feature.Updater;
 import de.hugoutility.feature.Wallet;
 import de.hugoutility.logic.Circle;
@@ -72,7 +73,7 @@ public final class MenuScreen extends PeopleScreen {
         h = Math.min(height - 20, 272);
         x = (width - w) / 2;
         y = (height - h) / 2;
-        int rows = Module.Category.values().length + 3;
+        int rows = Module.Category.values().length + 4;
         navH = Theme.modern() ? Math.min(19, (h - 70) / rows) : Math.min(18, (h - 108) / rows); // Space between the title and the buttons at the bottom
         search = addRenderableWidget(Theme.modern() ? field(contentX() + 5, y + h - 19, searchWidth() - 10, t("Search…")) : field(contentX() + 5, y + 15, contentWidth() - 10, t("Search module…")));
         search.setValue(query);
@@ -284,7 +285,7 @@ public final class MenuScreen extends PeopleScreen {
     private void drawNav(Draw d, int navY, int mx, int my) {
         int count = Module.Category.values().length;
         boolean general = opened == Modules.GENERAL, friends = opened == Modules.FRIENDS;
-        int row = general ? count + 2 : friends ? count + 1 : category + 1;
+        int row = general ? count + 3 : friends ? count + 1 : category + 1;
         if (query.isEmpty()) {
             int ny = navY + (int) Math.round(anim.to("nav", row * navH, 0.4));
             if (Theme.modern()) {
@@ -305,7 +306,8 @@ public final class MenuScreen extends PeopleScreen {
             query = "";
             show(Modules.FRIENDS);
         });
-        nav(d, navY + (count + 2) * navH, t("General"), Modules.GENERAL.icon, general, mx, my, () -> {
+        nav(d, navY + (count + 2) * navH, t("Build") + (Together.invites().isEmpty() ? "" : " (" + Together.invites().size() + ")"), Modules.BLUEPRINT.icon, false, mx, my, () -> Compat.open(new BlueprintScreen()));
+        nav(d, navY + (count + 3) * navH, t("General"), Modules.GENERAL.icon, general, mx, my, () -> {
             query = "";
             show(Modules.GENERAL);
         });
@@ -400,6 +402,10 @@ public final class MenuScreen extends PeopleScreen {
             cy = drawSetting(d, s, sx, cy, sw, top, height, mx, my) + 4;
         }
         if (m == Modules.COMMANDS) cy = drawCommands(d, sx, cy, sw, mx, my);
+        if (m == Modules.BLUEPRINT) {
+            button(d, sx, cy, sw, 18, t("Open window"), true, mx, my, () -> Compat.open(new BlueprintScreen()));
+            cy += 22;
+        }
         if (m == Modules.PLAYERS) {
             button(d, sx, cy, sw, 18, t("Open player list"), false, mx, my, () -> Compat.open(new PlayersScreen()));
             cy += 22;

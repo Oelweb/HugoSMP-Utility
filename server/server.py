@@ -1,8 +1,9 @@
-"""Friends, their messages, "who has the mod" and shared market prices for HugoUtility. Standard library only; HTTPS is done by the reverse proxy in front.
+"""Friends, their messages, shared builds, "who has the mod" and shared market prices for HugoUtility. Standard library only; HTTPS is done by the reverse proxy in front.
 
 A player proves who they are the same way a Minecraft server checks it: the client tells Mojang that it joins
 a one-time ID and we ask Mojang whether that is true. The game's access token never reaches this server.
 """
+import base64
 import hashlib
 import hmac
 import json
@@ -35,6 +36,12 @@ WANT_PAUSE = 30  # The same search again is pointless before that.
 MAX_WANTED = 20
 WANTED = re.compile(r"minecraft:[a-z0-9_]{1,60}(\|[a-z_]{1,40}=\d{1,2}(,[a-z_]{1,40}=\d{1,2}){0,11})?")
 PRICE_PAGE = 1000  # Prices in one answer.
+BUILD_BODY = 640 * 1024
+BUILD_DATA = 450 * 1024  # One packed schematic.
+MAX_BUILDS, MAX_OWN_BUILDS, MAX_MEMBERS = 500, 5, 12
+BUILD_LIFE = 60 * 86400  # Nobody was in it for that long.
+BUILD_RATE = 10  # New shared builds and downloads per minute and player.
+ITEM_ID = re.compile(r"[a-z0-9_.-]{1,40}:[a-z0-9_./-]{1,80}")
 # Item, enchantments, potion. No free text, so that nobody can send names or messages this way.
 ITEM = re.compile(r"minecraft:[a-z0-9_]{1,60}(\|[a-z0-9_.:/-]{1,60}=\d{1,3}(,[a-z0-9_.:/-]{1,60}=\d{1,3}){0,40})?(\|minecraft:[a-z0-9_]{1,60})?")
 NAME = re.compile(r"\w{1,16}", re.ASCII)
@@ -74,6 +81,14 @@ def price(entry):
     return (order, item, 0 if order else amount, value, twin), amount
 
 
+def place(p):
+    """Checks where a build stands: server, dimension, x, y, z, quarter turns, mirrored."""
+    if not isinstance(p, list) or len(p) != 7 or not all(isinstance(s, str) and len(s) <= 100 for s in p[:2]) \
+            or not all(type(n) is int and abs(n) <= 30_000_000 for n in p[2:5]) or type(p[5]) is not int or not 0 <= p[5] < 4 or type(p[6]) is not bool:
+        raise Problem(400, "bad_request")
+    return json.dumps(p)
+
+
 def digest(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
@@ -98,6 +113,7 @@ class Service:
         # What players saw in /ah and /order, oldest first: identity -> (number, time, uuid of who saw it, amount). Never saved.
         self.prices = {}
         self.number = int(clock() * 1000)  # Keeps growing after a restart, so that nobody misses anything.
+        self.builders = {}  # (build, uuid) -> (time, layer, items carried, items this player gets). Never saved.
         self.hits = {}  # address -> (minute, count)
         self.db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         self.db.executescript("""
@@ -109,6 +125,10 @@ class Service:
             CREATE INDEX IF NOT EXISTS friend_targets ON friends(target);
             CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY AUTOINCREMENT, sender TEXT NOT NULL, target TEXT NOT NULL, text TEXT NOT NULL, wave INTEGER NOT NULL, at INTEGER NOT NULL);
             CREATE INDEX IF NOT EXISTS message_targets ON messages(target);
+            CREATE TABLE IF NOT EXISTS builds(id TEXT PRIMARY KEY, owner TEXT NOT NULL, name TEXT NOT NULL, data BLOB NOT NULL, place TEXT NOT NULL, used INTEGER NOT NULL);
+            CREATE INDEX IF NOT EXISTS build_owners ON builds(owner);
+            CREATE TABLE IF NOT EXISTS build_members(build TEXT NOT NULL, uuid TEXT NOT NULL, accepted INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(build, uuid));
+            CREATE INDEX IF NOT EXISTS build_players ON build_members(uuid);
         """)
         for table, column in (("users", "seen"), ("friends", "since")):
             if column not in [r[1] for r in self.db.execute(f"PRAGMA table_info({table})")]:
@@ -176,7 +196,8 @@ class Service:
             self.db.execute("DELETE FROM messages WHERE target=? AND at<?", (me, now - MESSAGE_LIFE))
             waiting = self.db.execute("SELECT m.id, u.name, m.text, m.wave, m.at FROM messages m JOIN users u ON u.uuid=m.sender WHERE m.target=? ORDER BY m.id LIMIT 20", (me,))
             messages = [{"id": i, "from": n, "text": t, "wave": bool(w), "at": a} for i, n, t, w, a in waiting]
-            return {**self.state(me), "messages": messages}
+            invited = self.db.execute("SELECT b.id, b.name, u.name FROM build_members m JOIN builds b ON b.id=m.build JOIN users u ON u.uuid=b.owner WHERE m.uuid=? AND m.accepted=0", (me,))
+            return {**self.state(me), "messages": messages, "builds": [{"id": i, "name": n, "from": o} for i, n, o in invited]}
 
     def share(self, token, seen=(), since=0):
         """Takes the prices this player saw and returns what others saw after the number since."""
@@ -271,8 +292,11 @@ class Service:
             self.db.execute("BEGIN")
             for table in ("friends", "messages"):
                 self.db.execute(f"DELETE FROM {table} WHERE sender=? OR target=?", (me, me))
+            self.db.execute("DELETE FROM build_members WHERE uuid=? OR build IN (SELECT id FROM builds WHERE owner=?)", (me, me))
+            self.db.execute("DELETE FROM builds WHERE owner=?", (me,))
             self.db.execute("DELETE FROM users WHERE uuid=?", (me,))
             self.db.execute("COMMIT")
+            self.builders = {k: b for k, b in self.builders.items() if k[1] != me}
             self.online.pop(me, None)
             self.prices = {k: (n, at, None if who == me else who, amount) for k, (n, at, who, amount) in self.prices.items()}
         return {}
@@ -337,6 +361,8 @@ class Service:
             if action == "remove":  # Also declines and takes back requests.
                 for table in ("friends", "messages"):
                     self.db.execute(f"DELETE FROM {table} WHERE (sender=? AND target=?) OR (sender=? AND target=?)", (me, other, other, me))
+                for owner, guest in ((me, other), (other, me)):
+                    self.db.execute("DELETE FROM build_members WHERE uuid=? AND build IN (SELECT id FROM builds WHERE owner=?)", (guest, owner))
             elif self.db.execute("SELECT 1 FROM friends WHERE sender=? AND target=? AND accepted=1", (other, me)).fetchone():
                 pass  # Already friends
             elif not self.db.execute("UPDATE friends SET accepted=1, since=? WHERE sender=? AND target=? AND accepted=0", (int(self.clock()), other, me)).rowcount:
@@ -345,6 +371,100 @@ class Service:
                         raise Problem(409, "full")
                 self.db.execute("INSERT OR IGNORE INTO friends(sender, target) VALUES(?,?)", (me, other))
             return self.state(me)
+
+    # ---- Building together ----
+
+    def build(self, token, body):
+        """The owner shares a schematic with friends; everyone in it sees where it stands, who builds which layer and who carries what."""
+        action, build = body.get("action"), body.get("id", "")
+        if not isinstance(build, str):
+            raise Problem(400, "bad_request")
+        with self.lock:
+            me = self.user(token)
+        if action in ("share", "open"):
+            self.limit("build:" + me, BUILD_RATE)
+        with self.lock:
+            if action == "share":
+                return self.share_build(me, body)
+            row = self.db.execute("SELECT owner, name, data, place, used FROM builds WHERE id=?", (build,)).fetchone()
+            member = self.db.execute("SELECT accepted FROM build_members WHERE build=? AND uuid=?", (build, me)).fetchone()
+            if not row or row[0] != me and not member:
+                raise Problem(404, "gone")  # The same for both, so that nobody can find out which builds exist.
+            owner, name, data, where, used = row
+            if action == "leave":
+                self.leave_build(build, None if owner == me else me)
+                return {}
+            if action == "open":
+                self.db.execute("UPDATE build_members SET accepted=1 WHERE build=? AND uuid=?", (build, me))
+                of = self.db.execute("SELECT name FROM users WHERE uuid=?", (owner,)).fetchone()
+                return {"name": name, "owner": of[0], "place": json.loads(where), "data": base64.b64encode(data).decode()}
+            if action == "sync":
+                return self.sync_build(me, build, owner, where, used, body)
+            if owner != me:
+                raise Problem(403, "not_yours")
+            if action == "move":
+                self.db.execute("UPDATE builds SET place=? WHERE id=?", (place(body.get("place")), build))
+                return {}
+            if action not in ("invite", "kick") or not isinstance(body.get("name"), str) or not NAME.fullmatch(body["name"]):
+                raise Problem(400, "bad_request")
+            other = self.db.execute("SELECT uuid FROM users WHERE name=?", (body["name"],)).fetchone()
+            if action == "kick":
+                if other:
+                    self.leave_build(build, other[0])
+                return {}
+            if not other or not self.db.execute("SELECT 1 FROM friends WHERE accepted=1 AND ((sender=? AND target=?) OR (target=? AND sender=?))", (me, other[0], me, other[0])).fetchone():
+                raise Problem(403, "no_friend")
+            if self.db.execute("SELECT COUNT(*) FROM build_members WHERE build=?", (build,)).fetchone()[0] >= MAX_MEMBERS:
+                raise Problem(409, "full")
+            self.db.execute("INSERT OR IGNORE INTO build_members(build, uuid) VALUES(?,?)", (build, other[0]))
+            return {}
+
+    def share_build(self, me, body):
+        name, where, now = clean(body.get("name"), 40), place(body.get("place")), self.clock()
+        try:
+            data = base64.b64decode(body.get("data"), validate=True)
+        except (TypeError, ValueError):
+            raise Problem(400, "bad_request")
+        if not name or not data.startswith(b"\x1f\x8b"):  # Only packed schematics.
+            raise Problem(400, "bad_request")
+        if len(data) > BUILD_DATA:
+            raise Problem(413, "too_large")
+        for (old,) in self.db.execute("SELECT id FROM builds WHERE used<?", (now - BUILD_LIFE,)).fetchall():
+            self.leave_build(old, None)
+        if self.db.execute("SELECT COUNT(*) FROM builds WHERE owner=?", (me,)).fetchone()[0] >= MAX_OWN_BUILDS:
+            raise Problem(409, "too_many")
+        if self.db.execute("SELECT COUNT(*) FROM builds").fetchone()[0] >= MAX_BUILDS:
+            raise Problem(503, "busy")
+        build = secrets.token_hex(12)
+        self.db.execute("INSERT INTO builds(id, owner, name, data, place, used) VALUES(?,?,?,?,?,?)", (build, me, name, data, where, int(now)))
+        return {"id": build}
+
+    def leave_build(self, build, who):
+        """@param who None deletes the whole build"""
+        self.builders = {k: b for k, b in self.builders.items() if k[0] != build or who is not None and k[1] != who}
+        self.db.execute("DELETE FROM build_members WHERE build=? AND (? IS NULL OR uuid=?)", (build, who, who))
+        if who is None:
+            self.db.execute("DELETE FROM builds WHERE id=?", (build,))
+
+    def sync_build(self, me, build, owner, where, used, body):
+        layer, have, claims, now = body.get("layer", -1), body.get("have", {}), body.get("claims", []), self.clock()
+        if type(layer) is not int or not -1 <= layer < 5000 or not isinstance(have, dict) or not isinstance(claims, list) or len(have) > 250 or len(claims) > 100 \
+                or not all(ITEM_ID.fullmatch(i) and type(n) is int and 0 < n < 10**7 for i, n in have.items()) or not all(isinstance(i, str) and ITEM_ID.fullmatch(i) for i in claims):
+            raise Problem(400, "bad_request")
+        self.builders = {k: b for k, b in self.builders.items() if now - b[0] < 86400}
+        self.builders[(build, me)] = (now, layer, have, claims)
+        if now - used > 3600:
+            self.db.execute("UPDATE builds SET used=? WHERE id=?", (int(now), build))
+        rows = self.db.execute("""SELECT u.uuid, u.name, COALESCE(m.accepted, 1) FROM users u LEFT JOIN build_members m ON m.uuid=u.uuid AND m.build=:b
+            WHERE u.name<>'' AND (u.uuid=:o OR m.build IS NOT NULL) ORDER BY u.name""", {"b": build, "o": owner}).fetchall()
+        members = []
+        for uuid, name, accepted in rows:
+            if uuid == me:
+                continue
+            at, on, carried, gets = self.builders.get((build, uuid), (-ONLINE, -1, {}, []))
+            here = now - at < ONLINE
+            members.append({"name": name, "owner": uuid == owner, "accepted": bool(accepted), "online": here, "layer": on, "have": carried if here else {}, "claims": gets})
+        return {"place": json.loads(where), "members": members}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -367,7 +487,7 @@ class Handler(BaseHTTPRequestHandler):
     def route(self):
         try:
             length = int(self.headers.get("Content-Length") or 0)
-            if not 0 <= length <= (PRICE_BODY if self.path in ("/prices", "/bot") else MAX_BODY):
+            if not 0 <= length <= ({"/prices": PRICE_BODY, "/bot": PRICE_BODY, "/build": BUILD_BODY}.get(self.path, MAX_BODY)):
                 raise Problem(413, "too_large")
             body = json.loads(self.rfile.read(length) or b"{}")
         except ValueError:
@@ -388,6 +508,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.service.want(token, body.get("item"), body.get("order", False))
             case "/bot":
                 return self.service.bot(token, body.get("seen", []), body.get("busy", False))
+            case "/build":
+                return self.service.build(token, body)
             case "/delete":
                 return self.service.delete(token)
             case "/message":

@@ -1,5 +1,6 @@
 package de.hugoutility.shell;
 
+import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.List;
 //? if >=26.1 {
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -8,10 +9,12 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 *///?}
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 
 /** Everything the game calls in the replaceable part of the mod. */
 public interface Hooks {
@@ -53,6 +56,15 @@ public interface Hooks {
     Component nameTag(Component shown, String name);
 
     boolean key(KeyEvent e);
+
+    /** @return true if the pressed mouse button was used */
+    boolean mouse(int button);
+
+    /** @return true if the mouse wheel was used */
+    boolean scroll(double by);
+
+    /** Draws into the world, relative to the camera. */
+    void world(PoseStack pose, SubmitNodeCollector out, Vec3 camera);
 
     float zoom();
 

@@ -1,0 +1,199 @@
+package de.hugoutility.feature;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import de.hugoutility.feature.Materials.Check;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.SharedConstants;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.IntTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.server.Bootstrap;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.block.state.properties.SlabType;
+import org.junit.jupiter.api.Test;
+
+class BlueprintTest {
+    static {
+        SharedConstants.tryDetectVersion();
+        Bootstrap.bootStrap();
+    }
+
+    private static final int OLD = 3465; // 1.20.1
+
+    private static byte[] pack(CompoundTag tag) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        NbtIo.writeCompressed(tag, out);
+        return out.toByteArray();
+    }
+
+    private static CompoundTag xyz(int x, int y, int z) {
+        CompoundTag t = new CompoundTag();
+        t.putInt("x", x);
+        t.putInt("y", y);
+        t.putInt("z", z);
+        return t;
+    }
+
+    private static CompoundTag state(String name, String... values) {
+        CompoundTag t = new CompoundTag(), p = new CompoundTag();
+        t.putString("Name", "minecraft:" + name);
+        for (int i = 0; i < values.length; i += 2) p.putString(values[i], values[i + 1]);
+        t.put("Properties", p);
+        return t;
+    }
+
+    private static ListTag list(CompoundTag... tags) {
+        ListTag l = new ListTag();
+        l.addAll(List.of(tags));
+        return l;
+    }
+
+    /** 3 x 2 x 2: stone, stairs to the east, air, something unknown. */
+    private static Blueprint litematic() throws IOException {
+        int[] states = {1, 2, 0, 3, 1, 1, 0, 0, 0, 0, 0, 4};
+        long data = 0;
+        for (int i = 0; i < states.length; i++) data |= (long) states[i] << i * 3;
+        CompoundTag root = new CompoundTag(), regions = new CompoundTag(), a = new CompoundTag(), about = new CompoundTag();
+        a.put("Position", xyz(5, 0, 5));
+        a.put("Size", xyz(-3, 2, 2)); // Reaches from 3 to 5
+        a.put("BlockStatePalette", list(state("air"), state("stone"), state("oak_stairs", "facing", "east", "half", "top"), state("made_up"), state("grass")));
+        a.putLongArray("BlockStates", new long[] {data});
+        regions.put("a", a);
+        root.put("Regions", regions);
+        root.putInt("MinecraftDataVersion", OLD);
+        about.putString("Name", "§cMy\nfarm");
+        about.putString("Author", "Ben");
+        root.put("Metadata", about);
+        return Blueprint.read(pack(root), "dir/file.litematic");
+    }
+
+    private static final BlockState STAIRS = Blocks.OAK_STAIRS.defaultBlockState().setValue(StairBlock.FACING, Direction.EAST).setValue(BlockStateProperties.HALF, net.minecraft.world.level.block.state.properties.Half.TOP);
+
+    @Test
+    void readsLitematic() throws IOException {
+        Blueprint b = litematic();
+        assertEquals("Myfarm Ben 3 2 2 1", b.name() + " " + b.author() + " " + b.w() + " " + b.h() + " " + b.l() + " " + b.unknown());
+        assertSame(Blocks.STONE, b.at(b.cell(0, 0, 0)).getBlock());
+        assertSame(STAIRS, b.at(b.cell(1, 0, 0)));
+        assertTrue(b.at(b.cell(2, 0, 0)).isAir());
+        assertSame(Blueprint.ANY, b.at(b.cell(0, 0, 1)));
+        // Has had another name since 1.20.3.
+        assertSame(Blocks.SHORT_GRASS, b.at(b.cell(2, 1, 1)).getBlock());
+        assertEquals(5, b.blocks());
+        assertEquals(-1, b.cell(3, 0, 0));
+        assertEquals(-1, b.cell(0, -1, 0));
+    }
+
+    @Test
+    void numbersAcrossTwoLongs() {
+        long[] data = new long[2];
+        for (int i = 0; i < 25; i++) {
+            long v = i * 7 % 32;
+            int bit = i * 5;
+            data[bit / 64] |= v << bit % 64;
+            if (bit % 64 > 59) data[bit / 64 + 1] |= v >>> 64 - bit % 64;
+        }
+        for (int i = 0; i < 25; i++) assertEquals(i * 7 % 32, Blueprint.unpack(data, 5, i));
+    }
+
+    @Test
+    void writesWhatItReads() throws IOException {
+        Blueprint a = litematic(), b = Blueprint.read(a.write(), "x.schem");
+        assertEquals("Myfarm Ben 3 2 2", b.name() + " " + b.author() + " " + b.w() + " " + b.h() + " " + b.l());
+        for (int i = 0; i < a.cells().length; i++) assertSame(a.at(i), b.at(i));
+    }
+
+    @Test
+    void readsOldNumbersAndStructures() throws IOException {
+        CompoundTag old = new CompoundTag();
+        old.putShort("Width", (short) 2);
+        old.putShort("Height", (short) 1);
+        old.putShort("Length", (short) 1);
+        old.putByteArray("Blocks", new byte[] {1, 17});
+        old.putByteArray("Data", new byte[] {3, 1}); // Diorite, spruce log
+        Blueprint b = Blueprint.read(pack(old), "a.schematic");
+        assertEquals("a", b.name());
+        assertSame(Blocks.DIORITE, b.at(0).getBlock());
+        assertSame(Blocks.SPRUCE_LOG, b.at(1).getBlock());
+
+        CompoundTag s = new CompoundTag(), block = new CompoundTag();
+        ListTag size = new ListTag(), pos = new ListTag();
+        for (int i : new int[] {1, 2, 1}) size.add(IntTag.valueOf(i));
+        for (int i : new int[] {0, 1, 0}) pos.add(IntTag.valueOf(i));
+        block.put("pos", pos);
+        block.putInt("state", 0);
+        s.put("size", size);
+        s.put("palette", list(state("stone")));
+        s.put("blocks", list(block));
+        s.putInt("DataVersion", OLD);
+        b = Blueprint.read(pack(s), "b.nbt");
+        assertSame(Blueprint.ANY, b.at(0));
+        assertSame(Blocks.STONE, b.at(1).getBlock());
+    }
+
+    @Test
+    void saysWhatIsWrong() throws IOException {
+        assertThrows(Blueprint.Unreadable.class, () -> Blueprint.read(new byte[0], "a.schem"));
+        assertThrows(Blueprint.Unreadable.class, () -> Blueprint.read("hello, this is text".getBytes(), "a.schem"));
+        assertEquals("This is not a schematic", assertThrows(Blueprint.Unreadable.class, () -> Blueprint.read(pack(new CompoundTag()), "a.schem")).getMessage());
+        CompoundTag big = new CompoundTag();
+        big.putShort("Width", (short) 2000);
+        big.putShort("Height", (short) 2000);
+        big.putShort("Length", (short) 2000);
+        big.put("Palette", new CompoundTag());
+        big.putByteArray("BlockData", new byte[5]);
+        assertEquals("This schematic is too big", assertThrows(Blueprint.Unreadable.class, () -> Blueprint.read(pack(big), "a.schem")).getMessage());
+    }
+
+    @Test
+    void turnsAndMirrors() throws IOException {
+        Blueprint b = litematic();
+        Blueprint r = b.turned(1, false);
+        assertEquals("2 2 3", r.w() + " " + r.h() + " " + r.l());
+        assertSame(Direction.SOUTH, r.at(r.cell(1, 0, 1)).getValue(StairBlock.FACING));
+        assertSame(Direction.WEST, b.turned(0, true).at(b.cell(1, 0, 0)).getValue(StairBlock.FACING));
+        same(b, r.turned(3, false));
+        same(b, b.turned(0, true).turned(0, true));
+        // The way Builds.turn counts: every step on what is shown has to match one step from the file.
+        for (int q = 0; q < 4; q++) for (boolean m : new boolean[] {false, true}) {
+            same(b.turned(q + 1 & 3, m), b.turned(q, m).turned(1, false));
+            same(b.turned(-q & 3, !m), b.turned(q, m).turned(0, true));
+        }
+    }
+
+    private static void same(Blueprint a, Blueprint b) {
+        assertEquals(a.w() + " " + a.l(), b.w() + " " + b.l());
+        for (int i = 0; i < a.cells().length; i++) assertSame(a.at(i), b.at(i));
+    }
+
+    @Test
+    void comparesBlocks() {
+        BlockState stone = Blocks.STONE.defaultBlockState(), air = Blocks.AIR.defaultBlockState(), dirt = Blocks.DIRT.defaultBlockState();
+        assertEquals(Check.DONE, Materials.check(stone, stone));
+        assertEquals(Check.MISSING, Materials.check(stone, air));
+        assertEquals(Check.MISSING, Materials.check(stone, Blocks.SHORT_GRASS.defaultBlockState()));
+        assertEquals(Check.WRONG, Materials.check(stone, dirt));
+        assertEquals(Check.EXTRA, Materials.check(air, dirt));
+        assertEquals(Check.FREE, Materials.check(air, air));
+        assertEquals(Check.FREE, Materials.check(Blueprint.ANY, dirt));
+        assertEquals(Check.TURN, Materials.check(STAIRS, STAIRS.setValue(StairBlock.FACING, Direction.WEST)));
+        assertEquals(Check.DONE, Materials.check(STAIRS, STAIRS.setValue(BlockStateProperties.WATERLOGGED, true)));
+        // What the world changes by itself is not a mistake.
+        BlockState bush = Blocks.SWEET_BERRY_BUSH.defaultBlockState();
+        assertEquals(Check.DONE, Materials.check(bush.setValue(BlockStateProperties.AGE_3, 3), bush));
+        assertEquals(Check.DONE, Materials.check(Blocks.GRASS_BLOCK.defaultBlockState(), dirt));
+        assertEquals(Check.TURN, Materials.check(Blocks.TORCH.defaultBlockState(), Blocks.WALL_TORCH.defaultBlockState()));
+        assertEquals(Check.TURN, Materials.check(Blocks.FARMLAND.defaultBlockState(), dirt));
+    }
+}

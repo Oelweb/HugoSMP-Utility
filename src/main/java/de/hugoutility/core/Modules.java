@@ -142,6 +142,17 @@ public final class Modules {
     public static final Setting.Text COMMANDS_LIST = COMMANDS.text("list", "Commands (comma)",
             "/ah, /order, /home, /rtp, /tpa ?, /tpaccept, /sell, /shop, /worth, /spawn, /clan home, /settings");
 
+    public static final Module BLUEPRINT = module(COMFORT, "blueprint", "Build helper", Items.FILLED_MAP, false, "Build from schematics",
+            "Shows a schematic as a ghost in the world: what is missing, what is wrong, layer by layer, and how to get the materials. You place every block yourself. Drop .litematic, .schem or .schematic files onto the window or put them into the schematics folder.");
+    public static final Setting.Key BLUEPRINT_KEY = BLUEPRINT.key("key", "Open window", "key.keyboard.b");
+    public static final Setting.Key BLUEPRINT_UP = BLUEPRINT.key("up", "One layer up", "key.keyboard.page.up");
+    public static final Setting.Key BLUEPRINT_DOWN = BLUEPRINT.key("down", "One layer down", "key.keyboard.page.down");
+    public static final Setting.Key BLUEPRINT_PICK = BLUEPRINT.key("pick", "Take the block shown", "key.keyboard.v");
+    public static final Setting.Num BLUEPRINT_ALPHA = BLUEPRINT.num("alpha", "How solid ghosts look", 65, 20, 100, 5, " %");
+    public static final Setting.Num BLUEPRINT_RANGE = BLUEPRINT.num("range", "Show up to", 32, 8, 64, 4, " m");
+    public static final Setting.Bool BLUEPRINT_EXTRA = BLUEPRINT.bool("extra", "Mark blocks in the way", true);
+    public static final Setting.Bool BLUEPRINT_HUD = BLUEPRINT.bool("hud", "Show progress and materials", true);
+
     public static final Module STREAMER = module(COMFORT, "streamer", "Streamer mode", Items.ENDER_EYE, false, "Hides coords & money",
             "Hides coordinates (also in F3), your balance and optionally the scoreboard.");
     public static final Setting.Bool STREAMER_BOARD = STREAMER.bool("scoreboard", "Hide scoreboard", true);

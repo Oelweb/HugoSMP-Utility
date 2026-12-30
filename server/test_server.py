@@ -1,9 +1,11 @@
+import base64
+import gzip
 import os
 import sqlite3
 import tempfile
 import unittest
 
-from server import BOT_AWAY, PRICE_LIFE, PRICE_PAGE, PRICE_RATE, MAX_FRIENDS, MESSAGE_LIFE, MESSAGE_RATE, ONLINE, RATE, Problem, Service, join_id
+from server import BOT_AWAY, BUILD_LIFE, MAX_OWN_BUILDS, PRICE_LIFE, PRICE_PAGE, PRICE_RATE, MAX_FRIENDS, MESSAGE_LIFE, MESSAGE_RATE, ONLINE, RATE, Problem, Service, join_id
 
 
 class ServerTest(unittest.TestCase):
@@ -30,6 +32,88 @@ class ServerTest(unittest.TestCase):
         self.s.friend(a, "add", "Ben")
         self.s.friend(b, "add", "Alex")
         return a, b
+
+    PLACE = ["hugosmp.net", "minecraft:overworld", 10, 64, -5, 1, False]
+    DATA = base64.b64encode(gzip.compress(b"schematic")).decode()
+
+    def build(self, token, action, **more):
+        return self.s.build(token, {"action": action, **more})
+
+    def refused(self, code, token, action, **more):
+        self.fails(code, lambda: self.build(token, action, **more))
+
+    def test_build_together(self):
+        a, b = self.friends()
+        c = self.login("Cara")
+        i = self.build(a, "share", name="Farm", data=self.DATA, place=self.PLACE)["id"]
+        self.refused("no_friend", a, "invite", id=i, name="Cara")
+        for action in ("open", "sync", "leave", "move", "invite"):
+            self.refused("gone", b, action, id=i, name="Ben", place=self.PLACE)
+        self.build(a, "invite", id=i, name="ben")
+        self.build(a, "invite", id=i, name="Ben")
+        self.assertEqual([{"id": i, "name": "Farm", "from": "Alex"}], self.s.sync(b)["builds"])
+        self.assertEqual([("Ben", False, False)], [(m["name"], m["accepted"], m["online"]) for m in self.build(a, "sync", id=i)["members"]])
+        got = self.build(b, "open", id=i)
+        self.assertEqual(("Farm", "Alex", self.PLACE, self.DATA), (got["name"], got["owner"], got["place"], got["data"]))
+        self.assertEqual([], self.s.sync(b)["builds"])
+        self.build(b, "sync", id=i, layer=3, have={"minecraft:dirt": 64}, claims=["minecraft:stone"])
+        m = self.build(a, "sync", id=i)["members"][0]
+        self.assertEqual((True, 3, {"minecraft:dirt": 64}, ["minecraft:stone"], False), (m["online"], m["layer"], m["have"], m["claims"], m["owner"]))
+        self.now += ONLINE + 1
+        m = self.build(a, "sync", id=i)["members"][0]
+        self.assertEqual((False, {}, ["minecraft:stone"]), (m["online"], m["have"], m["claims"]))
+        moved = [*self.PLACE[:2], 1, 2, 3, 0, True]
+        self.refused("not_yours", b, "move", id=i, place=moved)
+        self.refused("not_yours", b, "invite", id=i, name="Cara")
+        self.build(a, "move", id=i, place=moved)
+        self.assertEqual(moved, self.build(b, "sync", id=i)["place"])
+        self.build(b, "leave", id=i)
+        self.refused("gone", b, "sync", id=i)
+        self.assertEqual([], self.build(a, "sync", id=i)["members"])
+        self.refused("gone", c, "sync", id=i)
+
+    def test_build_ends(self):
+        a, b = self.friends()
+        def shared():
+            i = self.build(a, "share", name="Farm", data=self.DATA, place=self.PLACE)["id"]
+            self.build(a, "invite", id=i, name="Ben")
+            self.build(b, "open", id=i)
+            return i
+        i = shared()
+        self.build(a, "kick", id=i, name="Ben")
+        self.refused("gone", b, "sync", id=i)
+        self.build(a, "leave", id=i)
+        self.refused("gone", a, "sync", id=i)
+        i = shared()
+        self.s.friend(b, "remove", "Alex")
+        self.refused("gone", b, "sync", id=i)
+        self.s.friend(a, "add", "Ben")
+        self.s.friend(b, "add", "Alex")
+        i = shared()
+        self.now += BUILD_LIFE + 1
+        shared()
+        self.refused("gone", a, "sync", id=i)
+        i = shared()
+        self.s.delete(a)
+        self.refused("gone", b, "sync", id=i)
+        self.assertEqual((0, 0), tuple(self.s.db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("builds", "build_members")))
+
+    def test_build_checks_everything(self):
+        a = self.login("Alex")
+        for change in ({"name": 5}, {"name": " "}, {"data": "x"}, {"data": None}, {"data": base64.b64encode(b"text").decode()}, {"place": None}, {"place": [1, 2, 3, 4, 5, 6, 7]},
+                       {"place": self.PLACE[:6]}, {"place": [*self.PLACE[:5], 4, False]}, {"place": [*self.PLACE[:2], True, 1, 1, 0, False]}):
+            self.refused("bad_request", a, "share", **{"name": "Farm", "data": self.DATA, "place": self.PLACE, **change})
+        for _ in range(3):
+            self.now += 60
+            for _ in range(2):
+                if self.s.db.execute("SELECT COUNT(*) FROM builds").fetchone()[0] < MAX_OWN_BUILDS:
+                    i = self.build(a, "share", name="Farm", data=self.DATA, place=self.PLACE)["id"]
+        self.refused("too_many", a, "share", name="Farm", data=self.DATA, place=self.PLACE)
+        for bad in ({"layer": "1"}, {"layer": -2}, {"have": []}, {"have": {"A b": 1}}, {"have": {"minecraft:dirt": 0}}, {"have": {"minecraft:dirt": 1.5}}, {"claims": "x"}, {"claims": [5]}):
+            self.refused("bad_request", a, "sync", id=i, **bad)
+        self.refused("bad_request", a, "nonsense", id=i)
+        self.refused("bad_request", a, "sync", id=5)
+        self.fails("login", self.s.build, "wrong", {"action": "sync"})
 
     def test_messages_only_between_friends(self):
         a, b = self.login("Alex"), self.login("Ben")

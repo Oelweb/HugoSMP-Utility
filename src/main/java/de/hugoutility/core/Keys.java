@@ -3,6 +3,7 @@ package de.hugoutility.core;
 import com.mojang.blaze3d.platform.InputConstants;
 import de.hugoutility.HugoUtility;
 import de.hugoutility.compat.Compat;
+import de.hugoutility.feature.Builds;
 import de.hugoutility.feature.Containers;
 import de.hugoutility.feature.Copy;
 import de.hugoutility.feature.Friends;
@@ -74,11 +75,13 @@ public final class Keys {
     }
 
     private static boolean inGame(KeyEvent e) {
+        if (Builds.key(e)) return true;
         if (matches(Modules.COPY, Modules.COPY_KEY, e)) Copy.block();
         else if (matches(Modules.QUICK_SEARCH, Modules.SEARCH_AH, e)) Copy.searchBlock("ah");
         else if (matches(Modules.QUICK_SEARCH, Modules.SEARCH_ORDER, e)) Copy.searchBlock("order");
         else if (matches(Modules.MENU_KEY, e)) Compat.open(new MenuScreen());
         else if (matches(Modules.MARKET, Modules.MARKET_KEY, e)) Compat.open(new MarketScreen());
+        else if (matches(Modules.BLUEPRINT, Modules.BLUEPRINT_KEY, e)) Builds.open();
         else if (matches(Modules.COMMANDS, Modules.COMMANDS_KEY, e)) Compat.open(new CommandScreen());
         else if (matches(Modules.FRIENDS, Modules.FRIENDS_REPLY, e)) Friends.reply();
         else if (matches(Modules.SELL_HELP, Modules.SELL_KEY, e)) SellHelp.run();

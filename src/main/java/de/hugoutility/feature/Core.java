@@ -1,5 +1,6 @@
 package de.hugoutility.feature;
 
+import com.mojang.blaze3d.vertex.PoseStack;
 import de.hugoutility.compat.Compat;
 import de.hugoutility.compat.Draw;
 import de.hugoutility.core.Config;
@@ -19,10 +20,12 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 *///?}
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 
 /** Entry into the replaceable part; {@link Shell} creates it by name. Register no global events here, they could not be removed again. */
 public final class Core implements Hooks {
@@ -39,12 +42,14 @@ public final class Core implements Hooks {
     public void stop() {
         Friends.stop();
         Emotes.stop();
+        Builds.stop();
     }
 
     @Override
     public void save() {
         Config.save();
         Config.savePrices();
+        Config.saveBuilds();
     }
 
     @Override
@@ -63,6 +68,7 @@ public final class Core implements Hooks {
         ticks++;
         Compat.tick();
         Emotes.tick();
+        Builds.tick();
         if (ticks % 10 == 0) {
             Market.tick();
             Wallet.tick();
@@ -137,6 +143,21 @@ public final class Core implements Hooks {
     @Override
     public boolean key(KeyEvent e) {
         return Keys.press(e);
+    }
+
+    @Override
+    public boolean mouse(int button) {
+        return Builds.mouse(button);
+    }
+
+    @Override
+    public boolean scroll(double by) {
+        return Builds.scroll(by);
+    }
+
+    @Override
+    public void world(PoseStack pose, SubmitNodeCollector out, Vec3 camera) {
+        Ghosts.draw(pose, out, camera);
     }
 
     @Override

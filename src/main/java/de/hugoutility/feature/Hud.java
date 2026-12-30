@@ -90,7 +90,7 @@ public final class Hud {
         }
 
         public boolean active() {
-            return module.on;
+            return module.on && (module != Modules.BLUEPRINT || Modules.BLUEPRINT_HUD.value || Builds.placing());
         }
     }
 
@@ -108,7 +108,9 @@ public final class Hud {
             new Widget("effects", "Potion timer", Modules.EFFECTS, 0.995, 0.15,
                     () -> List.of(Row.of(Items.POTION, t("Strength") + " 2  1:30"), Row.of(Items.POTION, t("Speed") + "  0:45")), Hud::effects),
             new Widget("totems", "Totems", Modules.TOTEMS, 0.62, 0.99, () -> List.of(new Row(new ItemStack(Items.TOTEM_OF_UNDYING), "3", Theme.TEXT, true)), Hud::totems),
-            new Widget("friends", "Friends online", Modules.FRIENDS_HUD, 0.005, 0.6, () -> List.of(Row.of(Items.PLAYER_HEAD, "Alex", Theme.TEXT), Row.of(Items.PLAYER_HEAD, "Steve", Theme.TEXT)), Hud::friends));
+            new Widget("friends", "Friends online", Modules.FRIENDS_HUD, 0.005, 0.6, () -> List.of(Row.of(Items.PLAYER_HEAD, "Alex", Theme.TEXT), Row.of(Items.PLAYER_HEAD, "Steve", Theme.TEXT)), Hud::friends),
+            new Widget("blueprint", "Build helper", Modules.BLUEPRINT, 0.995, 0.35,
+                    () -> List.of(Row.of(Items.FILLED_MAP, "Farm  42 %"), Row.of(Items.LADDER, t("Layer %s of %s", 3, 7)), Row.of(Items.OAK_PLANKS, "12/64")), Builds::rows));
 
     private Hud() {}
 

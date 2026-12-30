@@ -369,4 +369,38 @@ class LogicTest {
         assertEquals(new SharedPrice.Answer(7, true, false, false, java.util.List.of(new SharedPrice(false, p.key(), 1, 1234.5, 0, 9))), a);
         assertFalse(new SharedPrice(false, "minecraft:white_shulker_box|gefüllt", 1, 5, 0, 0).valid());
     }
+
+    @Test
+    void knowsHowToGetThings(@org.junit.jupiter.api.io.TempDir java.nio.file.Path data) throws java.io.IOException {
+        java.util.Map<String, String> files = java.util.Map.of(
+                "tags/item/planks.json", "{\"values\":[\"minecraft:oak_planks\",\"minecraft:spruce_planks\"]}",
+                "recipe/oak_planks.json", "{\"type\":\"minecraft:crafting_shapeless\",\"ingredients\":[\"minecraft:oak_log\"],\"result\":{\"id\":\"minecraft:oak_planks\",\"count\":4}}",
+                "recipe/chest.json", "{\"type\":\"minecraft:crafting_shaped\",\"key\":{\"#\":\"#minecraft:planks\"},\"pattern\":[\"###\",\"# #\",\"###\"],\"result\":{\"id\":\"minecraft:chest\"}}",
+                "recipe/iron_block.json", "{\"type\":\"minecraft:crafting_shaped\",\"key\":{\"#\":\"minecraft:iron_ingot\"},\"pattern\":[\"###\",\"###\",\"###\"],\"result\":{\"id\":\"minecraft:iron_block\"}}",
+                "recipe/iron_ingot.json", "{\"type\":\"minecraft:crafting_shapeless\",\"ingredients\":[\"minecraft:iron_block\"],\"result\":{\"id\":\"minecraft:iron_ingot\",\"count\":9}}",
+                "recipe/broken.json", "{\"type\":5}",
+                "loot_table/entities/creeper.json", "{\"pools\":[{\"entries\":[{\"type\":\"minecraft:item\",\"name\":\"minecraft:gunpowder\"}]}]}");
+        for (var e : files.entrySet()) {
+            java.nio.file.Files.createDirectories(data.resolve(e.getKey()).getParent());
+            java.nio.file.Files.writeString(data.resolve(e.getKey()), e.getValue());
+        }
+        Origins o = Origins.load(data);
+        assertEquals(8, o.recipes("minecraft:chest").getFirst().parts().getFirst().count());
+        assertEquals(java.util.List.of(new Origins.Source("entity", "minecraft:creeper")), o.sources("minecraft:gunpowder"));
+        // 3 chests need 24 planks; 5 are there, so 19 more, which are 5 logs. Blocks and ingots must not run in circles.
+        assertEquals(java.util.Map.of("minecraft:oak_log", 5L, "minecraft:iron_ingot", 18L),
+                o.raw(java.util.Map.of("minecraft:chest", 3L, "minecraft:iron_block", 2L), java.util.Map.of("minecraft:oak_planks", 5L)));
+        assertEquals(java.util.Map.of(), Origins.load(data.resolve("nothing")).raw(java.util.Map.of(), java.util.Map.of()));
+    }
+
+    @Test
+    void drawsBlueprints() {
+        // Two blocks next to each other from above, and a cube that stays inside its picture from every side.
+        assertEquals(java.util.List.of(new Iso.Bar(0, 0, 3, 3, 1), new Iso.Bar(4, 0, 3, 3, 2)).size(), Iso.plan(2, 1, i -> i + 1, 8, 4).size());
+        for (int turn = 0; turn < 4; turn++) {
+            var bars = Iso.draw(3, 4, 5, i -> 0xFF336699, turn, 60, 50);
+            assertFalse(bars.isEmpty());
+            for (Iso.Bar b : bars) assertTrue(b.x() >= 0 && b.y() >= 0 && b.x() + b.w() <= 60 && b.y() + b.h() <= 50);
+        }
+    }
 }
