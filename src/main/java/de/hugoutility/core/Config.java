@@ -103,9 +103,11 @@ public final class Config {
         public String shared, owner;
         /** Items the player wants to get for everyone. */
         public Set<String> claims = new TreeSet<>();
-        /** Blocks the player builds instead of those in the file, as items: from the file → instead. "@x/y/z" → "id/facing.north" is for one place only. */
+        /** Blocks that are built instead of those in the file, as items: from the file → instead. "@x/y/z" → "id/facing.north" is for one place only. The same for everyone in a shared build. */
         public Map<String, String> swaps = new TreeMap<>();
-        /** The same from friends in this build, by name. */
+        /** When each of them was changed, in seconds. */
+        public Map<String, Long> swapTimes = new TreeMap<>();
+        /** Only up to 1.33.0: what friends chose, by name. */
         public Map<String, Map<String, String>> theirs = new TreeMap<>();
         /** Chests the player has opened there: position → item → amount. */
         public Map<String, Map<String, Integer>> chests = new TreeMap<>();

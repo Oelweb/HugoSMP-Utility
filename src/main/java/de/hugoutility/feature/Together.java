@@ -7,23 +7,21 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import de.hugoutility.core.Config;
+import de.hugoutility.logic.Changes;
 import de.hugoutility.logic.Circle;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -40,8 +38,6 @@ public final class Together {
 
     private record Shared(String name, String owner, JsonArray place, Blueprint print) {}
 
-    /** Marks a pair of blocks, or a place and what was chosen for it, among the claims. shortcut: saves a change of the server, give it its own field when the server changes anyway. */
-    private static final String SWAP = "hugoutility.swap:", GAME = "minecraft:";
     private static final int PAUSE = 5_000, RETRY = 30_000, MAX_ITEMS = 250;
     private static List<Mate> mates = List.of();
     private static Map<Item, Integer> carried = Map.of();
@@ -302,8 +298,7 @@ public final class Together {
         Builds.needs(-1).stream().filter(n -> n.carried() > 0).limit(MAX_ITEMS).forEach(n -> have.addProperty(BuiltInRegistries.ITEM.getKey(n.item()).toString(), n.carried()));
         o.add("have", have);
         JsonArray claims = new JsonArray();
-        Stream.concat(b.swaps.entrySet().stream().filter(e -> !e.getKey().equals(e.getValue()) && (e.getKey().startsWith("@") || e.getKey().startsWith(GAME)) && e.getValue().startsWith(GAME))
-                .map(e -> SWAP + e.getKey().substring(e.getKey().startsWith("@") ? 1 : GAME.length()) + "/" + e.getValue().substring(GAME.length())).filter(c -> c.length() <= SWAP.length() + 80), b.claims.stream()).limit(100).forEach(claims::add);
+        Stream.concat(Changes.write(b.swaps, b.swapTimes).stream(), b.claims.stream()).limit(100).forEach(claims::add);
         o.add("claims", claims);
         next = now + PAUSE;
         Friends.call("/build", o, a -> new Gson().fromJson(a, State.class), (Consumer<State>) s -> {
@@ -316,26 +311,18 @@ public final class Together {
         });
     }
 
-    /** Blocks the others chose instead of those in the file. Whoever is offline keeps what we know. */
-    private static void swaps(Config.Build b, List<Mate> members) {
-        boolean changed = b.theirs.keySet().removeIf(name -> members.stream().noneMatch(m -> m.name.equals(name)));
+    /** Takes over newer changes of the others, also of those who are offline by now. */
+    private static void changes(Config.Build b, List<Mate> members) {
+        boolean all = false;
         for (Mate m : members) {
-            if (!m.online) continue;
-            Map<String, String> now = new TreeMap<>(), before = b.theirs.getOrDefault(m.name, Map.of());
-            for (String c : m.claims) {
-                String[] pair = c.startsWith(SWAP) ? c.substring(SWAP.length()).split("/") : new String[0];
-                if (pair.length > 3) now.put("@" + pair[0] + "/" + pair[1] + "/" + pair[2], GAME + String.join("/", Arrays.copyOfRange(pair, 3, pair.length)));
-                else if (pair.length == 2 && ItemPrices.icon(GAME + pair[0]).getItem() instanceof BlockItem && ItemPrices.icon(GAME + pair[1]).getItem() instanceof BlockItem) now.put(GAME + pair[0], GAME + pair[1]);
-            }
-            if (now.equals(before)) continue;
-            now.forEach((from, to) -> {
-                if (!from.startsWith("@") && !to.equals(before.get(from))) Toasts.info(t("%s builds %s instead of %s", m.name, ItemPrices.icon(to).getHoverName().getString(), ItemPrices.icon(from).getHoverName().getString()));
-            });
-            if (now.keySet().stream().anyMatch(k -> k.startsWith("@") && !now.get(k).equals(before.get(k)))) Toasts.info(t("%s changed something in the build", m.name));
-            b.theirs.put(m.name, now);
-            changed = true;
+            List<String> changed = Changes.read(b.swaps, b.swapTimes, m.claims);
+            if (changed.isEmpty()) continue;
+            all = true;
+            String from = changed.getFirst(), to = b.swaps.get(from);
+            Toasts.info(changed.size() > 1 || from.startsWith("@") || to.isEmpty() ? t("%s changed something in the build", m.name)
+                    : t("%s builds %s instead of %s", m.name, ItemPrices.icon(to).getHoverName().getString(), ItemPrices.icon(from).getHoverName().getString()));
         }
-        if (changed && !Builds.placing()) Builds.swapped();
+        if (all && !Builds.placing()) Builds.swapped();
     }
 
     private static void accept(Config.Build b, State s) {
@@ -343,8 +330,8 @@ public final class Together {
             Mate before = mate(m.name);
             if (before != null && !before.online && m.online) Toasts.alarm(t("%s builds with you now", m.name), "Chime");
         }
-        mates = s.members.stream().map(m -> new Mate(m.name, m.owner, m.accepted, m.online, m.layer, m.have, m.claims.stream().filter(c -> !c.startsWith(SWAP)).collect(Collectors.toSet()))).toList();
-        swaps(b, s.members);
+        mates = s.members.stream().map(m -> new Mate(m.name, m.owner, m.accepted, m.online, m.layer, m.have, m.claims.stream().filter(c -> !Changes.is(c)).collect(Collectors.toSet()))).toList();
+        changes(b, s.members);
         Set<Integer> now = mates.stream().filter(m -> m.online && m.layer >= 0).map(Mate::layer).collect(Collectors.toSet());
         if (!now.equals(layers)) Builds.dirty = true;
         layers = now;

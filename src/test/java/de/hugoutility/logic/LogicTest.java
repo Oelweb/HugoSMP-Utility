@@ -408,4 +408,59 @@ class LogicTest {
             for (Iso.Bar b : bars) assertTrue(b.x() >= 0 && b.y() >= 0 && b.x() + b.w() <= 60 && b.y() + b.h() <= 50);
         }
     }
+
+    /** One player: what they changed and when. */
+    private record Player(java.util.Map<String, String> all, java.util.Map<String, Long> times) {
+        Player() {
+            this(new java.util.TreeMap<>(), new java.util.TreeMap<>());
+        }
+
+        void set(String key, String value, long now) {
+            Changes.set(all, times, key, value, now);
+        }
+
+        java.util.List<String> hear(Player other) {
+            return Changes.read(all, times, Changes.write(other.all, other.times));
+        }
+    }
+
+    @Test
+    void everyoneInABuildEndsUpWithTheSame() {
+        Player a = new Player(), b = new Player(), c = new Player();
+        a.set("minecraft:stone", "minecraft:dirt", 1000);
+        a.set("@5/7/13", "minecraft:observer/facing.north", 1000);
+        assertEquals(2, b.hear(a).size());
+        assertEquals(java.util.List.of(), b.hear(a));
+        assertEquals(java.util.List.of(), a.hear(b));
+        // The newest change wins, no matter whose it is and even if the clock of the other one is behind.
+        b.set("minecraft:stone", "minecraft:bricks", 10);
+        assertEquals(java.util.List.of("minecraft:stone"), a.hear(b));
+        assertEquals("minecraft:bricks", a.all.get("minecraft:stone"));
+        // Going back to the file arrives as well, and c gets everything from b although a is gone.
+        a.set("@5/7/13", "", 2000);
+        b.hear(a);
+        c.hear(b);
+        assertEquals(a.all, b.all);
+        assertEquals(a.all, c.all);
+        assertEquals("", c.all.get("@5/7/13"));
+        // Both at the very same time: they agree on one and do not swap back and forth.
+        a.set("minecraft:glass", "minecraft:ice", 3000);
+        b.set("minecraft:glass", "minecraft:stone", 3000);
+        var fromA = Changes.write(a.all, a.times);
+        Changes.read(a.all, a.times, Changes.write(b.all, b.times));
+        Changes.read(b.all, b.times, fromA);
+        assertEquals(a.all, b.all);
+        // Changes without a time, from before 1.33.1.
+        Player old = new Player();
+        old.all.put("minecraft:oak_log", "minecraft:birch_log");
+        Changes.read(old.all, old.times, java.util.List.of("hugoutility.swap:1/2/3/stone", "hugoutility.swap.!:1/2/3/dirt", "minecraft:stone", "hugoutility.swap.a:x"));
+        assertEquals("minecraft:stone", old.all.get("@1/2/3"));
+        assertEquals(2, old.all.size());
+        a.hear(old);
+        assertEquals("minecraft:birch_log", a.all.get("minecraft:oak_log"));
+        // Our server takes only this, and refuses everything if one is wrong.
+        for (int i = 0; i < 150; i++) a.set("@" + i + "/2/3", "minecraft:" + "x".repeat(i), 5000 + i);
+        var sent = Changes.write(a.all, a.times);
+        assertTrue(sent.size() <= 100 && sent.stream().allMatch(s -> s.matches("[a-z0-9_.-]{1,40}:[a-z0-9_./-]{1,80}")));
+    }
 }

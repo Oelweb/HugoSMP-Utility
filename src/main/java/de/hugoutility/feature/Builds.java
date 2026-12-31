@@ -10,6 +10,7 @@ import de.hugoutility.core.Keys;
 import de.hugoutility.core.Modules;
 import de.hugoutility.gui.Theme;
 import de.hugoutility.gui.BlueprintScreen;
+import de.hugoutility.logic.Changes;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import java.io.IOException;
 import java.nio.file.FileVisitResult;
@@ -91,8 +92,8 @@ public final class Builds {
     private static Config.Build active;
     /** As in the file; then with added blocks and turned the way it stands; then with the blocks the player chose instead. */
     private static Blueprint plain, base, print;
-    /** What is right as well, per palette entry: the block from the file, and what friends chose. */
-    private static List<List<BlockState>> also = List.of();
+    /** What is right as well, per palette entry: the block from the file, or null if none was chosen instead. */
+    private static List<BlockState> also = List.of();
     private static List<Map<Item, Integer>> costs = List.of();
     private static Materials.Check[] checks = {};
     /** Blocks per palette entry and how many of them stand; open blocks per layer. */
@@ -307,6 +308,8 @@ public final class Builds {
         lift = 0;
         fileTime = 0;
         Modules.BLUEPRINT.on = true;
+        b.theirs.values().forEach(m -> m.forEach(b.swaps::putIfAbsent));
+        b.theirs.clear();
         plain = file;
         use();
         b.usedAt = System.currentTimeMillis();
@@ -354,19 +357,11 @@ public final class Builds {
     }
 
     private static void use() {
-        Map<String, String> more = new HashMap<>();
-        active.theirs.values().forEach(more::putAll);
-        more.putAll(active.swaps);
-        base = plain.added(more).turned(active.turn, active.mirror);
+        base = plain.added(active.swaps).turned(active.turn, active.mirror);
         Map<Item, Item> swaps = swaps();
         Blueprint turned = print = base.swapped(swaps);
-        also = base.palette().stream().map(s -> {
-            Item from = s.getBlock().asItem();
-            if (!swaps.containsKey(from) && active.theirs.values().stream().noneMatch(m -> m.containsKey(id(from)))) return List.<BlockState>of();
-            List<BlockState> out = new ArrayList<>(List.of(s));
-            for (Map<String, String> m : active.theirs.values()) if (m.get(id(from)) instanceof String to) out.add(Materials.swap(s, ItemPrices.icon(to).getItem()));
-            return out;
-        }).toList();
+        also = new ArrayList<>();
+        for (BlockState s : base.palette()) also.add(swaps.containsKey(s.getBlock().asItem()) ? s : null);
         costs = turned.palette().stream().map(Materials::of).toList();
         total = turned.counts();
         placed = new int[total.length];
@@ -388,16 +383,18 @@ public final class Builds {
         return BuiltInRegistries.ITEM.getKey(i).toString();
     }
 
-    /** Which blocks are built instead of those in the file; what the player chose counts more than what friends chose. */
+    /** Which blocks are built instead of those in the file. */
     private static Map<Item, Item> swaps() {
-        Map<String, String> all = new HashMap<>();
-        active.theirs.values().forEach(all::putAll);
-        all.putAll(active.swaps);
         Map<Item, Item> out = new HashMap<>();
-        all.forEach((from, to) -> {
-            if (!from.startsWith("@") && !from.equals(to)) out.put(ItemPrices.icon(from).getItem(), ItemPrices.icon(to).getItem());
+        active.swaps.forEach((from, to) -> {
+            if (!from.startsWith("@") && ItemPrices.icon(from).getItem() instanceof BlockItem a && ItemPrices.icon(to).getItem() instanceof BlockItem b && a != b) out.put(a, b);
         });
         return out;
+    }
+
+    /** @param to empty for like in the file */
+    private static void choose(String what, String to) {
+        Changes.set(active.swaps, active.swapTimes, what, to, System.currentTimeMillis() / 1000);
     }
 
     /** @return the block of the file this one is built instead of, or null */
@@ -410,12 +407,10 @@ public final class Builds {
         if (active == null || print == null || from == to) return;
         boolean back = swaps().get(to) == from;
         swaps().forEach((file, now) -> {
-            if (now == from) active.swaps.put(id(file), id(to));
+            if (now == from) choose(id(file), file == to ? "" : id(to));
         });
         // The same block may be in the file as well; going back must not change that one.
-        if (!back && base.palette().stream().anyMatch(s -> s.getBlock().asItem() == from) && !swaps().containsKey(from)) active.swaps.put(id(from), id(to));
-        // "Like in the file" only has to be remembered against what a friend chose.
-        active.swaps.entrySet().removeIf(e -> e.getKey().equals(e.getValue()) && active.theirs.values().stream().noneMatch(m -> m.containsKey(e.getKey())));
+        if (!back && base.palette().stream().anyMatch(s -> s.getBlock().asItem() == from) && !swaps().containsKey(from)) choose(id(from), id(to));
         swapped();
         Together.hurry();
     }
@@ -442,9 +437,9 @@ public final class Builds {
         return plain.origin(p.getX() - active.x, p.getY() - active.y, p.getZ() - active.z, active.turn, active.mirror);
     }
 
-    /** Is the missing block the player looks at one they added? */
+    /** Was the missing block the player looks at chosen for this place? */
     private static boolean undoable() {
-        return looked != null && checks[cell(looked)] == Materials.Check.MISSING && active.swaps.containsKey(origin(looked));
+        return looked != null && checks[cell(looked)] == Materials.Check.MISSING && !active.swaps.getOrDefault(origin(looked), "").isEmpty();
     }
 
     private static String name(Block b) {
@@ -460,12 +455,12 @@ public final class Builds {
             BlockState s = Minecraft.getInstance().level.getBlockState(p);
             Block there = s.getBlock();
             if (!Market.confirmed("add" + p, t(looked == null ? "Does %s belong here? Press again." : "Should %s stay like this? Press again.", name(there)))) return true;
-            active.swaps.put(origin(p), Blueprint.choice(s, active.turn, active.mirror));
+            choose(origin(p), Blueprint.choice(s, active.turn, active.mirror));
             swapped();
             Together.hurry();
             Toasts.info(t("%s now counts as right here", name(there)));
         } else if (undoable()) {
-            active.swaps.remove(origin(looked));
+            choose(origin(looked), "");
             swapped();
             Together.hurry();
         } else {
@@ -866,12 +861,7 @@ public final class Builds {
         Materials.Check now = Materials.check(wanted, there), before = checks[cell];
         if (now == Materials.Check.TURN && Materials.half(wanted, there) && !level.getBlockState(AT.relative(ChestBlock.getConnectedDirection(wanted))).is(wanted.getBlock())) now = Materials.Check.DONE;
         // Only what somebody chose instead; everything else stays wrong.
-        if (now == Materials.Check.WRONG) for (BlockState s : also.get(print.cells()[cell])) {
-            Materials.Check c = Materials.check(s, there);
-            if (c == Materials.Check.WRONG) continue;
-            now = c;
-            break;
-        }
+        if (now == Materials.Check.WRONG && also.get(print.cells()[cell]) instanceof BlockState s) now = Materials.check(s, there);
         if (now == before) return;
         checks[cell] = now;
         dirty = true;
