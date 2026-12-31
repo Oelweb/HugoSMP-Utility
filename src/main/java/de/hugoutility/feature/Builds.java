@@ -425,18 +425,14 @@ public final class Builds {
         use();
     }
 
-    /** Did a player add this block, so that the file knows nothing about its direction? */
-    private static boolean added(int cell) {
-        return print.cells()[cell] >= plain.palette().size();
-    }
-
     private static int cell(BlockPos p) {
         return print.cell(p.getX() - active.x, p.getY() - active.y, p.getZ() - active.z);
     }
 
-    /** The block in the way the player looks at, or null. The file may simply have a hole there. */
-    private static BlockPos hole() {
-        if (looked != null || !(Minecraft.getInstance().hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) return null;
+    /** The block the player looks at if it is in the way or the wrong way round, or null. The file itself may have a mistake there. */
+    private static BlockPos doubtful() {
+        if (looked != null) return checks[cell(looked)] == Materials.Check.TURN ? looked : null;
+        if (!(Minecraft.getInstance().hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) return null;
         int cell = cell(hit.getBlockPos());
         return cell >= 0 && shown(layerOf(cell)) && checks[cell] == Materials.Check.EXTRA ? hit.getBlockPos() : null;
     }
@@ -457,13 +453,14 @@ public final class Builds {
 
     /** The key for one's own blocks: instead of a wrong one, or where the file has none. */
     private static boolean accept() {
-        BlockPos hole = hole();
+        BlockPos p = doubtful();
         if (instead() instanceof Item there) {
             instead(there);
-        } else if (hole != null) {
-            Block there = Minecraft.getInstance().level.getBlockState(hole).getBlock();
-            if (!Market.confirmed("add" + hole, t("Does %s belong here? Press again.", name(there)))) return true;
-            active.swaps.put(origin(hole), BuiltInRegistries.BLOCK.getKey(there).toString());
+        } else if (p != null) {
+            BlockState s = Minecraft.getInstance().level.getBlockState(p);
+            Block there = s.getBlock();
+            if (!Market.confirmed("add" + p, t(looked == null ? "Does %s belong here? Press again." : "Should %s stay like this? Press again.", name(there)))) return true;
+            active.swaps.put(origin(p), Blueprint.choice(s, active.turn, active.mirror));
             swapped();
             Together.hurry();
             Toasts.info(t("%s now counts as right here", name(there)));
@@ -868,7 +865,6 @@ public final class Builds {
         BlockState wanted = print.at(cell), there = level.getBlockState(AT);
         Materials.Check now = Materials.check(wanted, there), before = checks[cell];
         if (now == Materials.Check.TURN && Materials.half(wanted, there) && !level.getBlockState(AT.relative(ChestBlock.getConnectedDirection(wanted))).is(wanted.getBlock())) now = Materials.Check.DONE;
-        if (now == Materials.Check.TURN && added(cell) && wanted.is(there.getBlock())) now = Materials.Check.DONE;
         // Only what somebody chose instead; everything else stays wrong.
         if (now == Materials.Check.WRONG) for (BlockState s : also.get(print.cells()[cell])) {
             Materials.Check c = Materials.check(s, there);
@@ -1118,10 +1114,10 @@ public final class Builds {
             out.add(Hud.Row.of(item == Items.AIR ? Items.STRUCTURE_VOID : item, "» " + s.getBlock().getName().getString() + facing(s), n > 0 ? Theme.GREEN : Theme.RED_LIGHT));
         }
         if (instead() instanceof Item there) out.add(Hud.Row.of(there, t("%s: use %s instead", Modules.BLUEPRINT_SWAP.display(), new ItemStack(there).getHoverName().getString()), Theme.YELLOW));
-        BlockPos hole = hole();
-        if (hole != null) {
-            Block there = Minecraft.getInstance().level.getBlockState(hole).getBlock();
-            out.add(Hud.Row.of(there.asItem() == Items.AIR ? Items.STRUCTURE_VOID : there.asItem(), t("%s: %s belongs here", Modules.BLUEPRINT_SWAP.display(), name(there)), Theme.YELLOW));
+        BlockPos p = doubtful();
+        if (p != null) {
+            Block there = Minecraft.getInstance().level.getBlockState(p).getBlock();
+            out.add(Hud.Row.of(there.asItem() == Items.AIR ? Items.STRUCTURE_VOID : there.asItem(), looked == null ? t("%s: %s belongs here", Modules.BLUEPRINT_SWAP.display(), name(there)) : t("%s: is right like this", Modules.BLUEPRINT_SWAP.display()), Theme.YELLOW));
         }
         if (undoable()) out.add(Hud.Row.of(Items.BARRIER, t("%s: not needed here after all", Modules.BLUEPRINT_SWAP.display()), Theme.YELLOW));
         if (fits != null) out.add(fits ? Hud.Row.of(Items.EMERALD, t("Fits, place it"), Theme.GREEN)

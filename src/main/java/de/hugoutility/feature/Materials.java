@@ -45,7 +45,7 @@ public final class Materials {
     public enum Check { UNKNOWN, FREE, DONE, MISSING, WRONG, TURN, EXTRA }
 
     /** What the player decides when placing a block. Everything else (power, growth, connections…) changes by itself. */
-    private static final Set<String> CHOSEN = Set.of("facing", "axis", "half", "type", "face", "rotation", "attachment", "delay", "mode", "inverted", "hinge", "orientation",
+    static final Set<String> CHOSEN = Set.of("facing", "axis", "half", "type", "face", "rotation", "attachment", "delay", "mode", "inverted", "hinge", "orientation",
             "layers", "candles", "pickles", "eggs", "flower_amount", "segment_amount", "hanging", "vertical_direction", "part", "waterlogged", "note");
     /** Blocks that stand for the item of another one. */
     private static final Map<String, String> OTHER = Map.ofEntries(Map.entry("farmland", "dirt"), Map.entry("dirt_path", "dirt"), Map.entry("kelp_plant", "kelp"),

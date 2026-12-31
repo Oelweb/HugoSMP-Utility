@@ -399,7 +399,13 @@ class BlueprintTest {
         for (int cell = 0; cell < b.cells().length; cell++) {
             int x = cell % b.w(), z = cell / b.w() % b.l(), y = cell / b.w() / b.l();
             Blueprint more = b.added(Map.of("@" + x + "/" + y + "/" + z, "minecraft:bricks"));
-            assertSame(b.cells()[cell] > 1 ? b.at(cell) : Blocks.BRICKS.defaultBlockState(), more.at(cell)); // Never over a block of the file.
+            assertSame(Blocks.BRICKS, more.at(cell).getBlock());
+        }
+        // What stands there turned comes back the same way, also with everything the player does not decide.
+        for (String text : List.of("observer[facing=west]", "oak_stairs[facing=north,half=top]", "chest[facing=east,type=left]", "oak_sign[rotation=5]", "oak_log[axis=x]", "stone")) for (int q = 0; q < 4; q++) for (boolean m : new boolean[] {false, true}) {
+            String choice = Blueprint.choice(block(text), q, m);
+            assertTrue(("hugoutility.swap:10/20/30/" + choice.substring(10)).matches("[a-z0-9_.-]{1,40}:[a-z0-9_./-]{1,80}"), choice); // Or our server refuses it.
+            assertSame(block(text), column(block("dirt")).added(Map.of("@0/0/0", choice)).turned(q, m).at(0));
         }
         // However the build stands, a place in it leads back to the same place in the file.
         for (int q = 0; q < 4; q++) for (boolean m : new boolean[] {false, true}) {

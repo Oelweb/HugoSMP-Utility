@@ -365,20 +365,35 @@ public record Blueprint(String name, String author, int w, int h, int l, List<Bl
         return new Blueprint(name, author, nw, h, nl, states, out, unknown, extras.turned(q, mirrored, w, l));
     }
 
-    /** With blocks where the file has none, "@x/y/z" → block; everything else in the map is left alone. They get their own entries at the end of the palette. */
+    /** With what a player chose for single places, "@x/y/z" → {@link #choice}; everything else in the map is left alone. */
     Blueprint added(Map<String, String> more) {
         List<BlockState> states = new ArrayList<>(palette);
         char[] out = cells.clone();
         more.forEach((at, id) -> {
             String[] p = at.startsWith("@") ? at.substring(1).split("/") : new String[0];
-            Block block = Identifier.tryParse(id) instanceof Identifier i ? BuiltInRegistries.BLOCK.getOptional(i).orElse(null) : null;
-            if (p.length != 3 || block == null || !at.matches("@\\d{1,4}/\\d{1,4}/\\d{1,4}")) return;
+            BlockState s = chosen(id);
+            if (p.length != 3 || s == null || !at.matches("@\\d{1,4}/\\d{1,4}/\\d{1,4}")) return;
             int cell = cell(Integer.parseInt(p[0]), Integer.parseInt(p[1]), Integer.parseInt(p[2]));
-            if (cell < 0 || cells[cell] > 1) return;
+            if (cell < 0) return;
             out[cell] = (char) states.size();
-            states.add(block.defaultBlockState());
+            states.add(s);
         });
         return states.size() == palette.size() ? this : new Blueprint(name, author, w, h, l, List.copyOf(states), out, unknown, extras);
+    }
+
+    /** Block and direction as "minecraft:observer/facing.north", as they are in the file and not as they stand turned. */
+    static String choice(BlockState s, int quarters, boolean mirrored) {
+        BlockState r = s.rotate(Rotation.values()[-quarters & 3]), plain = mirrored ? mirror(r) : r;
+        return BuiltInRegistries.BLOCK.getKey(s.getBlock()) + plain.getProperties().stream().filter(p -> Materials.CHOSEN.contains(p.getName())).map(p -> "/" + p.getName() + "." + value(plain, p)).collect(Collectors.joining());
+    }
+
+    private static BlockState chosen(String text) {
+        String[] parts = text.split("/");
+        Block block = Identifier.tryParse(parts[0]) instanceof Identifier i ? BuiltInRegistries.BLOCK.getOptional(i).orElse(null) : null;
+        if (block == null) return null;
+        BlockState s = block.defaultBlockState();
+        for (Property<?> p : List.copyOf(s.getProperties())) for (String v : parts) if (v.startsWith(p.getName() + ".")) s = with(s, p, v.substring(p.getName().length() + 1));
+        return s;
     }
 
     /** Where a place of the turned blueprint is in this one, as "@x/y/z". */
