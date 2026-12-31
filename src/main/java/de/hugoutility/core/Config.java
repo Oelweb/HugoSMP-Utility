@@ -103,7 +103,7 @@ public final class Config {
         public String shared, owner;
         /** Items the player wants to get for everyone. */
         public Set<String> claims = new TreeSet<>();
-        /** Blocks the player builds instead of those in the file, as items: from the file → instead. */
+        /** Blocks the player builds instead of those in the file, as items: from the file → instead. "@x/y/z" → block adds one where the file has none. */
         public Map<String, String> swaps = new TreeMap<>();
         /** The same from friends in this build, by name. */
         public Map<String, Map<String, String>> theirs = new TreeMap<>();

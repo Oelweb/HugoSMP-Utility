@@ -365,6 +365,28 @@ public record Blueprint(String name, String author, int w, int h, int l, List<Bl
         return new Blueprint(name, author, nw, h, nl, states, out, unknown, extras.turned(q, mirrored, w, l));
     }
 
+    /** With blocks where the file has none, "@x/y/z" → block; everything else in the map is left alone. They get their own entries at the end of the palette. */
+    Blueprint added(Map<String, String> more) {
+        List<BlockState> states = new ArrayList<>(palette);
+        char[] out = cells.clone();
+        more.forEach((at, id) -> {
+            String[] p = at.startsWith("@") ? at.substring(1).split("/") : new String[0];
+            Block block = Identifier.tryParse(id) instanceof Identifier i ? BuiltInRegistries.BLOCK.getOptional(i).orElse(null) : null;
+            if (p.length != 3 || block == null || !at.matches("@\\d{1,4}/\\d{1,4}/\\d{1,4}")) return;
+            int cell = cell(Integer.parseInt(p[0]), Integer.parseInt(p[1]), Integer.parseInt(p[2]));
+            if (cell < 0 || cells[cell] > 1) return;
+            out[cell] = (char) states.size();
+            states.add(block.defaultBlockState());
+        });
+        return states.size() == palette.size() ? this : new Blueprint(name, author, w, h, l, List.copyOf(states), out, unknown, extras);
+    }
+
+    /** Where a place of the turned blueprint is in this one, as "@x/y/z". */
+    String origin(int x, int y, int z, int quarters, boolean mirrored) {
+        int q = quarters & 3, mx = q == 0 ? x : q == 1 ? z : q == 2 ? w - 1 - x : w - 1 - z, oz = q == 0 ? z : q == 1 ? l - 1 - x : q == 2 ? l - 1 - z : x;
+        return "@" + (mirrored ? w - 1 - mx : mx) + "/" + y + "/" + oz;
+    }
+
     /** With other blocks in the places of some, given as items. */
     Blueprint swapped(Map<Item, Item> swaps) {
         if (swaps.isEmpty()) return this;

@@ -39,7 +39,7 @@ public final class Together {
 
     private record Shared(String name, String owner, JsonArray place, Blueprint print) {}
 
-    /** Marks a pair of blocks among the claims. shortcut: saves a change of the server, give it its own field when the server changes anyway. */
+    /** Marks a pair of blocks, or a place and the block added there, among the claims. shortcut: saves a change of the server, give it its own field when the server changes anyway. */
     private static final String SWAP = "hugoutility.swap:", GAME = "minecraft:";
     private static final int PAUSE = 5_000, RETRY = 30_000, MAX_ITEMS = 250;
     private static List<Mate> mates = List.of();
@@ -301,8 +301,8 @@ public final class Together {
         Builds.needs(-1).stream().filter(n -> n.carried() > 0).limit(MAX_ITEMS).forEach(n -> have.addProperty(BuiltInRegistries.ITEM.getKey(n.item()).toString(), n.carried()));
         o.add("have", have);
         JsonArray claims = new JsonArray();
-        Stream.concat(b.swaps.entrySet().stream().filter(e -> !e.getKey().equals(e.getValue()) && e.getKey().startsWith(GAME) && e.getValue().startsWith(GAME))
-                .map(e -> SWAP + e.getKey().substring(GAME.length()) + "/" + e.getValue().substring(GAME.length())), b.claims.stream()).limit(100).forEach(claims::add);
+        Stream.concat(b.swaps.entrySet().stream().filter(e -> !e.getKey().equals(e.getValue()) && (e.getKey().startsWith("@") || e.getKey().startsWith(GAME)) && e.getValue().startsWith(GAME))
+                .map(e -> SWAP + e.getKey().substring(e.getKey().startsWith("@") ? 1 : GAME.length()) + "/" + e.getValue().substring(GAME.length())), b.claims.stream()).limit(100).forEach(claims::add);
         o.add("claims", claims);
         next = now + PAUSE;
         Friends.call("/build", o, a -> new Gson().fromJson(a, State.class), (Consumer<State>) s -> {
@@ -323,12 +323,14 @@ public final class Together {
             Map<String, String> now = new TreeMap<>(), before = b.theirs.getOrDefault(m.name, Map.of());
             for (String c : m.claims) {
                 String[] pair = c.startsWith(SWAP) ? c.substring(SWAP.length()).split("/") : new String[0];
-                if (pair.length == 2 && ItemPrices.icon(GAME + pair[0]).getItem() instanceof BlockItem && ItemPrices.icon(GAME + pair[1]).getItem() instanceof BlockItem) now.put(GAME + pair[0], GAME + pair[1]);
+                if (pair.length == 4) now.put("@" + pair[0] + "/" + pair[1] + "/" + pair[2], GAME + pair[3]);
+                else if (pair.length == 2 && ItemPrices.icon(GAME + pair[0]).getItem() instanceof BlockItem && ItemPrices.icon(GAME + pair[1]).getItem() instanceof BlockItem) now.put(GAME + pair[0], GAME + pair[1]);
             }
             if (now.equals(before)) continue;
             now.forEach((from, to) -> {
-                if (!to.equals(before.get(from))) Toasts.info(t("%s builds %s instead of %s", m.name, ItemPrices.icon(to).getHoverName().getString(), ItemPrices.icon(from).getHoverName().getString()));
+                if (!from.startsWith("@") && !to.equals(before.get(from))) Toasts.info(t("%s builds %s instead of %s", m.name, ItemPrices.icon(to).getHoverName().getString(), ItemPrices.icon(from).getHoverName().getString()));
             });
+            if (now.keySet().stream().anyMatch(k -> k.startsWith("@") && !before.containsKey(k))) Toasts.info(t("%s added something to the build", m.name));
             b.theirs.put(m.name, now);
             changed = true;
         }

@@ -48,6 +48,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.StandingAndWallBlockItem;
 import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -88,8 +89,8 @@ public final class Builds {
 
     /** The build on the screen right now, or null. */
     private static Config.Build active;
-    /** Turned the way it stands: as in the file, and with the blocks the player chose instead. */
-    private static Blueprint base, print;
+    /** As in the file; then with added blocks and turned the way it stands; then with the blocks the player chose instead. */
+    private static Blueprint plain, base, print;
     /** What is right as well, per palette entry: the block from the file, and what friends chose. */
     private static List<List<BlockState>> also = List.of();
     private static List<Map<Item, Integer>> costs = List.of();
@@ -299,14 +300,15 @@ public final class Builds {
         });
     }
 
-    static void show(Config.Build b, Blueprint plain, boolean place) {
+    static void show(Config.Build b, Blueprint file, boolean place) {
         pause();
         active = b;
         placing = place;
         lift = 0;
         fileTime = 0;
         Modules.BLUEPRINT.on = true;
-        use(plain.turned(b.turn, b.mirror));
+        plain = file;
+        use();
         b.usedAt = System.currentTimeMillis();
         workedAt = b.usedAt;
         if (!place) {
@@ -351,11 +353,14 @@ public final class Builds {
         Config.saveBuilds();
     }
 
-    private static void use(Blueprint plain) {
-        base = plain;
+    private static void use() {
+        Map<String, String> more = new HashMap<>();
+        active.theirs.values().forEach(more::putAll);
+        more.putAll(active.swaps);
+        base = plain.added(more).turned(active.turn, active.mirror);
         Map<Item, Item> swaps = swaps();
-        Blueprint turned = print = plain.swapped(swaps);
-        also = plain.palette().stream().map(s -> {
+        Blueprint turned = print = base.swapped(swaps);
+        also = base.palette().stream().map(s -> {
             Item from = s.getBlock().asItem();
             if (!swaps.containsKey(from) && active.theirs.values().stream().noneMatch(m -> m.containsKey(id(from)))) return List.<BlockState>of();
             List<BlockState> out = new ArrayList<>(List.of(s));
@@ -390,7 +395,7 @@ public final class Builds {
         all.putAll(active.swaps);
         Map<Item, Item> out = new HashMap<>();
         all.forEach((from, to) -> {
-            if (!from.equals(to)) out.put(ItemPrices.icon(from).getItem(), ItemPrices.icon(to).getItem());
+            if (!from.startsWith("@") && !from.equals(to)) out.put(ItemPrices.icon(from).getItem(), ItemPrices.icon(to).getItem());
         });
         return out;
     }
@@ -417,12 +422,64 @@ public final class Builds {
 
     static void swapped() {
         Config.saveBuilds();
-        use(base);
+        use();
+    }
+
+    /** Did a player add this block, so that the file knows nothing about its direction? */
+    private static boolean added(int cell) {
+        return print.cells()[cell] >= plain.palette().size();
+    }
+
+    private static int cell(BlockPos p) {
+        return print.cell(p.getX() - active.x, p.getY() - active.y, p.getZ() - active.z);
+    }
+
+    /** The block in the way the player looks at, or null. The file may simply have a hole there. */
+    private static BlockPos hole() {
+        if (looked != null || !(Minecraft.getInstance().hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) return null;
+        int cell = cell(hit.getBlockPos());
+        return cell >= 0 && shown(layerOf(cell)) && checks[cell] == Materials.Check.EXTRA ? hit.getBlockPos() : null;
+    }
+
+    /** Key in {@link Config.Build#swaps} for a place in the world. */
+    private static String origin(BlockPos p) {
+        return plain.origin(p.getX() - active.x, p.getY() - active.y, p.getZ() - active.z, active.turn, active.mirror);
+    }
+
+    /** Is the missing block the player looks at one they added? */
+    private static boolean undoable() {
+        return looked != null && checks[cell(looked)] == Materials.Check.MISSING && active.swaps.containsKey(origin(looked));
+    }
+
+    private static String name(Block b) {
+        return b.getName().getString();
+    }
+
+    /** The key for one's own blocks: instead of a wrong one, or where the file has none. */
+    private static boolean accept() {
+        BlockPos hole = hole();
+        if (instead() instanceof Item there) {
+            instead(there);
+        } else if (hole != null) {
+            Block there = Minecraft.getInstance().level.getBlockState(hole).getBlock();
+            if (!Market.confirmed("add" + hole, t("Does %s belong here? Press again.", name(there)))) return true;
+            active.swaps.put(origin(hole), BuiltInRegistries.BLOCK.getKey(there).toString());
+            swapped();
+            Together.hurry();
+            Toasts.info(t("%s now counts as right here", name(there)));
+        } else if (undoable()) {
+            active.swaps.remove(origin(looked));
+            swapped();
+            Together.hurry();
+        } else {
+            return false;
+        }
+        return true;
     }
 
     /** The wrong block the player looks at, if it could be used instead. */
     private static Item instead() {
-        if (looked == null || checks[print.cell(looked.getX() - active.x, looked.getY() - active.y, looked.getZ() - active.z)] != Materials.Check.WRONG) return null;
+        if (looked == null || checks[cell(looked)] != Materials.Check.WRONG) return null;
         Item there = Minecraft.getInstance().level.getBlockState(looked).getBlock().asItem();
         return there instanceof BlockItem && at(looked).getBlock().asItem() instanceof BlockItem ? there : null;
     }
@@ -457,14 +514,14 @@ public final class Builds {
 
     public static void turn(boolean mirror) {
         if (active == null || Together.guest(active)) return;
-        // Turning what is shown, so that no file has to be read again: mirroring something turned reverses the turn.
-        use(base.turned(mirror ? 0 : 1, mirror));
+        // Mirroring something turned reverses the turn.
         if (mirror) {
             active.mirror = !active.mirror;
             active.turn = -active.turn & 3;
         } else {
             active.turn = active.turn + 1 & 3;
         }
+        use();
         if (!placing) moved();
     }
 
@@ -473,7 +530,7 @@ public final class Builds {
         active.x += x;
         active.y += y;
         active.z += z;
-        use(base);
+        use();
         moved();
     }
 
@@ -494,7 +551,7 @@ public final class Builds {
         b.mirror = mirror;
         Toasts.info(t("%s was moved", b.name));
         if (turned) resume(b);
-        else use(base);
+        else use();
         Config.saveBuilds();
     }
 
@@ -509,7 +566,7 @@ public final class Builds {
         active.dimension = dimension();
         if (!Config.builds.contains(active)) Config.builds.add(active);
         Config.building = active.id;
-        use(base);
+        use();
         moved();
         HugoUtility.LOG.info("Build: put down at {} {} {} in {}", active.x, active.y, active.z, active.dimension);
         Toasts.alarm(new ItemStack(Items.FILLED_MAP), active.name, t("Placed. Have fun building!"), "Chime");
@@ -548,7 +605,7 @@ public final class Builds {
         if (Keys.matches(Modules.BLUEPRINT_UP, e)) layer(1);
         else if (Keys.matches(Modules.BLUEPRINT_DOWN, e)) layer(-1);
         else if (Keys.matches(Modules.BLUEPRINT_PICK, e)) pick();
-        else if (Keys.matches(Modules.BLUEPRINT_SWAP, e) && instead() instanceof Item there) instead(there);
+        else if (Keys.matches(Modules.BLUEPRINT_SWAP, e)) return accept();
         else return false;
         return true;
     }
@@ -811,6 +868,7 @@ public final class Builds {
         BlockState wanted = print.at(cell), there = level.getBlockState(AT);
         Materials.Check now = Materials.check(wanted, there), before = checks[cell];
         if (now == Materials.Check.TURN && Materials.half(wanted, there) && !level.getBlockState(AT.relative(ChestBlock.getConnectedDirection(wanted))).is(wanted.getBlock())) now = Materials.Check.DONE;
+        if (now == Materials.Check.TURN && added(cell) && wanted.is(there.getBlock())) now = Materials.Check.DONE;
         // Only what somebody chose instead; everything else stays wrong.
         if (now == Materials.Check.WRONG) for (BlockState s : also.get(print.cells()[cell])) {
             Materials.Check c = Materials.check(s, there);
@@ -1060,6 +1118,12 @@ public final class Builds {
             out.add(Hud.Row.of(item == Items.AIR ? Items.STRUCTURE_VOID : item, "» " + s.getBlock().getName().getString() + facing(s), n > 0 ? Theme.GREEN : Theme.RED_LIGHT));
         }
         if (instead() instanceof Item there) out.add(Hud.Row.of(there, t("%s: use %s instead", Modules.BLUEPRINT_SWAP.display(), new ItemStack(there).getHoverName().getString()), Theme.YELLOW));
+        BlockPos hole = hole();
+        if (hole != null) {
+            Block there = Minecraft.getInstance().level.getBlockState(hole).getBlock();
+            out.add(Hud.Row.of(there.asItem() == Items.AIR ? Items.STRUCTURE_VOID : there.asItem(), t("%s: %s belongs here", Modules.BLUEPRINT_SWAP.display(), name(there)), Theme.YELLOW));
+        }
+        if (undoable()) out.add(Hud.Row.of(Items.BARRIER, t("%s: not needed here after all", Modules.BLUEPRINT_SWAP.display()), Theme.YELLOW));
         if (fits != null) out.add(fits ? Hud.Row.of(Items.EMERALD, t("Fits, place it"), Theme.GREEN)
                 : Hud.Row.of(Items.BARRIER, s != null && Materials.of(s).containsKey(player.getMainHandItem().getItem()) ? t("Would face the wrong way") : t("Not the right block"), Theme.RED_LIGHT));
         List<Need> needs = needs(active.all ? -1 : active.layer);

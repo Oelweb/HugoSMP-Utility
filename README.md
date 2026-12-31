@@ -37,7 +37,7 @@ Turn on the rest in the menu, or with a profile under **General**. Clicking a mo
 | B | Build helper (turn on first, or open **Build** in the menu once) |
 | Page Up / Page Down | One layer up or down while building |
 | V | Take the block of the ghost you look at into your hand, if it is in the hotbar |
-| N | While building: use the wrong block you look at instead of the one in the file (press twice) |
+| N | While building: accept the block you look at (press twice): a red one replaces the one from the file everywhere, a purple one belongs to this place although the file has nothing there |
 
 ## Friends
 **Friends** in the menu: send requests, accept them and see who is online. Both of you need the mod.

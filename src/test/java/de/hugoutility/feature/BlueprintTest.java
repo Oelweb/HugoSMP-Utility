@@ -391,4 +391,23 @@ class BlueprintTest {
             assertEquals(y < 0, Ghosts.front(bottom, 0, 8, y, 2));
         }
     }
+
+    @Test
+    void addsWhatTheFileForgot() throws IOException {
+        Blueprint b = litematic();
+        assertSame(b, b.added(Map.of("minecraft:stone", "minecraft:dirt", "@99/0/0", "minecraft:dirt", "@x/0/0", "minecraft:dirt", "@0/0/0/0", "minecraft:dirt")));
+        for (int cell = 0; cell < b.cells().length; cell++) {
+            int x = cell % b.w(), z = cell / b.w() % b.l(), y = cell / b.w() / b.l();
+            Blueprint more = b.added(Map.of("@" + x + "/" + y + "/" + z, "minecraft:bricks"));
+            assertSame(b.cells()[cell] > 1 ? b.at(cell) : Blocks.BRICKS.defaultBlockState(), more.at(cell)); // Never over a block of the file.
+        }
+        // However the build stands, a place in it leads back to the same place in the file.
+        for (int q = 0; q < 4; q++) for (boolean m : new boolean[] {false, true}) {
+            Blueprint t = b.turned(q, m);
+            for (int y = 0; y < t.h(); y++) for (int z = 0; z < t.l(); z++) for (int x = 0; x < t.w(); x++) {
+                String[] o = b.origin(x, y, z, q, m).substring(1).split("/");
+                assertEquals(t.cells()[t.cell(x, y, z)], b.cells()[b.cell(Integer.parseInt(o[0]), Integer.parseInt(o[1]), Integer.parseInt(o[2]))]);
+            }
+        }
+    }
 }
