@@ -99,8 +99,12 @@ public final class Builds {
     /** Blocks per palette entry and how many of them stand; open blocks per layer. */
     private static int[] total = {}, placed = {}, open = {};
     private static int next, blocks, done, wrong, extra;
+    /** Blocks nobody has looked at since the start because their chunk was not loaded. */
+    private static int unknown;
     /** Every block was looked at once since the start. */
     private static boolean scanned;
+    /** Since then the whole build is known. */
+    private static boolean settled;
     static boolean dirty;
 
     /** Is the build still following the crosshair? */
@@ -366,9 +370,9 @@ public final class Builds {
         total = turned.counts();
         placed = new int[total.length];
         open = new int[turned.h()];
-        blocks = turned.blocks();
+        blocks = unknown = turned.blocks();
         done = wrong = extra = next = 0;
-        scanned = false;
+        scanned = settled = false;
         mistakes.clear();
         checks = new Materials.Check[turned.cells().length];
         Arrays.fill(checks, Materials.Check.UNKNOWN);
@@ -417,7 +421,16 @@ public final class Builds {
 
     static void swapped() {
         Config.saveBuilds();
+        Materials.Check[] known = checks;
         use();
+        // What is too far away to look at again stays as it was, otherwise the progress would start over.
+        boolean here = here(active);
+        for (int i = 0; i < known.length; i++) {
+            if (known[i] == Materials.Check.UNKNOWN || here && Minecraft.getInstance().level.hasChunk(position(i).getX() >> 4, position(i).getZ() >> 4)) continue;
+            checks[i] = known[i];
+            count(i, Materials.Check.UNKNOWN, -1);
+            count(i, known[i], 1);
+        }
     }
 
     private static int cell(BlockPos p) {
@@ -843,9 +856,10 @@ public final class Builds {
             look(next);
             if (++next < checks.length) continue;
             next = 0;
-            boolean first = !scanned;
             scanned = true;
-            if (first) advance(false);
+            if (settled || unknown > 0) continue;
+            settled = true;
+            advance(false);
         }
     }
 
@@ -871,6 +885,7 @@ public final class Builds {
     }
 
     private static void count(int cell, Materials.Check c, int by) {
+        if (c == Materials.Check.UNKNOWN && !itself(cell)) unknown += by;
         if (used(cell, c)) placed[print.cells()[cell]] += by;
         if (c == Materials.Check.DONE) {
             if (itself(cell)) return;
@@ -927,15 +942,16 @@ public final class Builds {
         if (here(active) && now - workedAt < 60_000) active.seconds += Math.round((now - workedAt) / 1000.0);
         workedAt = now;
         active.usedAt = now;
-        if (scanned) active.done = done;
+        active.done = done();
         active.total = blocks;
         if (ticks % 1200 == 0) Config.saveBuilds();
     }
 
     // ---- What is shown ----
 
+    /** From far away the last progress we know counts. */
     public static int done() {
-        return done;
+        return unknown == 0 ? done : Math.max(done, active.done);
     }
 
     public static int blocks() {
@@ -1087,7 +1103,7 @@ public final class Builds {
 
     private static List<Hud.Row> build() {
         List<Hud.Row> out = new ArrayList<>();
-        out.add(Hud.Row.of(Items.FILLED_MAP, active.name + "  " + (scanned ? percent(done, blocks) : "…"), done == blocks ? Theme.GREEN : Theme.TEXT));
+        out.add(Hud.Row.of(Items.FILLED_MAP, active.name + "  " + (scanned ? percent(done(), blocks) : "…"), done() == blocks ? Theme.GREEN : Theme.TEXT));
         LocalPlayer player = Minecraft.getInstance().player;
         double dx = active.x + print.w() / 2.0 - player.getX(), dz = active.z + print.l() / 2.0 - player.getZ();
         double away = Math.sqrt(dx * dx + dz * dz) - Math.max(print.w(), print.l()) / 2.0;
@@ -1113,7 +1129,8 @@ public final class Builds {
         if (fits != null) out.add(fits ? Hud.Row.of(Items.EMERALD, t("Fits, place it"), Theme.GREEN)
                 : Hud.Row.of(Items.BARRIER, s != null && Materials.of(s).containsKey(player.getMainHandItem().getItem()) ? t("Would face the wrong way") : t("Not the right block"), Theme.RED_LIGHT));
         List<Need> needs = needs(active.all ? -1 : active.layer);
-        needs.stream().filter(n -> n.open() > 0).limit(4).forEach(n -> out.add(Hud.Row.of(n.item, n.carried + "/" + n.open() + " " + new ItemStack(n.item).getHoverName().getString(),
+        needs.stream().filter(n -> n.open() > 0).limit(4).forEach(n -> out.add(Hud.Row.of(n.item, t("%s to place", n.open() + " " + new ItemStack(n.item).getHoverName().getString()) + " · " + t("with you %s", n.carried)
+                        + (n.stored > 0 ? " · " + t("chests %s", n.stored) : "") + (n.mates > 0 ? " · " + t("friends %s", n.mates) : ""),
                 n.carried >= n.open() ? Theme.GREEN : n.missing() == 0 ? Theme.YELLOW : Theme.TEXT)));
         if (active.all) also(print).stream().filter(a -> a.mob && a.have < Math.max(1, a.need)).limit(2)
                 .forEach(a -> out.add(Hud.Row.of(a.icon, a.have + "/" + (a.need == 0 ? "?" : a.need) + " " + name(a.id), Theme.YELLOW)));

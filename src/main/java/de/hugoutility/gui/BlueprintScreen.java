@@ -664,7 +664,7 @@ public final class BlueprintScreen extends BaseScreen {
             d.clipped(l.name, lx + 26, ry + 4, lw - 36 - font.width(right), Theme.TEXT);
             String who = getter(l.id), more = hover || on || l.missing > 0 ? t("More") + " ›" : "";
             d.text(more, lx + lw - 6 - font.width(more), ry + 14, hover || on ? Theme.accentLight : Theme.MUTED);
-            d.clipped(who != null ? t("%s gets it", who) : l.note != null ? l.note : l.missing > 0 ? t("%s missing", amount(l.missing, l.icon.getMaxStackSize())) : l.open == 0 ? t("All placed") : t("Everything there"), lx + 26, ry + 14,
+            d.clipped(who != null ? t("%s gets it", who) : l.note != null ? l.note : l.missing > 0 ? t("%s missing", amount(l.missing, l.icon.getMaxStackSize())) : l.open == 0 ? t("All placed") : t("Everything there, %s to place", number(l.open)), lx + 26, ry + 14,
                     lw - 36 - font.width(more), who != null ? Theme.PURPLE : Theme.MUTED);
         });
         if (all.isEmpty()) empty(d, query.isBlank() ? t("Nothing is missing here") : t("Nothing found"));
