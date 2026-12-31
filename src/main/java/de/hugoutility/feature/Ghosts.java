@@ -71,7 +71,8 @@ final class Ghosts {
         update(b, print, camera);
         pose.pushPose();
         pose.translate(b.x - camera.x, b.y - camera.y, b.z - camera.z);
-        if (faces > 0) out.submitCustomGeometry(pose, RenderTypes.entityTranslucent(TextureAtlas.LOCATION_BLOCKS), Ghosts::faces);
+        float cx = (float) (camera.x - b.x), cy = (float) (camera.y - b.y), cz = (float) (camera.z - b.z);
+        if (faces > 0) out.submitCustomGeometry(pose, RenderTypes.entityTranslucent(TextureAtlas.LOCATION_BLOCKS), (p, v) -> faces(p, v, cx, cy, cz));
         BlockPos looked = Builds.placing() ? null : Builds.looked();
         int layer = b.layer;
         boolean single = !b.all && !Builds.placing();
@@ -93,7 +94,8 @@ final class Ghosts {
             if (single) box(p, v, 0, layer, 0, print.w(), layer + 1, print.l(), Theme.PURPLE, 2);
             if (looked != null) {
                 int x = looked.getX() - b.x, y = looked.getY() - b.y, z = looked.getZ() - b.z;
-                box(p, v, x, y, z, x + 1, y + 1, z + 1, 0xFFFFFFFF, 3);
+                AABB s = shape(print, print.cell(x, y, z));
+                box(p, v, (float) (x + s.minX), (float) (y + s.minY), (float) (z + s.minZ), (float) (x + s.maxX), (float) (y + s.maxY), (float) (z + s.maxZ), 0xFFFFFFFF, 3);
             }
         });
         pose.popPose();
@@ -159,12 +161,15 @@ final class Ghosts {
         return print.cell(row % print.w() + d.getStepX(), cell / size + d.getStepY(), row / print.w() + d.getStepZ());
     }
 
+    private static AABB shape(Blueprint print, int cell) {
+        VoxelShape shape = Builds.check(cell) == Check.MISSING ? print.at(cell).getShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO) : Shapes.block();
+        return shape.isEmpty() ? new AABB(0, 0, 0, 1, 1, 1) : shape.bounds();
+    }
+
     /** Edges of a block that has to be placed or changed, in the shape it will have. */
     private static void outline(Blueprint print, int cell, int color) {
         int size = print.w() * print.l(), row = cell % size, x = row % print.w(), y = cell / size, z = row / print.w();
-        Check c = Builds.check(cell);
-        VoxelShape shape = c == Check.MISSING ? print.at(cell).getShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO) : Shapes.block();
-        AABB b = shape.isEmpty() ? new AABB(0, 0, 0, 1, 1, 1) : shape.bounds();
+        AABB b = shape(print, cell);
         boolean full = b.minX == 0 && b.minY == 0 && b.minZ == 0 && b.maxX == 1 && b.maxY == 1 && b.maxZ == 1;
         for (int axis = 0; axis < 3; axis++) for (int i = 0; i < 4; i++) {
             if (edgeCount == MAX_EDGES) return;
@@ -315,8 +320,15 @@ final class Ghosts {
         colors[faces++] = color;
     }
 
-    private static void faces(PoseStack.Pose pose, VertexConsumer out) {
+    /** Is the front of a face turned to the camera? Rails, ladders and plants have two faces in the very same place, which flicker if both are drawn. */
+    static boolean front(float[] c, int i, float cx, float cy, float cz) {
+        float ax = c[i + 5] - c[i], ay = c[i + 6] - c[i + 1], az = c[i + 7] - c[i + 2], bx = c[i + 10] - c[i + 5], by = c[i + 11] - c[i + 6], bz = c[i + 12] - c[i + 7];
+        return (ay * bz - az * by) * (cx - c[i]) + (az * bx - ax * bz) * (cy - c[i + 1]) + (ax * by - ay * bx) * (cz - c[i + 2]) > 0;
+    }
+
+    private static void faces(PoseStack.Pose pose, VertexConsumer out, float cx, float cy, float cz) {
         for (int f = 0; f < faces; f++) {
+            if (!front(corners, f * 20, cx, cy, cz)) continue;
             for (int i = f * 20, end = i + 20; i < end; i += 5) {
                 out.addVertex(pose, corners[i], corners[i + 1], corners[i + 2]).setColor(colors[f]).setUv(corners[i + 3], corners[i + 4])
                         .setOverlay(NO_OVERLAY).setLight(LIGHT).setNormal(pose, 0, 1, 0); // Always up: the colors are shaded already.

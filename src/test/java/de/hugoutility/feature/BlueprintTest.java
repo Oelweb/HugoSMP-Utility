@@ -381,4 +381,14 @@ class BlueprintTest {
         assertSame(block("oak_door[facing=south,hinge=right]"), b.at(0));
         assertSame(block("oak_door[facing=south,hinge=right,half=upper]"), b.at(1));
     }
+
+    @Test
+    void drawsOnlyTheSideThatIsSeen() {
+        // A rail: top and bottom in the very same place.
+        float[] top = {0, .06f, 0, 0, 0, 0, .06f, 1, 0, 1, 1, .06f, 1, 1, 1, 1, .06f, 0, 1, 0}, bottom = {0, .06f, 1, 0, 0, 0, .06f, 0, 0, 1, 1, .06f, 0, 1, 1, 1, .06f, 1, 1, 0};
+        for (float y : new float[] {-3, 5}) {
+            assertEquals(y > 0, Ghosts.front(top, 0, 8, y, 2));
+            assertEquals(y < 0, Ghosts.front(bottom, 0, 8, y, 2));
+        }
+    }
 }
