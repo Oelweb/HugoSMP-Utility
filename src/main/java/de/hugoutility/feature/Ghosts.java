@@ -89,6 +89,7 @@ final class Ghosts {
                 float x = (float) t.x(), y = (float) t.y(), z = (float) t.z(), r = type.getWidth() / 2;
                 box(p, v, x - r, y, z - r, x + r, y + type.getHeight(), z + r, THING, 3);
             }
+            if (single) for (int l : Together.layers()) if (l != layer && l < print.h()) box(p, v, 0, l, 0, print.w(), l + 1, print.l(), Theme.MUTED, 2);
             if (single) box(p, v, 0, layer, 0, print.w(), layer + 1, print.l(), Theme.PURPLE, 2);
             if (looked != null) {
                 int x = looked.getX() - b.x, y = looked.getY() - b.y, z = looked.getZ() - b.z;
@@ -118,7 +119,8 @@ final class Ghosts {
         faces = edgeCount = 0;
         drawn.clear();
         int[] cells = whole ? all(print) : near(b, print, camera);
-        for (int cell : cells) block(print, cell);
+        // From far to near, otherwise a ghost in front hides the ones behind it.
+        for (int i = cells.length - 1; i >= 0; i--) block(print, cells[i]);
         if (whole) return;
         // The color of a mistake wins where two blocks share an edge.
         for (int cell : cells) if (Builds.check(cell) != Check.MISSING) outline(print, cell, color(Builds.check(cell)));
@@ -130,7 +132,7 @@ final class Ghosts {
             ready[i] = Builds.ready(cells[i]);
             if (ready[i]) outline(print, cells[i], READY);
         }
-        for (int i = 0; i < cells.length; i++) if (!ready[i] && Builds.check(cells[i]) == Check.MISSING && Builds.highlighted(cells[i])) outline(print, cells[i], LATER);
+        for (int i = 0; i < cells.length; i++) if (!ready[i] && Builds.check(cells[i]) == Check.MISSING && !Builds.flows(cells[i])) outline(print, cells[i], LATER);
     }
 
     /** Surface of the whole thing; of very big ones only every so many blocks. */
@@ -196,6 +198,7 @@ final class Ghosts {
     private static void arrow(Config.Build b, Blueprint print, int cell, Vec3 camera) {
         Check c = Builds.check(cell);
         if (c != Check.MISSING && c != Check.TURN || !Builds.highlighted(cell)) return;
+        if (c == Check.TURN && Materials.right(print.at(cell), Minecraft.getInstance().level.getBlockState(Builds.position(cell)))) return;
         int size = print.w() * print.l(), row = cell % size;
         Vec3 middle = new Vec3(row % print.w() + 0.5, cell / size + 0.5, row / print.w() + 0.5);
         if (middle.add(b.x, b.y, b.z).distanceToSqr(camera) > ARROWS * ARROWS) return;
@@ -259,12 +262,15 @@ final class Ghosts {
             return;
         }
         BlockState s = print.at(cell);
-        int a = (int) Math.round(alpha * (whole || Builds.highlighted(cell) ? 2.55 : 0.9));
+        boolean bright = whole || Builds.highlighted(cell);
+        int a = (int) Math.round(alpha * (bright ? 2.55 : 1.5));
+        // Textures like glass are see-through themselves; the game leaves out what is nearly invisible.
+        if (!s.canOcclude()) a = Math.max(a, 115);
         for (Models.Face f : Models.of(s)) {
             if (f.side() != null) {
                 // Between two ghosts nothing is seen.
                 int n = neighbor(print, cell, f.side());
-                if (n >= 0 && (whole || Builds.check(n) == Check.MISSING && Builds.shown(n / size)) && (print.at(n).isSolidRender() || print.at(n) == s && s.canOcclude())) continue;
+                if (n >= 0 && (whole || Builds.check(n) == Check.MISSING && Builds.shown(n / size) && Builds.highlighted(n) == bright) && (print.at(n).isSolidRender() || print.at(n) == s && s.canOcclude())) continue;
             }
             float[] p = f.corners();
             // A little smaller, otherwise it flickers where it touches real blocks.

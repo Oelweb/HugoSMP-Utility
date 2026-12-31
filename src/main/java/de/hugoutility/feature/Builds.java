@@ -48,6 +48,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.StandingAndWallBlockItem;
 import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -86,8 +88,10 @@ public final class Builds {
 
     /** The build on the screen right now, or null. */
     private static Config.Build active;
-    /** Turned the way it stands. */
-    private static Blueprint print;
+    /** Turned the way it stands: as in the file, and with the blocks the player chose instead. */
+    private static Blueprint base, print;
+    /** What is right as well, per palette entry: the block from the file, and what friends chose. */
+    private static List<List<BlockState>> also = List.of();
     private static List<Map<Item, Integer>> costs = List.of();
     private static Materials.Check[] checks = {};
     /** Blocks per palette entry and how many of them stand; open blocks per layer. */
@@ -347,8 +351,17 @@ public final class Builds {
         Config.saveBuilds();
     }
 
-    private static void use(Blueprint turned) {
-        print = turned;
+    private static void use(Blueprint plain) {
+        base = plain;
+        Map<Item, Item> swaps = swaps();
+        Blueprint turned = print = plain.swapped(swaps);
+        also = plain.palette().stream().map(s -> {
+            Item from = s.getBlock().asItem();
+            if (!swaps.containsKey(from) && active.theirs.values().stream().noneMatch(m -> m.containsKey(id(from)))) return List.<BlockState>of();
+            List<BlockState> out = new ArrayList<>(List.of(s));
+            for (Map<String, String> m : active.theirs.values()) if (m.get(id(from)) instanceof String to) out.add(Materials.swap(s, ItemPrices.icon(to).getItem()));
+            return out;
+        }).toList();
         costs = turned.palette().stream().map(Materials::of).toList();
         total = turned.counts();
         placed = new int[total.length];
@@ -359,11 +372,67 @@ public final class Builds {
         mistakes.clear();
         checks = new Materials.Check[turned.cells().length];
         Arrays.fill(checks, Materials.Check.UNKNOWN);
-        for (int i = 0; i < checks.length; i++) if (turned.cells()[i] > 1) open[layerOf(i)]++;
+        for (int i = 0; i < checks.length; i++) if (!itself(i)) open[layerOf(i)]++;
         waiting = turned.extras().things().stream().filter(Extras.Thing::placed).toList();
         looked = null;
         dirty = true;
         Ghosts.clear();
+    }
+
+    private static String id(Item i) {
+        return BuiltInRegistries.ITEM.getKey(i).toString();
+    }
+
+    /** Which blocks are built instead of those in the file; what the player chose counts more than what friends chose. */
+    private static Map<Item, Item> swaps() {
+        Map<String, String> all = new HashMap<>();
+        active.theirs.values().forEach(all::putAll);
+        all.putAll(active.swaps);
+        Map<Item, Item> out = new HashMap<>();
+        all.forEach((from, to) -> {
+            if (!from.equals(to)) out.put(ItemPrices.icon(from).getItem(), ItemPrices.icon(to).getItem());
+        });
+        return out;
+    }
+
+    /** @return the block of the file this one is built instead of, or null */
+    public static Item swapped(Item now) {
+        return active == null ? null : swaps().entrySet().stream().filter(e -> e.getValue() == now).map(Map.Entry::getKey).findFirst().orElse(null);
+    }
+
+    /** From now on the whole build uses another block; the one from the file brings it back. */
+    public static void swap(Item from, Item to) {
+        if (active == null || print == null || from == to) return;
+        boolean back = swaps().get(to) == from;
+        swaps().forEach((file, now) -> {
+            if (now == from) active.swaps.put(id(file), id(to));
+        });
+        // The same block may be in the file as well; going back must not change that one.
+        if (!back && base.palette().stream().anyMatch(s -> s.getBlock().asItem() == from) && !swaps().containsKey(from)) active.swaps.put(id(from), id(to));
+        // "Like in the file" only has to be remembered against what a friend chose.
+        active.swaps.entrySet().removeIf(e -> e.getKey().equals(e.getValue()) && active.theirs.values().stream().noneMatch(m -> m.containsKey(e.getKey())));
+        swapped();
+        Together.hurry();
+    }
+
+    static void swapped() {
+        Config.saveBuilds();
+        use(base);
+    }
+
+    /** The wrong block the player looks at, if it could be used instead. */
+    private static Item instead() {
+        if (looked == null || checks[print.cell(looked.getX() - active.x, looked.getY() - active.y, looked.getZ() - active.z)] != Materials.Check.WRONG) return null;
+        Item there = Minecraft.getInstance().level.getBlockState(looked).getBlock().asItem();
+        return there instanceof BlockItem && at(looked).getBlock().asItem() instanceof BlockItem ? there : null;
+    }
+
+    private static void instead(Item there) {
+        Item wanted = at(looked).getBlock().asItem();
+        String a = new ItemStack(there).getHoverName().getString(), b = new ItemStack(wanted).getHoverName().getString();
+        if (!Market.confirmed("swap" + id(wanted) + id(there), t("%s instead of %s in the whole build? Press again.", a, b))) return;
+        swap(wanted, there);
+        Toasts.info(t("%s now counts as right instead of %s", a, b));
     }
 
     /** Back to following the crosshair. */
@@ -389,7 +458,7 @@ public final class Builds {
     public static void turn(boolean mirror) {
         if (active == null || Together.guest(active)) return;
         // Turning what is shown, so that no file has to be read again: mirroring something turned reverses the turn.
-        use(print.turned(mirror ? 0 : 1, mirror));
+        use(base.turned(mirror ? 0 : 1, mirror));
         if (mirror) {
             active.mirror = !active.mirror;
             active.turn = -active.turn & 3;
@@ -404,7 +473,7 @@ public final class Builds {
         active.x += x;
         active.y += y;
         active.z += z;
-        use(print);
+        use(base);
         moved();
     }
 
@@ -425,7 +494,7 @@ public final class Builds {
         b.mirror = mirror;
         Toasts.info(t("%s was moved", b.name));
         if (turned) resume(b);
-        else use(print);
+        else use(base);
         Config.saveBuilds();
     }
 
@@ -440,7 +509,7 @@ public final class Builds {
         active.dimension = dimension();
         if (!Config.builds.contains(active)) Config.builds.add(active);
         Config.building = active.id;
-        use(print);
+        use(base);
         moved();
         HugoUtility.LOG.info("Build: put down at {} {} {} in {}", active.x, active.y, active.z, active.dimension);
         Toasts.alarm(new ItemStack(Items.FILLED_MAP), active.name, t("Placed. Have fun building!"), "Chime");
@@ -479,6 +548,7 @@ public final class Builds {
         if (Keys.matches(Modules.BLUEPRINT_UP, e)) layer(1);
         else if (Keys.matches(Modules.BLUEPRINT_DOWN, e)) layer(-1);
         else if (Keys.matches(Modules.BLUEPRINT_PICK, e)) pick();
+        else if (Keys.matches(Modules.BLUEPRINT_SWAP, e) && instead() instanceof Item there) instead(there);
         else return false;
         return true;
     }
@@ -531,6 +601,7 @@ public final class Builds {
     public static void all(boolean all) {
         if (active == null) return;
         active.all = all;
+        if (!all && scanned && open[active.layer] == 0) active.layer = lowest();
         changed();
     }
 
@@ -631,6 +702,22 @@ public final class Builds {
         return null;
     }
 
+    /** Flowing water, upper halves of doors and so on: nobody places them, so nothing waits for them. */
+    private static boolean itself(int cell) {
+        return print.cells()[cell] < 2 || costs.get(print.cells()[cell]).isEmpty();
+    }
+
+    /** Water that comes from its source. */
+    static boolean flows(int cell) {
+        return itself(cell) && !print.at(cell).getFluidState().isEmpty();
+    }
+
+    /** Is the material used up here? A block that only looks the wrong way does not have to be bought again. */
+    private static boolean used(int cell, Materials.Check c) {
+        Map<Item, Integer> cost = costs.get(print.cells()[cell]);
+        return c == Materials.Check.DONE || c == Materials.Check.TURN && cost.size() == 1 && cost.containsValue(1);
+    }
+
     /** With a block in the hand only its places stand out. */
     static boolean highlighted(int cell) {
         return hand == null || costs.get(print.cells()[cell]).containsKey(hand);
@@ -687,7 +774,7 @@ public final class Builds {
         active.z = p.getZ() - print.l() / 2;
     }
 
-    private static BlockPos position(int cell) {
+    static BlockPos position(int cell) {
         int row = cell % (print.w() * print.l());
         return new BlockPos(active.x + row % print.w(), active.y + layerOf(cell), active.z + row / print.w());
     }
@@ -721,21 +808,29 @@ public final class Builds {
         AT.set(active.x + row % print.w(), active.y + layerOf(cell), active.z + row / print.w());
         var level = Minecraft.getInstance().level;
         if (!level.hasChunk(AT.getX() >> 4, AT.getZ() >> 4)) return;
-        Materials.Check now = Materials.check(print.at(cell), level.getBlockState(AT)), before = checks[cell];
+        BlockState wanted = print.at(cell), there = level.getBlockState(AT);
+        Materials.Check now = Materials.check(wanted, there), before = checks[cell];
+        if (now == Materials.Check.TURN && Materials.half(wanted, there) && !level.getBlockState(AT.relative(ChestBlock.getConnectedDirection(wanted))).is(wanted.getBlock())) now = Materials.Check.DONE;
+        // Only what somebody chose instead; everything else stays wrong.
+        if (now == Materials.Check.WRONG) for (BlockState s : also.get(print.cells()[cell])) {
+            Materials.Check c = Materials.check(s, there);
+            if (c == Materials.Check.WRONG) continue;
+            now = c;
+            break;
+        }
         if (now == before) return;
         checks[cell] = now;
         dirty = true;
         count(cell, before, -1);
         count(cell, now, 1);
-        if (now == Materials.Check.DONE && scanned) {
-            if (open[layerOf(cell)] == 0) advance(true);
-        }
+        if (now == Materials.Check.DONE && scanned && !itself(cell) && open[layerOf(cell)] == 0) advance(before != Materials.Check.UNKNOWN);
     }
 
     private static void count(int cell, Materials.Check c, int by) {
+        if (used(cell, c)) placed[print.cells()[cell]] += by;
         if (c == Materials.Check.DONE) {
+            if (itself(cell)) return;
             done += by;
-            placed[print.cells()[cell]] += by;
             open[layerOf(cell)] -= by;
         } else if (c == Materials.Check.WRONG || c == Materials.Check.TURN) {
             wrong += by;
@@ -764,6 +859,8 @@ public final class Builds {
             return;
         }
         if (built && !active.all && open[active.layer] == 0) Toasts.alarm(t("Layer %s is done, %s left", active.layer + 1, layersLeft()), "Chime");
+        // A layer chosen by hand stays until it is done, then it goes on by itself.
+        if (!active.all && open[active.layer] == 0) active.follow = true;
         if (active.follow && !active.all) {
             active.layer = lowest();
             dirty = true;
@@ -819,7 +916,7 @@ public final class Builds {
     }
 
     static boolean shown(int layer) {
-        return placing || active.all || layer == active.layer;
+        return placing || active.all || layer == active.layer || Together.layers().contains(layer);
     }
 
     static BlockPos looked() {
@@ -840,7 +937,7 @@ public final class Builds {
             Vec3 v = eye.add(look.scale(d));
             BlockPos p = BlockPos.containing(v);
             int cell = print.cell(p.getX() - active.x, p.getY() - active.y, p.getZ() - active.z);
-            if (cell < 0 || !shown(layerOf(cell))) continue;
+            if (cell < 0 || !shown(layerOf(cell)) || flows(cell)) continue;
             Materials.Check c = checks[cell];
             if (c == Materials.Check.MISSING || c == Materials.Check.TURN || c == Materials.Check.WRONG) return p;
         }
@@ -858,7 +955,7 @@ public final class Builds {
             int size = print.w() * print.l();
             for (int i = layer * size; i < (layer + 1) * size; i++) {
                 all[print.cells()[i]]++;
-                if (checks[i] == Materials.Check.DONE) stand[print.cells()[i]]++;
+                if (used(i, checks[i])) stand[print.cells()[i]]++;
             }
         }
         for (int i = 2; i < all.length; i++) for (Map.Entry<Item, Integer> e : costs.get(i).entrySet()) {
@@ -938,7 +1035,9 @@ public final class Builds {
     }
 
     private static List<Hud.Row> hints() {
-        return List.of(Hud.Row.of(Items.FILLED_MAP, active.name), Hud.Row.of(Items.EMERALD, t("Left click or Enter: put it here"), Theme.GREEN), Hud.Row.of(Items.LADDER, t("Mouse wheel: higher, lower")),
+        var level = Minecraft.getInstance().level;
+        boolean fits = active.y >= level.getMinY() && active.y + print.h() - 1 <= level.getMaxY();
+        return List.of(fits ? Hud.Row.of(Items.FILLED_MAP, active.name) : Hud.Row.of(Items.BARRIER, t("Sticks out of the world"), Theme.RED_LIGHT), Hud.Row.of(Items.EMERALD, t("Left click or Enter: put it here"), Theme.GREEN), Hud.Row.of(Items.LADDER, t("Mouse wheel: higher, lower")),
                 Hud.Row.of(Items.COMPASS, t("R: turn, M: mirror")), Hud.Row.of(Items.BARRIER, t("Right click: cancel"), Theme.RED_LIGHT));
     }
 
@@ -960,6 +1059,7 @@ public final class Builds {
             int n = carried.getOrDefault(item, 0);
             out.add(Hud.Row.of(item == Items.AIR ? Items.STRUCTURE_VOID : item, "» " + s.getBlock().getName().getString() + facing(s), n > 0 ? Theme.GREEN : Theme.RED_LIGHT));
         }
+        if (instead() instanceof Item there) out.add(Hud.Row.of(there, t("%s: use %s instead", Modules.BLUEPRINT_SWAP.display(), new ItemStack(there).getHoverName().getString()), Theme.YELLOW));
         if (fits != null) out.add(fits ? Hud.Row.of(Items.EMERALD, t("Fits, place it"), Theme.GREEN)
                 : Hud.Row.of(Items.BARRIER, s != null && Materials.of(s).containsKey(player.getMainHandItem().getItem()) ? t("Would face the wrong way") : t("Not the right block"), Theme.RED_LIGHT));
         List<Need> needs = needs(active.all ? -1 : active.layer);
@@ -1006,6 +1106,7 @@ public final class Builds {
     private static String facing(BlockState s) {
         List<String> out = new ArrayList<>();
         String facing = Materials.value(s, "facing"), axis = Materials.value(s, "axis"), half = Materials.value(s, "half"), type = Materials.value(s, "type");
+        if (facing == null && Materials.value(s, "rotation") != null) facing = Materials.direction(s).getName();
         if (facing != null) out.add(t(switch (facing) {
             case "north" -> "facing north";
             case "south" -> "facing south";
@@ -1017,6 +1118,15 @@ public final class Builds {
         if (axis != null) out.add(axis.equals("y") ? t("upright") : t(axis.equals("x") ? "lying east-west" : "lying north-south"));
         if ("top".equals(half) || "top".equals(type)) out.add(t("upper half"));
         if ("bottom".equals(half) || "bottom".equals(type)) out.add(t("lower half"));
+        String face = Materials.value(s, "face"), hinge = Materials.value(s, "hinge"), delay = Materials.value(s, "delay"), note = Materials.value(s, "note");
+        if ("ceiling".equals(face) || "true".equals(Materials.value(s, "hanging"))) out.add(t("on the ceiling"));
+        if ("wall".equals(face)) out.add(t("on the wall"));
+        if (hinge != null) out.add(t(hinge.equals("left") ? "hinge left" : "hinge right"));
+        if (delay != null) out.add(t("delay %s", delay));
+        if ("subtract".equals(Materials.value(s, "mode"))) out.add(t("front torch on"));
+        if (note != null) out.add(t("note %s", note));
+        if (Materials.on(s)) out.add(t(s.getBlock() instanceof LeverBlock ? "switched on" : "open"));
+        if (Materials.of(s).size() > 1 && "true".equals(Materials.value(s, "waterlogged"))) out.add(t("with water"));
         return out.isEmpty() ? "" : " (" + out.stream().collect(Collectors.joining(", ")) + ")";
     }
 

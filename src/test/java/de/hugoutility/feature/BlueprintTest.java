@@ -298,4 +298,87 @@ class BlueprintTest {
         assertEquals(Check.TURN, Materials.check(Blocks.TORCH.defaultBlockState(), Blocks.WALL_TORCH.defaultBlockState()));
         assertEquals(Check.TURN, Materials.check(Blocks.FARMLAND.defaultBlockState(), dirt));
     }
+
+    private static BlockState block(String text) {
+        String[] parts = text.split("[\\[\\]]");
+        BlockState s = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getValue(net.minecraft.resources.Identifier.withDefaultNamespace(parts[0])).defaultBlockState();
+        if (parts.length > 1) for (String p : parts[1].split(",")) for (var i : List.copyOf(s.getProperties())) if (i.getName().equals(p.split("=")[0])) s = Blueprint.with(s, i, p.split("=")[1]);
+        return s;
+    }
+
+    private static Check check(String wanted, String there) {
+        return Materials.check(block(wanted), block(there));
+    }
+
+    @Test
+    void saysWhatIsNotFinishedYet() {
+        assertEquals(Check.TURN, check("lever[powered=true]", "lever"));
+        assertEquals(Check.DONE, check("lever", "lever[powered=true]"));
+        assertEquals(Check.TURN, check("oak_fence_gate[open=true]", "oak_fence_gate"));
+        assertEquals(Check.DONE, check("oak_fence_gate[open=true,powered=true]", "oak_fence_gate")); // Redstone opens it.
+        assertEquals(Check.TURN, check("oak_stairs[waterlogged=true]", "oak_stairs"));
+        assertEquals(Check.TURN, check("potted_poppy", "flower_pot"));
+        assertEquals(Check.TURN, check("candle_cake", "cake"));
+        assertEquals(Check.DONE, check("oak_sign[rotation=0]", "oak_sign[rotation=15]"));
+        assertEquals(Check.TURN, check("oak_sign[rotation=0]", "oak_sign[rotation=3]"));
+        assertEquals(Map.of(Items.OAK_STAIRS, 1, Items.WATER_BUCKET, 1), Materials.of(block("oak_stairs[waterlogged=true]")));
+        assertSame(Items.FLOWER_POT, Materials.of(block("potted_poppy")).keySet().iterator().next());
+        assertTrue(Materials.half(block("chest[type=left]"), block("chest")));
+        assertFalse(Materials.half(block("chest[type=left]"), block("chest[facing=east]")));
+        assertFalse(Materials.half(block("chest"), block("chest[type=left]")));
+        assertSame(Direction.SOUTH, Materials.direction(block("oak_sign[rotation=0]")));
+        assertSame(Direction.NORTH, Materials.direction(block("skeleton_skull[rotation=15]")));
+    }
+
+    private static Blueprint column(BlockState... states) {
+        List<BlockState> palette = new ArrayList<>(List.of(Blueprint.ANY, Blocks.AIR.defaultBlockState()));
+        char[] cells = new char[states.length];
+        for (int i = 0; i < states.length; i++) {
+            palette.add(states[i]);
+            cells[i] = (char) (i + 2);
+        }
+        return new Blueprint("a", "", 1, states.length, 1, palette, cells, 0, Extras.NONE);
+    }
+
+    @Test
+    void countsOnlyWhatIsPlaced() {
+        assertEquals(3, column(block("oak_door"), block("oak_door[half=upper]"), block("water"), block("water[level=3]"), block("stone")).blocks());
+    }
+
+    @Test
+    void usesOtherBlocksOnlyWhereChosen() {
+        Blueprint b = column(block("oak_stairs[facing=west,half=top]"), block("stone"), block("wall_torch[facing=east]"));
+        assertSame(b, b.swapped(Map.of()));
+        Blueprint s = b.swapped(Map.of(Items.OAK_STAIRS, Items.SPRUCE_STAIRS, Items.TORCH, Items.SOUL_TORCH));
+        assertSame(block("spruce_stairs[facing=west,half=top]"), s.at(0));
+        assertSame(Blocks.STONE, s.at(1).getBlock());
+        assertSame(block("soul_wall_torch[facing=east]"), s.at(2));
+        assertEquals(Check.WRONG, Materials.check(b.at(0), s.at(0))); // Never by itself, however similar.
+        assertTrue(Materials.similar(Items.OAK_STAIRS).contains(Items.SPRUCE_STAIRS));
+        assertFalse(Materials.similar(Items.OAK_STAIRS).contains(Items.STONE));
+    }
+
+    @Test
+    void mirrorsDoubleChestsAndCorners() {
+        for (String facing : List.of("north", "east", "south", "west")) {
+            BlockState chest = block("chest[facing=" + facing + ",type=left]"), m = column(chest).turned(0, true).at(0);
+            Direction before = ChestBlock.getConnectedDirection(chest);
+            assertSame(before.getAxis() == Direction.Axis.X ? before.getOpposite() : before, ChestBlock.getConnectedDirection(m));
+        }
+        assertSame(block("oak_stairs[facing=west,shape=inner_right]"), column(block("oak_stairs[facing=east,shape=inner_left]")).turned(0, true).at(0));
+        assertSame(block("oak_stairs[facing=north,shape=outer_left]"), column(block("oak_stairs[facing=north,shape=outer_right]")).turned(0, true).at(0));
+    }
+
+    @Test
+    void joinsHalvesOfOldDoors() throws IOException {
+        CompoundTag old = new CompoundTag();
+        old.putShort("Width", (short) 1);
+        old.putShort("Height", (short) 2);
+        old.putShort("Length", (short) 1);
+        old.putByteArray("Blocks", new byte[] {64, 64});
+        old.putByteArray("Data", new byte[] {1, 9}); // Facing south, hinge on the right
+        Blueprint b = Blueprint.read(pack(old), "a.schematic");
+        assertSame(block("oak_door[facing=south,hinge=right]"), b.at(0));
+        assertSame(block("oak_door[facing=south,hinge=right,half=upper]"), b.at(1));
+    }
 }

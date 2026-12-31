@@ -37,6 +37,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -82,6 +83,10 @@ public final class BlueprintScreen extends BaseScreen {
 
     private List<Line> lines = List.of();
     private long linesAt;
+    /** Block of the build another one is chosen for, or null; and the choice. */
+    private Item swap;
+    private List<Item> choice = List.of();
+    private String choiceFor;
     /** Items clicked through one after the other, with the amounts needed. */
     private final List<Map.Entry<String, Long>> path = new ArrayList<>();
 
@@ -136,6 +141,7 @@ public final class BlueprintScreen extends BaseScreen {
         scroll = 0;
         search.setValue("");
         path.clear();
+        swap = null;
         ofFile = false;
         linesAt = 0;
     }
@@ -626,6 +632,10 @@ public final class BlueprintScreen extends BaseScreen {
             return;
         }
         collect(b);
+        if (swap != null && b != null) {
+            choose(d, mx, my);
+            return;
+        }
         int half = (lw - 3) / 2, by = y + h - 23;
         boolean layer = b != null && !whole && !b.all;
         button(d, lx, top, half, 15, layer ? t("Only layer %s", b.layer + 1) : t("Whole build"), layer, mx, my, () -> {
@@ -692,6 +702,50 @@ public final class BlueprintScreen extends BaseScreen {
         item(d, b, path.getLast().getKey(), path.getLast().getValue(), mx, my);
     }
 
+    /** Pick another block for one of the build: the similar ones, or any by name. */
+    private void choose(Draw d, int mx, int my) {
+        if (!query.equals(choiceFor)) {
+            choiceFor = query;
+            List<Item> all = query.isBlank() ? Materials.similar(swap) : BuiltInRegistries.ITEM.stream().filter(i -> i instanceof BlockItem && i != swap && found(new ItemStack(i).getHoverName().getString())).toList();
+            choice = all.stream().limit(200).toList();
+        }
+        String old = new ItemStack(swap).getHoverName().getString();
+        d.clipped(t("Instead of %s:", old), lx, top + 4, lw, Theme.TEXT);
+        double now = ItemPrices.usual(new ItemStack(swap));
+        list(d, top + 19, bottom, choice.size(), (i, ry) -> {
+            Item item = choice.get(i);
+            ItemStack icon = new ItemStack(item);
+            boolean hover = hit(lx, ry, lw, ROW - 1, mx, my, () -> {
+                long need = path.isEmpty() ? 1 : path.getLast().getValue();
+                Builds.swap(swap, item);
+                Toasts.info(t("%s now counts as right instead of %s", icon.getHoverName().getString(), old));
+                stopChoosing();
+                path.add(Map.entry(BuiltInRegistries.ITEM.getKey(item).toString(), need));
+            });
+            Theme.row(d, lx, ry, lw, ROW - 2, anim.to("swap" + i, hover));
+            d.item(icon, lx + 5, ry + 4, 16);
+            d.clipped(icon.getHoverName().getString(), lx + 26, ry + 4, lw - 32, Theme.TEXT);
+            double price = ItemPrices.usual(icon);
+            d.clipped(price > 0 ? t("%s each", Money.format(price)) : t("No price known"), lx + 26, ry + 14, lw - 32, price > 0 && now > 0 && price < now ? Theme.GREEN : Theme.MUTED);
+        });
+        if (choice.isEmpty()) empty(d, t("Nothing found"));
+        place(d, search, lx, y + h - 23, lw);
+        int cy = top;
+        d.item(new ItemStack(swap), rx, cy, 22);
+        d.clipped(old, rx + 28, cy + 2, rw - 30, Theme.TEXT);
+        if (now > 0) d.clipped(t("%s each", Money.format(now)), rx + 28, cy + 13, rw - 30, Theme.MUTED);
+        cy = wrapped(d, t("Pick the block you build instead. Ghosts, materials and prices change with it, for friends in this build as well."), cy + 30, Theme.TEXT) + 4;
+        wrapped(d, t("What already stands there from the file stays right. Every other block is still marked as wrong."), cy, Theme.MUTED);
+        button(d, rx, y + h - 23, rw, 16, t("Cancel"), false, mx, my, this::stopChoosing);
+    }
+
+    private void stopChoosing() {
+        swap = null;
+        search.setValue("");
+        path.clear();
+        linesAt = 0;
+    }
+
     private void mob(Draw d, String key) {
         Line l = lines.stream().filter(i -> i.id.equals(key)).findFirst().orElse(null);
         if (l == null) return;
@@ -728,6 +782,20 @@ public final class BlueprintScreen extends BaseScreen {
         ItemStack icon = ItemPrices.icon(id);
         String name = icon.getHoverName().getString();
         int cy = top, by = y + h - 23, half = (rw - 3) / 2, end = by - 24;
+        Item own = icon.getItem(), file = b == null ? null : Builds.swapped(own);
+        if (b != null && own instanceof BlockItem && lines.stream().anyMatch(l -> l.id.equals(id)) && !raw) {
+            end -= 19;
+            button(d, rx, by - 38, file == null ? rw : half, 16, t("Use another block"), false, mx, my, () -> {
+                search.setValue("");
+                swap = own;
+                choiceFor = null;
+                scroll = 0;
+            });
+            if (file != null) button(d, rx + half + 3, by - 38, half, 16, t("Like in the file"), false, mx, my, () -> {
+                Builds.swap(own, file);
+                stopChoosing();
+            });
+        }
         if (path.size() > 1) button(d, rx + rw - 18, cy, 18, 16, "‹", false, mx, my, path::removeLast);
         d.item(icon, rx, cy, 22);
         d.clipped(name, rx + 28, cy + 2, rw - 50, Theme.TEXT);
@@ -736,6 +804,10 @@ public final class BlueprintScreen extends BaseScreen {
         int stored = b == null ? 0 : Builds.stored().getOrDefault(icon.getItem(), 0);
         if (stored > 0) {
             d.clipped(t("%s in the chests here", number(stored)), rx, cy, rw, Theme.TEXT);
+            cy += 13;
+        }
+        if (file != null) {
+            d.clipped(t("Instead of %s", new ItemStack(file).getHoverName().getString()), rx, cy, rw, Theme.PURPLE);
             cy += 13;
         }
         double price = ItemPrices.usual(icon);

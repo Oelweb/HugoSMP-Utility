@@ -148,6 +148,7 @@ public final class Modules {
     public static final Setting.Key BLUEPRINT_UP = BLUEPRINT.key("up", "One layer up", "key.keyboard.page.up");
     public static final Setting.Key BLUEPRINT_DOWN = BLUEPRINT.key("down", "One layer down", "key.keyboard.page.down");
     public static final Setting.Key BLUEPRINT_PICK = BLUEPRINT.key("pick", "Take the block shown", "key.keyboard.v");
+    public static final Setting.Key BLUEPRINT_SWAP = BLUEPRINT.key("swap", "Use the block that is there instead", "key.keyboard.n");
     public static final Setting.Num BLUEPRINT_ALPHA = BLUEPRINT.num("alpha", "How solid ghosts look", 65, 20, 100, 5, " %");
     public static final Setting.Num BLUEPRINT_RANGE = BLUEPRINT.num("range", "Show up to", 32, 8, 64, 4, " m");
     public static final Setting.Bool BLUEPRINT_LINES = BLUEPRINT.bool("lines", "Outline missing blocks", true);

@@ -37,6 +37,7 @@ Turn on the rest in the menu, or with a profile under **General**. Clicking a mo
 | B | Build helper (turn on first, or open **Build** in the menu once) |
 | Page Up / Page Down | One layer up or down while building |
 | V | Take the block of the ghost you look at into your hand, if it is in the hotbar |
+| N | While building: use the wrong block you look at instead of the one in the file (press twice) |
 
 ## Friends
 **Friends** in the menu: send requests, accept them and see who is online. Both of you need the mod.
@@ -79,8 +80,8 @@ Which prices count is set in the **Inventory value** module: AH (median or lowes
 
 1. **Files:** drag `.litematic`, `.schem`, `.schematic` or `.nbt` files onto the window, or put them into the `schematics` folder (the same one Litematica uses). Folders are fine. You see a picture, the size and what it costs; click the list to see all of it.
 2. **Build this:** the ghost follows your crosshair. Left click or Enter puts it down (or **Put it here** in the window), right click cancels, the mouse wheel moves it up and down, **R** turns, **M** mirrors.
-3. **Build:** every missing block is a ghost with an outline. Look at everything at once, or at one layer that goes to the next one when it is done. Green outlines can be placed right now, dark ones need a neighbor first. With a block in your hand only its places stand out, arrows show which way a block has to face, and the HUD says whether it would fit before you click. Red blocks are wrong, orange ones have to be turned, purple ones are in the way. The HUD shows progress, the way to the nearest mistake, the block you look at and what is missing.
-4. **Materials:** what you need for the layer or the whole build, as blocks or raw materials, minus what you carry and what lies in chests next to the build (once you have opened them). You also see what the rest costs in the AH. Click one to see how to craft or find it, what it costs, and search it in the AH or at the orders, or add it to the shopping list.
+3. **Build:** every missing block is a ghost with an outline. Look at everything at once, or at one layer that goes to the next one when it is done. Building together, you also see the layers your friends work on. Green outlines can be placed right now, dark ones need a neighbor first. With a block in your hand only its places stand out, arrows show which way a block has to face, and the HUD says whether it would fit before you click. Red blocks are wrong, orange ones have to be turned, purple ones are in the way. The HUD shows progress, the way to the nearest mistake, the block you look at and what is missing.
+4. **Materials:** what you need for the layer or the whole build, as blocks or raw materials, minus what you carry and what lies in chests next to the build (once you have opened them). You also see what the rest costs in the AH. Click one to see how to craft or find it, what it costs, and search it in the AH or at the orders, or add it to the shopping list. **Use another block** swaps it for a similar or cheaper one in the whole build; nothing else than what you choose there counts as right.
    Animals, minecarts and the contents of hoppers are listed as well. Many files are saved without animals, so the mod also reads the signs ("foxes go on carpet") and knows what common farms need; those entries say where they come from.
 5. **Take a break** whenever you like. The build stays in **My builds**, with place, progress and time, so you can go on exactly where you stopped, and comes back by itself after a restart. The file is read again every time, and also when you replace it while building.
 

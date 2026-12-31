@@ -27,12 +27,20 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.util.datafix.DataFixers;
 import net.minecraft.util.datafix.fixes.BlockStateData;
 import net.minecraft.util.datafix.fixes.References;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.DoublePlantBlock;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.Property;
+import net.minecraft.world.level.block.state.properties.StairsShape;
 
 /**
  * The blocks of a schematic. Reads .litematic, .schem, .schematic and .nbt.
@@ -211,7 +219,21 @@ public record Blueprint(String name, String author, int w, int h, int l, List<Bl
         Extras.Reader extras = new Extras.Reader(root.getIntOr("DataVersion", NUMBERS), w, h, l);
         extras.entities(root.getListOrEmpty("Entities"), new double[3], new double[] {-root.getIntOr("WEOriginX", 0), -root.getIntOr("WEOriginY", 0), -root.getIntOr("WEOriginZ", 0)});
         extras.tiles(root.getListOrEmpty("TileEntities"));
+        halves(palette, cells, w * l);
         return new Blueprint(fileName, "", w, h, l, List.copyOf(palette.states), cells, unknown, extras.done());
+    }
+
+    /** Before 1.13 each half of a door or tall plant only knew a part: the lower one the direction and plant, the upper one the hinge. */
+    private static void halves(Palette palette, char[] cells, int layer) {
+        for (int i = layer; i < cells.length; i++) {
+            BlockState up = palette.states.get(cells[i]), low = palette.states.get(cells[i - layer]);
+            boolean door = up.getBlock() instanceof DoorBlock && low.getBlock() == up.getBlock();
+            if (!door && !(up.getBlock() instanceof DoublePlantBlock && low.getBlock() instanceof DoublePlantBlock)) continue;
+            if (up.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) != DoubleBlockHalf.UPPER || low.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) != DoubleBlockHalf.LOWER) continue;
+            if (door) low = low.setValue(DoorBlock.HINGE, up.getValue(DoorBlock.HINGE));
+            cells[i - layer] = (char) palette.number(low);
+            cells[i] = (char) palette.number(low.setValue(BlockStateProperties.DOUBLE_BLOCK_HALF, DoubleBlockHalf.UPPER));
+        }
     }
 
     /** Structure blocks. */
@@ -276,7 +298,7 @@ public record Blueprint(String name, String author, int w, int h, int l, List<Bl
         return s;
     }
 
-    private static <T extends Comparable<T>> BlockState with(BlockState s, Property<T> p, String value) {
+    static <T extends Comparable<T>> BlockState with(BlockState s, Property<T> p, String value) {
         return p.getValue(value).map(v -> s.setValue(p, v)).orElse(s);
     }
 
@@ -319,9 +341,12 @@ public record Blueprint(String name, String author, int w, int h, int l, List<Bl
         return out;
     }
 
+    /** Blocks somebody has to place; flowing water and upper halves of doors come by themselves. */
     public int blocks() {
         int[] counts = counts();
-        return cells.length - counts[0] - counts[1];
+        int sum = 0;
+        for (int i = 2; i < counts.length; i++) if (!Materials.of(palette.get(i)).isEmpty()) sum += counts[i];
+        return sum;
     }
 
     /** First mirrored along x, then turned clockwise. */
@@ -336,8 +361,29 @@ public record Blueprint(String name, String author, int w, int h, int l, List<Bl
             out[(y * nl + tz) * nw + tx] = cells[i];
         }
         Rotation rotation = Rotation.values()[q];
-        List<BlockState> states = palette.stream().map(s -> s.mirror(mirrored ? Mirror.FRONT_BACK : Mirror.NONE).rotate(rotation)).toList();
+        List<BlockState> states = palette.stream().map(s -> (mirrored ? mirror(s) : s).rotate(rotation)).toList();
         return new Blueprint(name, author, nw, h, nl, states, out, unknown, extras.turned(q, mirrored, w, l));
+    }
+
+    /** With other blocks in the places of some, given as items. */
+    Blueprint swapped(Map<Item, Item> swaps) {
+        if (swaps.isEmpty()) return this;
+        List<BlockState> states = palette.stream().map(s -> swaps.get(s.getBlock().asItem()) instanceof Item to ? Materials.swap(s, to) : s).toList();
+        return new Blueprint(name, author, w, h, l, states, cells, unknown, extras);
+    }
+
+    /** The game itself leaves double chests torn apart and corners of stairs the wrong way round. */
+    private static BlockState mirror(BlockState s) {
+        BlockState m = s.mirror(Mirror.FRONT_BACK);
+        if (s.getBlock() instanceof ChestBlock) return m.setValue(ChestBlock.TYPE, s.getValue(ChestBlock.TYPE).getOpposite());
+        if (!(s.getBlock() instanceof StairBlock)) return m;
+        return s.setValue(StairBlock.FACING, Mirror.FRONT_BACK.mirror(s.getValue(StairBlock.FACING))).setValue(StairBlock.SHAPE, switch (s.getValue(StairBlock.SHAPE)) {
+            case STRAIGHT -> StairsShape.STRAIGHT;
+            case INNER_LEFT -> StairsShape.INNER_RIGHT;
+            case INNER_RIGHT -> StairsShape.INNER_LEFT;
+            case OUTER_LEFT -> StairsShape.OUTER_RIGHT;
+            case OUTER_RIGHT -> StairsShape.OUTER_LEFT;
+        });
     }
 
     /** As a .schem file with what this mod can show. */

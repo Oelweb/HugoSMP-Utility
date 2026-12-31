@@ -14,19 +14,29 @@ import java.util.Set;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.AbstractCauldronBlock;
+import net.minecraft.world.level.block.AbstractSkullBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CandleCakeBlock;
 import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.FlowerPotBlock;
+import net.minecraft.world.level.block.LeverBlock;
 import net.minecraft.world.level.block.LiquidBlock;
+import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.level.block.state.properties.Property;
 
 /** What a block costs and whether the block in the world is the right one. */
@@ -36,12 +46,12 @@ public final class Materials {
 
     /** What the player decides when placing a block. Everything else (power, growth, connections…) changes by itself. */
     private static final Set<String> CHOSEN = Set.of("facing", "axis", "half", "type", "face", "rotation", "attachment", "delay", "mode", "inverted", "hinge", "orientation",
-            "layers", "candles", "pickles", "eggs", "flower_amount", "segment_amount", "hanging", "vertical_direction", "part");
+            "layers", "candles", "pickles", "eggs", "flower_amount", "segment_amount", "hanging", "vertical_direction", "part", "waterlogged", "note");
     /** Blocks that stand for the item of another one. */
     private static final Map<String, String> OTHER = Map.ofEntries(Map.entry("farmland", "dirt"), Map.entry("dirt_path", "dirt"), Map.entry("kelp_plant", "kelp"),
             Map.entry("bamboo_sapling", "bamboo"), Map.entry("cave_vines", "glow_berries"), Map.entry("cave_vines_plant", "glow_berries"), Map.entry("weeping_vines_plant", "weeping_vines"),
             Map.entry("twisting_vines_plant", "twisting_vines"), Map.entry("attached_melon_stem", "melon_seeds"), Map.entry("attached_pumpkin_stem", "pumpkin_seeds"),
-            Map.entry("big_dripleaf_stem", "big_dripleaf"));
+            Map.entry("big_dripleaf_stem", "big_dripleaf"), Map.entry("tall_seagrass", "seagrass"));
     private static final Set<Block> NOTHING = Set.of(Blocks.PISTON_HEAD, Blocks.MOVING_PISTON, Blocks.FIRE, Blocks.SOUL_FIRE, Blocks.NETHER_PORTAL, Blocks.END_PORTAL, Blocks.END_GATEWAY,
             Blocks.BUBBLE_COLUMN, Blocks.FROSTED_ICE);
     private static final Set<Block> SOIL = Set.of(Blocks.DIRT, Blocks.GRASS_BLOCK, Blocks.MYCELIUM, Blocks.PODZOL);
@@ -54,7 +64,7 @@ public final class Materials {
         return null;
     }
 
-    /** Items needed for one block; empty if it comes with another block. */
+    /** Items needed for one block, the block itself first; empty if it comes by itself or with another block. */
     public static Map<Item, Integer> of(BlockState s) {
         Block b = s.getBlock();
         if (s.isAir() || s == Blueprint.ANY || NOTHING.contains(b)) return Map.of();
@@ -62,9 +72,10 @@ public final class Materials {
         // The second half of doors, tall plants and beds is placed along with the first one.
         String part = value(s, "part");
         if ("upper".equals(value(s, "half")) || "head".equals(part)) return Map.of();
-        if (b instanceof FlowerPotBlock pot && pot.getPotted() != Blocks.AIR) return Map.of(Items.FLOWER_POT, 1, pot.getPotted().asItem(), 1);
-        if (b instanceof AbstractCauldronBlock) return Map.of(Items.CAULDRON, 1);
-        String other = OTHER.get(BuiltInRegistries.BLOCK.getKey(b).getPath());
+        if (b instanceof FlowerPotBlock pot && pot.getPotted() != Blocks.AIR) return both(Items.FLOWER_POT, 1, pot.getPotted().asItem());
+        if (b instanceof AbstractCauldronBlock) return b == Blocks.CAULDRON ? Map.of(Items.CAULDRON, 1) : both(Items.CAULDRON, 1, b == Blocks.LAVA_CAULDRON ? Items.LAVA_BUCKET : b == Blocks.POWDER_SNOW_CAULDRON ? Items.POWDER_SNOW_BUCKET : Items.WATER_BUCKET);
+        String name = BuiltInRegistries.BLOCK.getKey(b).getPath(), other = OTHER.get(name);
+        if (b instanceof CandleCakeBlock) return both(Items.CAKE, 1, BuiltInRegistries.ITEM.getValue(Identifier.withDefaultNamespace(name.replace("_cake", ""))));
         Item item = other == null ? b.asItem() : BuiltInRegistries.ITEM.getValue(Identifier.withDefaultNamespace(other));
         if (item == Items.AIR) return Map.of();
         int count = "double".equals(value(s, "type")) ? 2 : 1;
@@ -73,7 +84,19 @@ public final class Materials {
             if (n != null) count = Integer.parseInt(n);
         }
         if (b == Blocks.SNOW) count = Integer.parseInt(Objects.requireNonNull(value(s, "layers")));
-        return Map.of(item, count);
+        // Corals and the like are placed in water anyway.
+        return "true".equals(value(s, "waterlogged")) && !"true".equals(value(b.defaultBlockState(), "waterlogged")) ? both(item, count, Items.WATER_BUCKET) : Map.of(item, count);
+    }
+
+    private static Map<Item, Integer> both(Item first, int count, Item second) {
+        Map<Item, Integer> out = new LinkedHashMap<>();
+        out.put(first, count);
+        out.put(second, 1);
+        return out;
+    }
+
+    private static Item first(BlockState s) {
+        return of(s).keySet().stream().findFirst().orElse(null);
     }
 
     public static Check check(BlockState wanted, BlockState there) {
@@ -85,17 +108,69 @@ public final class Materials {
         Block a = wanted.getBlock(), b = there.getBlock();
         if (a == b) {
             if (a instanceof LiquidBlock) return there.getFluidState().isSource() || !wanted.getFluidState().isSource() ? Check.DONE : Check.MISSING;
-            for (Property<?> p : wanted.getProperties()) if (CHOSEN.contains(p.getName()) && !wanted.getValue(p).equals(there.getValue(p))) return Check.TURN;
-            return Check.DONE;
+            for (Property<?> p : wanted.getProperties()) if (CHOSEN.contains(p.getName()) && !same(wanted, there, p)) return Check.TURN;
+            return on(wanted) && !on(there) ? Check.TURN : Check.DONE;
         }
         // Grass grows and dies, plants change their block while growing.
         if (SOIL.contains(a) && SOIL.contains(b)) return Check.DONE;
         String x = BuiltInRegistries.BLOCK.getKey(a).getPath(), y = BuiltInRegistries.BLOCK.getKey(b).getPath();
         if (OTHER.containsKey(x) && OTHER.get(x).equals(OTHER.getOrDefault(y, y)) && !x.equals("farmland") && !x.equals("dirt_path") || x.equals(OTHER.get(y))
                 || y.equals("attached_" + x) || x.equals("attached_" + y)) return Check.DONE;
-        // Same item, only placed differently (torch on the wall) or not finished yet (dirt instead of farmland).
-        Map<Item, Integer> items = of(wanted);
-        return !items.isEmpty() && items.equals(of(there)) ? Check.TURN : Check.WRONG;
+        // Same item, only placed differently (torch on the wall) or not finished yet (dirt instead of farmland, empty pot).
+        Item item = first(wanted);
+        return item != null && item == first(there) ? Check.TURN : Check.WRONG;
+    }
+
+    private static boolean same(BlockState wanted, BlockState there, Property<?> p) {
+        // Nobody hits one of 16 directions exactly.
+        if (p.getName().equals("rotation")) return Math.abs((Integer) wanted.getValue(p) - (Integer) there.getValue(p)) % 15 <= 1;
+        // Too much water is no mistake, a build can stand in the sea.
+        if (p.getName().equals("waterlogged") && wanted.getValue(p).equals(false)) return true;
+        return wanted.getValue(p).equals(there.getValue(p));
+    }
+
+    /** A lever that is on, or a gate or trapdoor somebody opened by hand; redstone does the others. */
+    static boolean on(BlockState s) {
+        Block b = s.getBlock();
+        return b instanceof LeverBlock ? "true".equals(value(s, "powered")) : (b instanceof FenceGateBlock || b instanceof TrapDoorBlock) && "true".equals(value(s, "open")) && !"true".equals(value(s, "powered"));
+    }
+
+    /** One half of a double chest, right so far; the other half joins it when it is placed. */
+    static boolean half(BlockState wanted, BlockState there) {
+        return wanted.getBlock() instanceof ChestBlock && right(wanted, there) && wanted.getValue(ChestBlock.TYPE) != ChestType.SINGLE && there.getValue(ChestBlock.TYPE) == ChestType.SINGLE;
+    }
+
+    // ---- Other blocks than in the file ----
+
+    /** The same place with another block, turned the same way. */
+    static BlockState swap(BlockState s, Item to) {
+        if (!(to instanceof BlockItem item)) return s;
+        // Torches and signs have two blocks for one item.
+        Block b = item.getBlock();
+        if (b.getClass() != s.getBlock().getClass()) b = BuiltInRegistries.BLOCK.stream().filter(i -> i.asItem() == to && i.getClass() == s.getBlock().getClass()).findFirst().orElse(b);
+        BlockState out = b.defaultBlockState();
+        for (Property<?> p : List.copyOf(out.getProperties())) if (value(s, p.getName()) instanceof String v) out = Blueprint.with(out, p, v);
+        return out;
+    }
+
+    /** Blocks that can stand in for this one, the most similar first: same kind, then color. */
+    public static List<Item> similar(Item from) {
+        if (!(from instanceof BlockItem item)) return List.of();
+        Block a = item.getBlock();
+        Set<String> values = names(a);
+        return BuiltInRegistries.ITEM.stream().filter(i -> i != from && i instanceof BlockItem b && names(b.getBlock()).equals(values))
+                .sorted(Comparator.comparing((Item i) -> ((BlockItem) i).getBlock().getClass() != a.getClass()).thenComparing(i -> apart(a, ((BlockItem) i).getBlock()))).toList();
+    }
+
+    private static Set<String> names(Block b) {
+        return b.defaultBlockState().getProperties().stream().map(Property::getName).collect(Collectors.toSet());
+    }
+
+    /** How different two blocks look on a map. */
+    private static int apart(Block a, Block b) {
+        int x = a.defaultBlockState().getMapColor(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).col, y = b.defaultBlockState().getMapColor(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).col, sum = 0;
+        for (int shift = 0; shift < 24; shift += 8) sum += Math.abs((x >> shift & 255) - (y >> shift & 255));
+        return sum;
     }
 
     // ---- Animals, minecarts and what the file only hints at ----
@@ -197,13 +272,13 @@ public final class Materials {
             .map(Identifier::getPath).sorted(Comparator.comparing(String::length).reversed().thenComparing(Comparator.naturalOrder())).toList());
 
     /** What cannot be changed after placing. */
-    private static final Set<String> WAY = Set.of("facing", "axis", "half", "type", "face", "orientation", "hinge", "attachment", "vertical_direction");
+    private static final Set<String> WAY = Set.of("facing", "axis", "half", "type", "face", "orientation", "hinge", "attachment", "vertical_direction", "rotation");
 
     /** Would this state, placed now, be the right way round? */
     static boolean right(BlockState wanted, BlockState now) {
         if (wanted.getBlock() != now.getBlock()) return false;
         // The two halves of a chest find each other later.
-        for (Property<?> p : wanted.getProperties()) if (WAY.contains(p.getName()) && !(wanted.getBlock() instanceof ChestBlock && p.getName().equals("type")) && !wanted.getValue(p).equals(now.getValue(p))) return false;
+        for (Property<?> p : wanted.getProperties()) if (WAY.contains(p.getName()) && !(wanted.getBlock() instanceof ChestBlock && p.getName().equals("type")) && !same(wanted, now, p)) return false;
         return true;
     }
 
@@ -212,6 +287,8 @@ public final class Materials {
         String d = value(s, "facing");
         if (d == null && value(s, "orientation") instanceof String o) d = o.split("_")[0];
         if (d == null && value(s, "axis") instanceof String a) d = a.equals("x") ? "east" : a.equals("y") ? "up" : "south";
+        // Signs and banners look south at 0, heads look north.
+        if (d == null && value(s, "rotation") instanceof String r) return Direction.from2DDataValue((Integer.parseInt(r) + 2) / 4 + (s.getBlock() instanceof AbstractSkullBlock ? 2 : 0) & 3);
         return d == null ? null : Direction.byName(d);
     }
 
