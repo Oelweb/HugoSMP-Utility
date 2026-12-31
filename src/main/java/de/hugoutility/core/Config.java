@@ -111,6 +111,8 @@ public final class Config {
         public Map<String, Map<String, String>> theirs = new TreeMap<>();
         /** Chests the player has opened there: position → item → amount. */
         public Map<String, Map<String, Integer>> chests = new TreeMap<>();
+        /** What was last seen at every place, packed, and what it belongs to: servers send blocks far away wrong on purpose. */
+        public String known, knownFor;
     }
 
     public static final class Day {

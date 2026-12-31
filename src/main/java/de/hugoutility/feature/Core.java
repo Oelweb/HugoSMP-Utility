@@ -49,6 +49,7 @@ public final class Core implements Hooks {
     public void save() {
         Config.save();
         Config.savePrices();
+        Builds.remember();
         Config.saveBuilds();
     }
 

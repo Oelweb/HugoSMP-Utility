@@ -3,6 +3,10 @@ package de.hugoutility.feature;
 import static de.hugoutility.core.Lang.t;
 
 import com.google.common.base.Suppliers;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.Base64;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -15,6 +19,9 @@ import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.zip.Deflater;
+import java.util.zip.DeflaterInputStream;
+import java.util.zip.InflaterInputStream;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -119,6 +126,50 @@ public final class Materials {
         // Same item, only placed differently (torch on the wall) or not finished yet (dirt instead of farmland, empty pot).
         Item item = first(wanted);
         return item != null && item == first(there) ? Check.TURN : Check.WRONG;
+    }
+
+    /**
+     * How far something is from being right. A server that hides blocks from cheaters sends rock instead, until the player is
+     * close: that makes a place worse, never better, so only the worse has to be looked at from close by.
+     */
+    static boolean worse(Check before, Check now) {
+        return bad(now) > bad(before);
+    }
+
+    private static int bad(Check c) {
+        return switch (c) {
+            case FREE, DONE -> 0;
+            case MISSING -> 1;
+            case WRONG, TURN, EXTRA -> 2;
+            case UNKNOWN -> 3;
+        };
+    }
+
+    /** As text for the settings file. */
+    static String pack(Check[] checks) {
+        byte[] all = new byte[checks.length];
+        for (int i = 0; i < all.length; i++) all[i] = (byte) checks[i].ordinal();
+        Deflater packer = new Deflater(Deflater.BEST_SPEED);
+        try (var in = new DeflaterInputStream(new ByteArrayInputStream(all), packer)) {
+            return Base64.getEncoder().encodeToString(in.readAllBytes());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        } finally {
+            packer.end();
+        }
+    }
+
+    /** @return null if this is not readable or not of this size */
+    static Check[] unpack(String text, int size) {
+        try (var in = new InflaterInputStream(new ByteArrayInputStream(Base64.getDecoder().decode(text)))) {
+            byte[] all = in.readNBytes(size + 1);
+            if (all.length != size) return null;
+            Check[] out = new Check[size], values = Check.values();
+            for (int i = 0; i < size; i++) out[i] = values[all[i]];
+            return out;
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
     }
 
     private static boolean same(BlockState wanted, BlockState there, Property<?> p) {

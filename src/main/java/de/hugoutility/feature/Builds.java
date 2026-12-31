@@ -11,6 +11,7 @@ import de.hugoutility.core.Modules;
 import de.hugoutility.gui.Theme;
 import de.hugoutility.gui.BlueprintScreen;
 import de.hugoutility.logic.Changes;
+import it.unimi.dsi.fastutil.ints.Int2IntOpenHashMap;
 import it.unimi.dsi.fastutil.ints.IntOpenHashSet;
 import java.io.IOException;
 import java.nio.file.FileVisitResult;
@@ -31,6 +32,7 @@ import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
+import java.util.function.IntPredicate;
 import java.util.stream.Collectors;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
@@ -85,7 +87,7 @@ public final class Builds {
 
     /** Same folder as Litematica, so that existing files show up by themselves. */
     public static final Path FOLDER = FabricLoader.getInstance().getGameDir().toAbsolutePath().resolve("schematics");
-    private static final int MAX_FILE = 32 << 20, MAX_FILES = 2000, PER_TICK = 15_000, NEAR = 5, REACH = 40;
+    private static final int MAX_FILE = 32 << 20, MAX_FILES = 2000, PER_TICK = 15_000, NEAR = 5, REACH = 40, SURE = 20;
     private static final ExecutorService THREAD = Executors.newSingleThreadExecutor(r -> Thread.ofPlatform().daemon().name("HugoUtility-Builds").unstarted(r));
 
     /** The build on the screen right now, or null. */
@@ -106,6 +108,10 @@ public final class Builds {
     /** Since then the whole build is known. */
     private static boolean settled;
     static boolean dirty;
+    /** Places that were right and do not look like it any more → tick since when. */
+    private static final Int2IntOpenHashMap doubts = new Int2IntOpenHashMap();
+    /** Something changed since it was last written down. */
+    private static boolean learned;
 
     /** Is the build still following the crosshair? */
     private static boolean placing;
@@ -316,6 +322,7 @@ public final class Builds {
         b.theirs.clear();
         plain = file;
         use();
+        if (!place && b.known != null && version().equals(b.knownFor) && Materials.unpack(b.known, checks.length) instanceof Materials.Check[] known) restore(known, i -> true);
         b.usedAt = System.currentTimeMillis();
         workedAt = b.usedAt;
         if (!place) {
@@ -335,7 +342,10 @@ public final class Builds {
     /** Hides the build; it stays in the list. */
     public static void pause() {
         if (active == null) return;
-        if (!placing) note();
+        if (!placing) {
+            note();
+            remember();
+        }
         undo();
         active = null;
         print = null;
@@ -374,6 +384,7 @@ public final class Builds {
         done = wrong = extra = next = 0;
         scanned = settled = false;
         mistakes.clear();
+        doubts.clear();
         checks = new Materials.Check[turned.cells().length];
         Arrays.fill(checks, Materials.Check.UNKNOWN);
         for (int i = 0; i < checks.length; i++) if (!itself(i)) open[layerOf(i)]++;
@@ -422,15 +433,34 @@ public final class Builds {
     static void swapped() {
         Config.saveBuilds();
         Materials.Check[] known = checks;
+        Blueprint old = print;
         use();
-        // What is too far away to look at again stays as it was, otherwise the progress would start over.
+        // Only what changed is looked at again, and not if it is too far away; otherwise the progress would start over.
         boolean here = here(active);
+        restore(known, i -> old.at(i) == print.at(i) || !here || !Minecraft.getInstance().level.hasChunk(position(i).getX() >> 4, position(i).getZ() >> 4));
+    }
+
+    private static void restore(Materials.Check[] known, IntPredicate which) {
         for (int i = 0; i < known.length; i++) {
-            if (known[i] == Materials.Check.UNKNOWN || here && Minecraft.getInstance().level.hasChunk(position(i).getX() >> 4, position(i).getZ() >> 4)) continue;
+            if (known[i] == Materials.Check.UNKNOWN || print.cells()[i] == 0 || !which.test(i)) continue;
             checks[i] = known[i];
             count(i, Materials.Check.UNKNOWN, -1);
             count(i, known[i], 1);
         }
+        learned = true;
+    }
+
+    /** What is known only counts for the same file at the same place. */
+    private static String version() {
+        return active.x + " " + active.y + " " + active.z + " " + active.turn + " " + active.mirror + " " + Arrays.hashCode(plain.cells()) + " " + plain.palette().toString().hashCode();
+    }
+
+    /** Keeps what was seen for the next start. */
+    static void remember() {
+        if (active == null || placing || print == null || !learned) return;
+        learned = false;
+        active.known = Materials.pack(checks);
+        active.knownFor = version();
     }
 
     private static int cell(BlockPos p) {
@@ -876,12 +906,32 @@ public final class Builds {
         if (now == Materials.Check.TURN && Materials.half(wanted, there) && !level.getBlockState(AT.relative(ChestBlock.getConnectedDirection(wanted))).is(wanted.getBlock())) now = Materials.Check.DONE;
         // Only what somebody chose instead; everything else stays wrong.
         if (now == Materials.Check.WRONG && also.get(print.cells()[cell]) instanceof BlockState s) now = Materials.check(s, there);
-        if (now == before) return;
+        if (now == before || Materials.worse(before, now) && !sure(cell, before)) {
+            if (now == before && !doubts.isEmpty()) doubts.remove(cell);
+            return;
+        }
+        doubts.remove(cell);
         checks[cell] = now;
-        dirty = true;
+        dirty = learned = true;
         count(cell, before, -1);
         count(cell, now, 1);
-        if (now == Materials.Check.DONE && scanned && !itself(cell) && open[layerOf(cell)] == 0) advance(before != Materials.Check.UNKNOWN);
+        if (now == Materials.Check.DONE && scanned && !itself(cell) && open[layerOf(cell)] == 0) advance(before == Materials.Check.MISSING || before == Materials.Check.TURN);
+    }
+
+    /** Close enough that the server shows the real blocks. */
+    static boolean close(BlockPos p) {
+        return p.distToCenterSqr(Minecraft.getInstance().player.getEyePosition()) < 30;
+    }
+
+    /** Is this place really worse than before? {@link #AT} is there. What is right stays right until it was wrong for a second. */
+    private static boolean sure(int cell, Materials.Check before) {
+        var level = Minecraft.getInstance().level;
+        // Behind solid blocks on all sides nobody sees anything, there the server never shows the real block.
+        if (!close(AT) || Arrays.stream(Direction.values()).allMatch(d -> level.getBlockState(AT.relative(d)).isSolidRender())) {
+            doubts.remove(cell);
+            return false;
+        }
+        return !Materials.worse(before, Materials.Check.MISSING) || ticks - doubts.computeIfAbsent(cell, c -> ticks) >= SURE;
     }
 
     private static void count(int cell, Materials.Check c, int by) {
@@ -944,7 +994,10 @@ public final class Builds {
         active.usedAt = now;
         active.done = done();
         active.total = blocks;
-        if (ticks % 1200 == 0) Config.saveBuilds();
+        if (ticks % 1200 == 0) {
+            remember();
+            Config.saveBuilds();
+        }
     }
 
     // ---- What is shown ----

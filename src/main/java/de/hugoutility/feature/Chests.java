@@ -98,7 +98,7 @@ final class Chests {
         var level = Minecraft.getInstance().level;
         b.chests.keySet().removeIf(key -> {
             BlockPos p = position(key);
-            return p == null || level.hasChunk(p.getX() >> 4, p.getZ() >> 4) && !(level.getBlockEntity(p) instanceof BaseContainerBlockEntity);
+            return p == null || level.hasChunk(p.getX() >> 4, p.getZ() >> 4) && Builds.close(p) && !(level.getBlockEntity(p) instanceof BaseContainerBlockEntity);
         });
         b.chests.forEach((key, items) -> {
             if (near(b, print, position(key))) items.forEach((id, n) -> BuiltInRegistries.ITEM.getOptional(Identifier.parse(id)).ifPresent(i -> out.merge(i, n, Integer::sum)));

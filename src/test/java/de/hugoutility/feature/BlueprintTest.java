@@ -330,6 +330,23 @@ class BlueprintTest {
         assertSame(Direction.NORTH, Materials.direction(block("skeleton_skull[rotation=15]")));
     }
 
+    @Test
+    void remembersWhatWasSeen() {
+        // Rock the server sends instead of far away blocks makes it worse, the real block makes it better again.
+        assertTrue(Materials.worse(Check.DONE, Check.WRONG));
+        assertTrue(Materials.worse(Check.FREE, Check.EXTRA));
+        assertTrue(Materials.worse(Check.DONE, Check.MISSING));
+        assertTrue(Materials.worse(Check.MISSING, Check.WRONG));
+        assertFalse(Materials.worse(Check.WRONG, Check.MISSING));
+        assertFalse(Materials.worse(Check.MISSING, Check.DONE));
+        for (Check c : Check.values()) assertFalse(Materials.worse(Check.UNKNOWN, c));
+        Check[] seen = {Check.DONE, Check.UNKNOWN, Check.FREE, Check.EXTRA, Check.MISSING};
+        assertArrayEquals(seen, Materials.unpack(Materials.pack(seen), 5));
+        assertNull(Materials.unpack(Materials.pack(seen), 4));
+        assertNull(Materials.unpack(Materials.pack(seen), 6));
+        assertNull(Materials.unpack("rubbish!", 5));
+    }
+
     private static Blueprint column(BlockState... states) {
         List<BlockState> palette = new ArrayList<>(List.of(Blueprint.ANY, Blocks.AIR.defaultBlockState()));
         char[] cells = new char[states.length];
