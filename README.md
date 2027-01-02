@@ -3,6 +3,7 @@
 # HugoUtility
 
 Client mod (Fabric) for HugoSMP. **Unofficial, not made by HugoSMP.**
+It only works on HugoSMP.net and HugoPvP.net. Everywhere else, also in your own worlds, everything is off and the menu is locked; your settings are kept.
 Supports 26.4.1, 26.4, 26.3, 26.2, 26.1.2 and 1.21.11. Requires Fabric API.
 
 ## Install

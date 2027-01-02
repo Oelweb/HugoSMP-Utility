@@ -69,6 +69,8 @@ public final class Core implements Hooks {
         ticks++;
         Compat.tick();
         Emotes.tick();
+        if (ticks % SAVE_TICKS == 0) save();
+        if (Modules.locked()) return;
         Builds.tick();
         if (ticks % 10 == 0) {
             Market.tick();
@@ -77,15 +79,15 @@ public final class Core implements Hooks {
             Sharing.tick();
         }
         if (ticks % 20 == 0) Hud.checkDurability();
-        if (ticks % SAVE_TICKS == 0) save();
     }
 
     @Override
     public void screen(Screen screen) {
-        Market.onScreen(screen);
-        Containers.onScreen(screen);
         PauseButton.onScreen(screen);
         Updater.onScreen(screen);
+        if (Modules.locked()) return;
+        Market.onScreen(screen);
+        Containers.onScreen(screen);
     }
 
     @Override
@@ -95,27 +97,27 @@ public final class Core implements Hooks {
 
     @Override
     public boolean allowMessage(Component message, boolean overlay) {
-        return Chat.receive(message, overlay);
+        return Modules.locked() || Chat.receive(message, overlay);
     }
 
     @Override
     public Component message(Component message, boolean overlay) {
-        return Players.chat(message, overlay);
+        return Modules.locked() ? message : Players.chat(message, overlay);
     }
 
     @Override
     public boolean allowCommand(String command) {
-        return Chat.allowCommand(command);
+        return Modules.locked() || Chat.allowCommand(command);
     }
 
     @Override
     public void command(String command) {
-        Market.onCommand(command);
+        if (!Modules.locked()) Market.onCommand(command);
     }
 
     @Override
     public void tooltip(ItemStack stack, List<Component> lines) {
-        Market.tooltip(stack, lines);
+        if (!Modules.locked()) Market.tooltip(stack, lines);
     }
 
     @Override
@@ -123,22 +125,22 @@ public final class Core implements Hooks {
     public void hud(GuiGraphicsExtractor g) {
     //?} else
     /*public void hud(GuiGraphics g) {*/
-        Hud.draw(new Draw(g));
+        if (!Modules.locked()) Hud.draw(new Draw(g));
     }
 
     @Override
     public boolean hideScoreboard() {
-        return Modules.STREAMER.on && Modules.STREAMER_BOARD.value;
+        return Modules.STREAMER.on && Modules.STREAMER_BOARD.value && !Modules.locked();
     }
 
     @Override
     public Component tabName(Component shown, String name) {
-        return Players.tab(shown, name);
+        return Modules.locked() ? shown : Players.tab(shown, name);
     }
 
     @Override
     public Component nameTag(Component shown, String name) {
-        return Players.nameTag(shown, name);
+        return Modules.locked() ? shown : Players.nameTag(shown, name);
     }
 
     @Override
@@ -148,41 +150,41 @@ public final class Core implements Hooks {
 
     @Override
     public boolean mouse(int button) {
-        return Builds.mouse(button);
+        return !Modules.locked() && Builds.mouse(button);
     }
 
     @Override
     public boolean attack(int clicks) {
-        return Builds.attack(clicks);
+        return !Modules.locked() && Builds.attack(clicks);
     }
 
     @Override
     public boolean scroll(double by) {
-        return Builds.scroll(by);
+        return !Modules.locked() && Builds.scroll(by);
     }
 
     @Override
     public void world(PoseStack pose, SubmitNodeCollector out, Vec3 camera) {
-        Ghosts.draw(pose, out, camera);
+        if (!Modules.locked()) Ghosts.draw(pose, out, camera);
     }
 
     @Override
     public float zoom() {
-        return Zoom.factor();
+        return Modules.locked() ? 1 : Zoom.factor();
     }
 
     @Override
     public boolean fullbright() {
-        return Modules.FULLBRIGHT.on;
+        return Modules.FULLBRIGHT.on && !Modules.locked();
     }
 
     @Override
     public boolean hideCoordinates() {
-        return Modules.STREAMER.on;
+        return Modules.STREAMER.on && !Modules.locked();
     }
 
     @Override
     public void pose(Entity player, AvatarRenderState state) {
-        Emotes.pose(player, state);
+        if (!Modules.locked()) Emotes.pose(player, state);
     }
 }

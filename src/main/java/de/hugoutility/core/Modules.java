@@ -2,8 +2,11 @@ package de.hugoutility.core;
 
 import static de.hugoutility.core.Module.Category.*;
 
+import de.hugoutility.logic.Servers;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 
@@ -12,6 +15,12 @@ public final class Modules {
     public static final List<Module> ALL = new ArrayList<>();
 
     private Modules() {}
+
+    /** Everywhere but on HugoSMP and HugoPvP the whole mod is off; what the player has turned on stays remembered. */
+    public static boolean locked() {
+        ServerData server = Minecraft.getInstance().getCurrentServer();
+        return server == null || !Servers.ours(server.ip);
+    }
 
     private static Module module(Module.Category c, String id, String name, Item icon, boolean on, String brief, String description) {
         Module m = new Module(c, id, name, icon, on, brief, description);

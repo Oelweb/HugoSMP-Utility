@@ -32,6 +32,12 @@ class LogicTest {
     }
 
     @Test
+    void knowsOurServers() {
+        for (String s : List.of("hugosmp.net", "HugoPvP.net", " java.hugosmp.net:25565", "hugosmp.net.")) assertTrue(Servers.ours(s), s);
+        for (String s : List.of("", "localhost", "nothugosmp.net", "hugosmp.net.example.com", "example.com:25565")) assertFalse(Servers.ours(s), s);
+    }
+
+    @Test
     void formatsMoney() {
         assertEquals("$0", Money.format(0));
         assertEquals("$100", Money.format(100));

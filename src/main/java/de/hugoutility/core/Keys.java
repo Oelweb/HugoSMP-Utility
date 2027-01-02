@@ -69,6 +69,11 @@ public final class Keys {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return false;
         Screen screen = Compat.screen();
+        if (Modules.locked()) {
+            if (screen != null || !matches(Modules.MENU_KEY, e)) return false;
+            Compat.open(new MenuScreen());
+            return true;
+        }
         if (screen == null) return inGame(e);
         if (screen instanceof AbstractContainerScreen<?> container && !(screen.getFocused() instanceof EditBox)) return inContainer(container, e);
         return false;

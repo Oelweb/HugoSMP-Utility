@@ -128,6 +128,15 @@ public final class Theme {
         d.fill(kx, y + 1, 9, 1, mix(0xFFC9BFCE, accentLight, on));
     }
 
+    /** Small padlock, 7 x 9. */
+    public static void lock(Draw d, int x, int y, int color) {
+        d.fill(x + 1, y, 5, 1, color);
+        d.fill(x + 1, y + 1, 1, 3, color);
+        d.fill(x + 5, y + 1, 1, 3, color);
+        d.fill(x, y + 4, 7, 5, color);
+        d.fill(x + 3, y + 5, 1, 2, BLACK);
+    }
+
     public static void chip(Draw d, String text, int x, int y) {
         d.fill(x, y, Draw.font().width(text) + 6, 11, BLACK);
         d.text(text, x + 3, y + 2, MUTED);

@@ -24,7 +24,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Supplier;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
@@ -57,6 +59,8 @@ public final class MenuScreen extends PeopleScreen {
     private double scroll, scrollShown, listScroll;
     private int listMax;
     private long listSince = System.currentTimeMillis();
+    /** Nothing can be used or changed on other servers. */
+    private final boolean locked = Modules.locked();
 
     public MenuScreen() {
         super("HugoUtility");
@@ -227,16 +231,26 @@ public final class MenuScreen extends PeopleScreen {
 
         int fy = y + h - 23, bw = footWidth(), bx = cx + searchWidth() + 3;
         frameField(d, cx, fy, searchWidth(), getFocused() == search);
-        button(d, bx, fy, bw, 16, "Live", false, mx, my, () -> Compat.open(new LiveScreen()));
-        button(d, bx + bw + 3, fy, bw, 16, t("Market"), false, mx, my, () -> Compat.open(new MarketScreen()));
-        button(d, bx + 2 * (bw + 3), fy, bw, 16, "HUD", false, mx, my, () -> Compat.open(new HudEditorScreen()));
+        window(d, bx, fy, bw, 16, "Live", mx, my, LiveScreen::new);
+        window(d, bx + bw + 3, fy, bw, 16, t("Market"), mx, my, MarketScreen::new);
+        window(d, bx + 2 * (bw + 3), fy, bw, 16, "HUD", mx, my, HudEditorScreen::new);
+    }
+
+    private void window(Draw d, int bx, int by, int bw, int bh, String text, int mx, int my, Supplier<Screen> open) {
+        if (!locked) {
+            button(d, bx, by, bw, bh, text, false, mx, my, () -> Compat.open(open.get()));
+            return;
+        }
+        Theme.button(d, bx, by, bw, bh, "", 0, 0);
+        d.clipped(text, bx + 4, by + 4, bw - 15, Theme.MUTED);
+        Theme.lock(d, bx + bw - 10, by + 3, Theme.YELLOW);
     }
 
     private void drawList(Draw d, int lx, int top, int lw, int height, int mx, int my) {
         List<Module> list = visible();
         String title = !query.isBlank() ? t("Results") : category == FAVORITES ? t("Favorites") : t(Module.Category.values()[category].title);
         d.text(title, lx, top + 4, Theme.TEXT);
-        if (!list.isEmpty()) d.clipped(t("%s of %s on", list.stream().filter(m -> m.on).count(), list.size()), lx + font.width(title) + 7, top + 4, lw - font.width(title) - 7, Theme.MUTED);
+        if (!list.isEmpty()) d.clipped(t("%s of %s on", list.stream().filter(this::on).count(), list.size()), lx + font.width(title) + 7, top + 4, lw - font.width(title) - 7, Theme.MUTED);
         if (list.isEmpty()) {
             boolean favorites = query.isBlank();
             d.centered(favorites ? t("No favorites yet") : t("Nothing found"), lx + lw / 2, top + 50, Theme.TEXT);
@@ -251,9 +265,14 @@ public final class MenuScreen extends PeopleScreen {
         for (int i = 0; i < list.size(); i++) {
             Module m = list.get(i);
             int ry = ly + i * ROW - shown + Math.round(14 * (1 - Anim.since(listSince, i * 28, 190)));
-            float hover = anim.to("row" + m.id, hit(lx, ry, lw, ROW - 3, mx, my, () -> show(m))), on = anim.to("on" + m.id, m.on), selected = anim.to("selected" + m.id, m == opened);
+            float hover = anim.to("row" + m.id, hit(lx, ry, lw, ROW - 3, mx, my, () -> show(m))), on = anim.to("on" + m.id, on(m)), selected = anim.to("selected" + m.id, m == opened);
             d.fill(lx, ry, lw, ROW - 3, Theme.mix(Theme.ROW, Theme.HOVER, Math.max(selected, hover * 0.6f)));
             d.item(new ItemStack(m.icon), lx + 5, ry + 4, 16);
+            if (locked) {
+                d.clipped(t(m.name), lx + 26, ry + 8, lw - 45, Theme.mix(Theme.MUTED, Theme.TEXT, 0.35f + 0.65f * Math.max(hover, selected)));
+                Theme.lock(d, lx + lw - 15, ry + 7, Theme.YELLOW);
+                continue;
+            }
             boolean over = hit(lx + lw - 42, ry, 13, ROW - 3, mx, my, () -> m.favorite = !m.favorite);
             boolean star = m.favorite || hover > 0.5f;
             d.clipped(t(m.name), lx + 26, ry + 8, lw - (star ? 68 : 57), Theme.mix(Theme.MUTED, Theme.TEXT, 0.35f + 0.65f * Math.max(on, Math.max(hover, selected))));
@@ -276,10 +295,10 @@ public final class MenuScreen extends PeopleScreen {
 
         drawNav(d, y + 66, mx, my);
         int half = (SIDE - 11) / 2;
-        button(d, x + 4, y + h - 40, SIDE - 8, 16, "Live", false, mx, my, () -> Compat.open(new LiveScreen()));
-        d.fill(x + SIDE / 2 - 20, y + h - 34, 4, 4, Theme.mix(Theme.RED, Theme.BLACK, Modules.ANIMATIONS.value ? 0.3f + 0.3f * (float) Math.sin(System.currentTimeMillis() % 100_000 / 300.0) : 0));
-        button(d, x + 4, y + h - 21, half, 16, t("Market"), false, mx, my, () -> Compat.open(new MarketScreen()));
-        button(d, x + 7 + half, y + h - 21, half, 16, "HUD", false, mx, my, () -> Compat.open(new HudEditorScreen()));
+        window(d, x + 4, y + h - 40, SIDE - 8, 16, "Live", mx, my, LiveScreen::new);
+        if (!locked) d.fill(x + SIDE / 2 - 20, y + h - 34, 4, 4, Theme.mix(Theme.RED, Theme.BLACK, Modules.ANIMATIONS.value ? 0.3f + 0.3f * (float) Math.sin(System.currentTimeMillis() % 100_000 / 300.0) : 0));
+        window(d, x + 4, y + h - 21, half, 16, t("Market"), mx, my, MarketScreen::new);
+        window(d, x + 7 + half, y + h - 21, half, 16, "HUD", mx, my, HudEditorScreen::new);
     }
 
     private void drawNav(Draw d, int navY, int mx, int my) {
@@ -301,12 +320,15 @@ public final class MenuScreen extends PeopleScreen {
         for (Module.Category c : Module.Category.values()) {
             nav(d, navY + (c.ordinal() + 1) * navH, t(c.title), c.icon, row == c.ordinal() + 1, mx, my, () -> category(c.ordinal()));
         }
-        int requests = Friends.circle().incoming().size() + Friends.unread();
+        int requests = locked ? 0 : Friends.circle().incoming().size() + Friends.unread();
         nav(d, navY + (count + 1) * navH, t("Friends") + (requests > 0 ? " (" + requests + ")" : ""), Modules.FRIENDS.icon, friends, mx, my, () -> {
             query = "";
             show(Modules.FRIENDS);
         });
-        nav(d, navY + (count + 2) * navH, t("Build") + (Together.invites().isEmpty() ? "" : " (" + Together.invites().size() + ")"), Modules.BLUEPRINT.icon, false, mx, my, () -> Compat.open(new BlueprintScreen()));
+        nav(d, navY + (count + 2) * navH, t("Build") + (locked || Together.invites().isEmpty() ? "" : " (" + Together.invites().size() + ")"), Modules.BLUEPRINT.icon, false, mx, my, () -> {
+            if (!locked) Compat.open(new BlueprintScreen());
+        });
+        if (locked) for (int i = 1; i < 4; i++) Theme.lock(d, x + SIDE - 11, navY + (count + i) * navH + (navH - 9) / 2, Theme.YELLOW);
         nav(d, navY + (count + 3) * navH, t("General"), Modules.GENERAL.icon, general, mx, my, () -> {
             query = "";
             show(Modules.GENERAL);
@@ -347,7 +369,7 @@ public final class MenuScreen extends PeopleScreen {
 
     private void card(Draw d, Module m, int cx, int baseY, int cw, int mx, int my) {
         boolean over = hit(cx, baseY, cw, CARD_H, mx, my, () -> show(m));
-        float hover = anim.to("card" + m.id, over), on = anim.to("on" + m.id, m.on);
+        float hover = anim.to("card" + m.id, over), on = anim.to("on" + m.id, on(m));
         int cy = baseY - Math.round(2 * hover);
         d.fill(cx, cy, cw, CARD_H, Theme.BLACK);
         d.fill(cx + 2, cy + 2, cw - 4, CARD_H - 4, Theme.mix(Theme.CARD, Theme.HOVER, hover));
@@ -362,6 +384,10 @@ public final class MenuScreen extends PeopleScreen {
         Setting.Key key = m.hotkey();
         if (key != null) Theme.chip(d, key.display(), cx + 36, cy + 31);
 
+        if (locked) {
+            Theme.lock(d, cx + cw - 14, cy + 32, Theme.YELLOW);
+            return;
+        }
         boolean star = hit(cx + cw - 17, baseY + 3, 15, 14, mx, my, () -> m.favorite = !m.favorite);
         d.text(m.favorite ? "★" : "☆", cx + cw - 14, cy + 7, m.favorite || star ? Theme.YELLOW : Theme.LINE);
         hit(cx + cw - 32, baseY + 27, 30, 17, mx, my, () -> m.on = !m.on);
@@ -372,7 +398,7 @@ public final class MenuScreen extends PeopleScreen {
 
     private int drawSettings(Draw d, int cy, int top, int height, int mx, int my) {
         Module m = opened;
-        if (m == Modules.FRIENDS) return drawFriends(d, cy, top, height, mx, my);
+        if (m == Modules.FRIENDS && !locked) return drawFriends(d, cy, top, height, mx, my);
         int sw = settingWidth(), sx = settingX() + Math.round(24 * (1 - Anim.since(pageSince, 0, 190)));
         boolean beside = split();
         cy += 2;
@@ -381,13 +407,13 @@ public final class MenuScreen extends PeopleScreen {
             cy += 21;
         }
         d.fill(sx, cy, 28, 28, Theme.BLACK);
-        d.fill(sx + 2, cy + 2, 24, 24, Theme.mix(Theme.SIDEBAR, Theme.accentDark, anim.to("on" + m.id, m.on) * 0.55f));
+        d.fill(sx + 2, cy + 2, 24, 24, Theme.mix(Theme.SIDEBAR, Theme.accentDark, anim.to("on" + m.id, on(m)) * 0.55f));
         d.item(new ItemStack(m.icon), sx + 4, cy + 4, 20);
         float big = beside && m != Modules.GENERAL ? 1.2f : 1.4f;
         d.push(sx + 35, cy + 8, big);
         d.clipped(t(m.name), 0, 0, (int) ((sw - 35 - (m == Modules.GENERAL ? 0 : beside ? 2 : 32)) / big), Theme.TEXT);
         d.pop();
-        if (m != Modules.GENERAL && !beside) { // Otherwise the list has the switch.
+        if (m != Modules.GENERAL && !beside && !locked) { // Otherwise the list has the switch.
             hit(sx + sw - 30, cy + 4, 30, 20, mx, my, () -> m.on = !m.on);
             Theme.toggle(d, sx + sw - 24, cy + 9, anim.to("on" + m.id, m.on));
         }
@@ -397,6 +423,7 @@ public final class MenuScreen extends PeopleScreen {
             cy += 10;
         }
         cy += 7;
+        if (locked) return drawLocked(d, sx, cy, sw);
         for (Setting<?> s : m.settings) {
             if (s == Modules.HUE && !Modules.COLOR.value.equals("Custom")) continue;
             cy = drawSetting(d, s, sx, cy, sw, top, height, mx, my) + 4;
@@ -425,6 +452,24 @@ public final class MenuScreen extends PeopleScreen {
         }
         if (m == Modules.GENERAL) cy = drawOwnProfiles(d, sx, drawProfiles(d, sx, cy, sw, mx, my), sw, top, height, mx, my);
         return cy;
+    }
+
+    private boolean on(Module m) {
+        return m.on && !locked;
+    }
+
+    /** Instead of the settings. */
+    private int drawLocked(Draw d, int sx, int cy, int sw) {
+        List<FormattedCharSequence> lines = font.split(Component.literal(t("Join HugoSMP.net or HugoPvP.net to use it. Your settings are still there.")), sw - 20);
+        int rowH = 54 + lines.size() * 10;
+        d.fill(sx, cy, sw, rowH, Theme.BLACK);
+        d.fill(sx + 1, cy + 1, sw - 2, rowH - 2, Theme.CARD);
+        d.push(sx + sw / 2f - 7, cy + 9, 2);
+        Theme.lock(d, 0, 0, Theme.YELLOW);
+        d.pop();
+        d.centered(t("Only on HugoSMP and HugoPvP"), sx + sw / 2, cy + 33, Theme.TEXT);
+        for (int i = 0; i < lines.size(); i++) d.text(lines.get(i), sx + (sw - font.width(lines.get(i))) / 2, cy + 47 + i * 10, Theme.MUTED);
+        return cy + rowH + 4;
     }
 
     /** One row per command: send it right away or open the chat. */
